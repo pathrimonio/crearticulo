@@ -16,7 +16,7 @@ const TITULOS: Record<Modo, string> = {
   enlace: 'Entra con un enlace',
 };
 
-/** Ingreso: Google, correo y contraseña, o un enlace al correo como respaldo. */
+/** Ingreso con correo y contraseña. Google y el enlace por correo se muestran solo si están encendidos. */
 export function Ingreso({ servicio, alEntrar }: { servicio: Servicio; alEntrar: () => void }) {
   const [modo, setModo] = useState<Modo>('entrar');
   const [opciones, setOpciones] = useState<OpcionesDeIngreso>(OPCIONES_POR_DEFECTO);
@@ -137,7 +137,7 @@ export function Ingreso({ servicio, alEntrar }: { servicio: Servicio; alEntrar: 
           <>
             {opciones.registroAbierto && <button type="button" className={enlace} onClick={() => cambiarModo('crear')}>¿No tienes cuenta? Créala</button>}
             <button type="button" className={enlace} onClick={() => cambiarModo('recuperar')}>¿Olvidaste tu contraseña?</button>
-            <button type="button" className={enlace} onClick={() => cambiarModo('enlace')}>Prefiero recibir un enlace por correo</button>
+            {opciones.enlace && <button type="button" className={enlace} onClick={() => cambiarModo('enlace')}>Prefiero recibir un enlace por correo</button>}
           </>
         )}
         {modo !== 'entrar' && (

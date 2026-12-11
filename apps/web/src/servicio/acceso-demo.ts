@@ -1,11 +1,12 @@
-import { traducirErrorDeAcceso, type Acceso } from './acceso.ts';
+import { CAMINOS_DE_INGRESO, traducirErrorDeAcceso, type Acceso } from './acceso.ts';
 
 /**
  * Ingreso en modo demo. Sin ?ingreso en la dirección entra directo, como
  * siempre. Con ?ingreso muestra la pantalla de ingreso y guarda las cuentas en
  * este navegador, para probarla sin Supabase:
  * ?ingreso=confirmar (crear cuenta pide confirmar el correo) y
- * ?ingreso=nueva (la página se abrió desde el enlace para cambiar la contraseña).
+ * ?ingreso=nueva (la página se abrió desde el enlace para cambiar la contraseña) y
+ * ?ingreso=todo (muestra también Google y el enlace por correo, que están apagados).
  */
 const CLAVE = 'crearticulo:demo-acceso';
 
@@ -37,7 +38,14 @@ export function crearAccesoDemo(almacen: Almacen, ingreso: string | null): Acces
       return leer().sesion;
     },
     async opcionesDeIngreso() {
-      return { google: true, confirmarCorreo: ingreso === 'confirmar', registroAbierto: true };
+      // ?ingreso=todo enciende Google y el enlace, para seguir probando ese código.
+      const todo = ingreso === 'todo';
+      return {
+        google: todo || CAMINOS_DE_INGRESO.google,
+        enlace: todo || CAMINOS_DE_INGRESO.enlace,
+        confirmarCorreo: ingreso === 'confirmar',
+        registroAbierto: true,
+      };
     },
     async enviarEnlace() {},
     async entrarConGoogle() {
