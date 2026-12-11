@@ -200,3 +200,62 @@ test('FIA-8: fichas editoriales en el celular', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');
   await capturar(page, 'FIA-8-07-fichas-en-celular');
 });
+
+/** Una foto de producto con fondo parejo, para mostrar el recorte. */
+async function fotoDeProducto(page: Page): Promise<Buffer> {
+  const base64 = await page.evaluate(() => {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 480;
+    lienzo.height = 480;
+    const ctx = lienzo.getContext('2d')!;
+    ctx.fillStyle = '#F2EEE8';
+    ctx.fillRect(0, 0, 480, 480);
+    ctx.fillStyle = '#4A2C1D';
+    ctx.beginPath();
+    ctx.ellipse(240, 300, 150, 60, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(90, 170, 300, 130);
+    ctx.fillStyle = '#6B3F28';
+    ctx.beginPath();
+    ctx.ellipse(240, 170, 150, 60, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#C0392B';
+    for (const x of [170, 240, 310]) { ctx.beginPath(); ctx.arc(x, 160, 16, 0, Math.PI * 2); ctx.fill(); }
+    return lienzo.toDataURL('image/png').split(',')[1]!;
+  });
+  return Buffer.from(base64, 'base64');
+}
+
+for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 800], ['celular', 390, 844]] as const) {
+  test(`FIA-10: ingreso en ${dispositivo}`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.goto('/?ingreso');
+    await expect(page.getByLabel('Tu correo')).toBeVisible();
+    await capturar(page, `FIA-10-0${dispositivo === 'escritorio' ? 1 : 2}-ingreso-en-${dispositivo}`);
+  });
+
+  test(`FIA-5: recorte con fondo de marca en ${dispositivo}`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.goto('/?velocidad=rapida');
+    const foto = await fotoDeProducto(page);
+    await llenarNegocio(page);
+    await page.getByLabel('Fotos del producto 1').setInputFiles({ name: 'torta.png', mimeType: 'image/png', buffer: foto });
+    await page.getByRole('button', { name: 'Crear mi marca' }).click();
+    await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+    await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+    const torta = page.getByRole('region', { name: 'Imágenes' }).getByRole('article', { name: 'Torta de chocolate con fudge' });
+    await torta.getByRole('button', { name: 'Recortar y poner fondo de marca' }).click();
+    await torta.getByRole('radio', { name: 'Repisa' }).click();
+    await torta.scrollIntoViewIfNeeded();
+    const sufijo = dispositivo === 'escritorio' ? '' : '-en-celular';
+    await capturar(page, `FIA-5-04-elegir-fondo${sufijo}`);
+    await torta.getByRole('button', { name: 'Guardar este fondo' }).click();
+    await expect(torta.getByRole('button', { name: 'Cambiar fondo' })).toBeVisible();
+    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+    const descargas = page.getByRole('region', { name: 'Descargas' });
+    await expect(descargas).toContainText('Tu catálogo está listo');
+    await descargas.scrollIntoViewIfNeeded();
+    await capturar(page, `FIA-9-03-descargas-con-recorte${sufijo}`);
+  });
+}

@@ -1,13 +1,58 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from 'react';
+import { Aviso, Boton, MarcaCrearticulo } from '../componentes/ui.tsx';
 import { OPCIONES_POR_DEFECTO, problemaConContrasena, type OpcionesDeIngreso } from '../servicio/acceso.ts';
 import type { Servicio } from '../servicio/tipos.ts';
 
 type Modo = 'entrar' | 'crear' | 'recuperar' | 'enlace';
 type Estado = { tipo: 'listo' } | { tipo: 'enviando' } | { tipo: 'error'; mensaje: string } | { tipo: 'aviso'; mensaje: string };
 
-const campo = 'mt-1 block w-full rounded-md border border-stone-300 px-3 py-2';
-const principal = 'w-full rounded-md bg-stone-900 px-4 py-2 font-semibold text-white disabled:opacity-60';
-const enlace = 'text-sm text-stone-700 underline';
+const enlace = 'rounded text-sm font-medium text-stone-700 underline decoration-stone-300 underline-offset-4 hover:text-stone-950 hover:decoration-stone-700';
+
+const DETALLE: Record<Modo, string> = {
+  entrar: 'Sigue armando tu catálogo donde lo dejaste.',
+  crear: 'En pocos minutos tendrás una marca y un catálogo para compartir.',
+  recuperar: 'Te enviamos un enlace para elegir una contraseña nueva.',
+  enlace: 'Te enviamos un enlace para entrar sin contraseña.',
+};
+
+/** Un campo de contraseña con un botón para verla mientras se escribe. */
+function CampoDeContrasena({ etiqueta, valor, alCambiar, autoComplete, ayuda }: {
+  etiqueta: string;
+  valor: string;
+  alCambiar: (v: string) => void;
+  autoComplete: string;
+  ayuda?: string;
+}) {
+  const [visible, setVisible] = useState(false);
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="etiqueta">{etiqueta}</label>
+      <div className="relative">
+        <input
+          id={id}
+          type={visible ? 'text' : 'password'}
+          required
+          autoComplete={autoComplete}
+          className="campo pr-20"
+          value={valor}
+          aria-describedby={ayuda ? `${id}-ayuda` : undefined}
+          onChange={(e) => alCambiar(e.target.value)}
+        />
+        <button
+          type="button"
+          aria-pressed={visible}
+          aria-controls={id}
+          onClick={() => setVisible((v) => !v)}
+          className="absolute inset-y-0 right-1.5 my-auto h-8 rounded-lg px-2.5 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+        >
+          {visible ? 'Ocultar' : 'Ver'}
+        </button>
+      </div>
+      {ayuda && <p id={`${id}-ayuda`} className="ayuda">{ayuda}</p>}
+    </div>
+  );
+}
 
 const TITULOS: Record<Modo, string> = {
   entrar: 'Entra a tu cuenta',
@@ -88,51 +133,49 @@ export function Ingreso({ servicio, alEntrar }: { servicio: Servicio; alEntrar: 
 
   return (
     <Marco>
-      <h2 className="text-lg font-semibold">{TITULOS[modo]}</h2>
+      <div className="space-y-1">
+        <h2 className="text-2xl font-bold tracking-tight">{TITULOS[modo]}</h2>
+        <p className="text-sm text-stone-600">{DETALLE[modo]}</p>
+      </div>
       {opciones.google && (modo === 'entrar' || modo === 'crear') && (
         <>
-          <button
-            type="button"
+          <Boton
+            variante="secundario"
             disabled={enviando}
-            className="flex w-full items-center justify-center gap-2 rounded-md border border-stone-300 bg-white px-4 py-2 font-semibold disabled:opacity-60"
+            className="w-full"
             onClick={() => void intentar(async () => {
               await servicio.entrarConGoogle();
               alEntrar();
             })}
           >
             <span aria-hidden className="font-bold text-blue-600">G</span> Continuar con Google
-          </button>
-          <p className="text-center text-xs text-stone-500">o con tu correo</p>
+          </Boton>
+          <p className="flex items-center gap-3 text-xs text-stone-500 before:h-px before:flex-1 before:bg-stone-200 after:h-px after:flex-1 after:bg-stone-200">o con tu correo</p>
         </>
       )}
       <form onSubmit={enviar} className="space-y-4">
-        <label className="block">Tu correo
-          <input type="email" required autoComplete="email" className={campo} value={correo} onChange={(e) => setCorreo(e.target.value)} />
+        <label className="etiqueta">Tu correo
+          <input type="email" required autoComplete="email" inputMode="email" className="campo" placeholder="nombre@correo.com" value={correo} onChange={(e) => setCorreo(e.target.value)} />
         </label>
         {(modo === 'entrar' || modo === 'crear') && (
-          <label className="block">Contraseña
-            <input
-              type="password"
-              required
-              autoComplete={modo === 'crear' ? 'new-password' : 'current-password'}
-              className={campo}
-              value={contrasena}
-              onChange={(e) => setContrasena(e.target.value)}
-            />
-          </label>
+          <CampoDeContrasena
+            etiqueta="Contraseña"
+            valor={contrasena}
+            alCambiar={setContrasena}
+            autoComplete={modo === 'crear' ? 'new-password' : 'current-password'}
+            ayuda={modo === 'crear' ? 'Al menos 8 caracteres.' : undefined}
+          />
         )}
         {modo === 'crear' && (
-          <label className="block">Repite la contraseña
-            <input type="password" required autoComplete="new-password" className={campo} value={repetida} onChange={(e) => setRepetida(e.target.value)} />
-          </label>
+          <CampoDeContrasena etiqueta="Repite la contraseña" valor={repetida} alCambiar={setRepetida} autoComplete="new-password" />
         )}
         {modo === 'recuperar' && (
           <p className="text-sm text-stone-600">También sirve si siempre entraste con enlace y quieres tener una contraseña.</p>
         )}
-        <button type="submit" disabled={enviando} className={principal}>{boton[modo]}</button>
+        <Boton type="submit" cargando={enviando} tamano="lg" className="w-full">{boton[modo]}</Boton>
       </form>
       <Mensaje estado={estado} />
-      <nav className="flex flex-col items-start gap-2" aria-label="Otras formas de entrar">
+      <nav className="flex flex-col items-start gap-2.5 border-t border-stone-100 pt-4" aria-label="Otras formas de entrar">
         {modo === 'entrar' && (
           <>
             {opciones.registroAbierto && <button type="button" className={enlace} onClick={() => cambiarModo('crear')}>¿No tienes cuenta? Créala</button>}
@@ -169,33 +212,91 @@ export function NuevaContrasena({ servicio, alTerminar }: { servicio: Servicio; 
 
   return (
     <Marco>
-      <h2 className="text-lg font-semibold">Elige tu contraseña nueva</h2>
+      <div className="space-y-1">
+        <h2 className="text-2xl font-bold tracking-tight">Elige tu contraseña nueva</h2>
+        <p className="text-sm text-stone-600">Úsala desde ahora para entrar a Crearticulo.</p>
+      </div>
       <form onSubmit={guardar} className="space-y-4">
-        <label className="block">Contraseña nueva
-          <input type="password" required autoComplete="new-password" className={campo} value={contrasena} onChange={(e) => setContrasena(e.target.value)} />
-        </label>
-        <label className="block">Repite la contraseña
-          <input type="password" required autoComplete="new-password" className={campo} value={repetida} onChange={(e) => setRepetida(e.target.value)} />
-        </label>
-        <button type="submit" disabled={estado.tipo === 'enviando'} className={principal}>Guardar contraseña</button>
+        <CampoDeContrasena etiqueta="Contraseña nueva" valor={contrasena} alCambiar={setContrasena} autoComplete="new-password" ayuda="Al menos 8 caracteres." />
+        <CampoDeContrasena etiqueta="Repite la contraseña" valor={repetida} alCambiar={setRepetida} autoComplete="new-password" />
+        <Boton type="submit" cargando={estado.tipo === 'enviando'} tamano="lg" className="w-full">Guardar contraseña</Boton>
       </form>
       <Mensaje estado={estado} />
     </Marco>
   );
 }
 
+/** Lo que se gana con Crearticulo, a la vista mientras se entra. */
+const BENEFICIOS = [
+  { titulo: 'Tu marca, lista para aprobar', texto: 'Colores, tipografías y tono pensados para tu rubro.' },
+  { titulo: 'Fichas que venden', texto: 'Cada producto con su descripción y lo que lo hace especial.' },
+  { titulo: 'Imágenes y descargas', texto: 'Tu catálogo en PDF, imágenes para redes y la lista en Excel.' },
+];
+
 function Marco({ children }: { children: ReactNode }) {
   return (
-    <section className="mx-auto mt-24 max-w-sm space-y-4 p-6">
-      <h1 className="text-3xl font-bold">Crearticulo</h1>
-      <p className="text-stone-600">De tus fotos a tu catálogo, con marca propia.</p>
-      {children}
-    </section>
+    <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
+      <aside className="puntos relative hidden overflow-hidden bg-stone-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-orange-500/25 blur-3xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-amber-300/10 blur-3xl" />
+        <MarcaCrearticulo claro />
+        <div className="relative space-y-8">
+          <p className="max-w-md text-4xl font-bold leading-tight tracking-tight xl:text-5xl">De tus fotos a tu catálogo, con marca propia.</p>
+          <ul className="max-w-md space-y-4">
+            {BENEFICIOS.map((b, i) => (
+              <li key={b.titulo} className="flex gap-4">
+                <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-orange-300 ring-1 ring-white/15">{i + 1}</span>
+                <span>
+                  <span className="block font-semibold">{b.titulo}</span>
+                  <span className="text-sm text-stone-300">{b.texto}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <MuestraDeCatalogo />
+      </aside>
+      <section className="flex flex-col justify-center px-5 py-10 sm:px-10">
+        <div className="mx-auto w-full max-w-sm space-y-6">
+          <div className="space-y-2 lg:hidden">
+            <MarcaCrearticulo />
+            <p className="text-stone-600">De tus fotos a tu catálogo, con marca propia.</p>
+          </div>
+          <h1 className="sr-only">Crearticulo</h1>
+          <div className="space-y-5 rounded-2xl bg-white p-6 shadow-xl shadow-stone-900/5 ring-1 ring-stone-900/10 sm:p-8">
+            {children}
+          </div>
+          <p className="text-center text-xs text-stone-500">Tus fotos y datos solo los ves tú.</p>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/** Una vista decorativa de lo que se obtiene: dos fichas de catálogo de ejemplo. */
+function MuestraDeCatalogo() {
+  return (
+    <div aria-hidden="true" className="relative flex gap-4">
+      {[
+        { nombre: 'Torta de fudge', precio: 'S/ 75.00', fondo: '#7C2D12', claro: '#FED7AA' },
+        { nombre: 'Pie de manzana', precio: 'S/ 48.00', fondo: '#14532D', claro: '#BBF7D0' },
+      ].map((f, i) => (
+        <div key={f.nombre} className={`w-44 overflow-hidden rounded-xl bg-white text-stone-900 shadow-2xl ${i === 0 ? '-rotate-3' : 'translate-y-4 rotate-2'}`}>
+          <div className="flex h-24 items-end justify-center" style={{ background: `radial-gradient(circle at 50% 40%, #FFFFFF, ${f.claro})` }}>
+            <div className="mb-3 h-12 w-16 rounded-t-full shadow-lg" style={{ background: f.fondo }} />
+          </div>
+          <div className="space-y-1 p-3">
+            <p className="text-sm font-bold">{f.nombre}</p>
+            <p className="inline-block rounded px-1.5 text-xs font-semibold text-white" style={{ background: f.fondo }}>{f.precio}</p>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
 function Mensaje({ estado }: { estado: Estado }) {
-  if (estado.tipo === 'error') return <p role="alert" className="text-sm text-red-700">{estado.mensaje}</p>;
-  if (estado.tipo === 'aviso') return <p role="status" className="rounded-md bg-green-50 p-3 text-green-900">{estado.mensaje}</p>;
+  if (estado.tipo === 'error') return <Aviso tono="error" role="alert">{estado.mensaje}</Aviso>;
+  if (estado.tipo === 'aviso') return <Aviso tono="exito" role="status">{estado.mensaje}</Aviso>;
   return null;
 }

@@ -81,12 +81,43 @@ export const ResumenDePreferencias = z.object({
 });
 export type ResumenDePreferencias = z.infer<typeof ResumenDePreferencias>;
 
+/**
+ * El producto recortado en el navegador del dueño, sin servicios de pago, y el
+ * fondo de su marca sobre el que se muestra:
+ * - estudio: luz suave al centro, como una foto de estudio;
+ * - superficie: el producto apoyado sobre una franja de color, como en una repisa;
+ * - degradado: del color principal al secundario de la marca;
+ * - color: un solo color, el de acento.
+ */
+export const FONDOS_DE_RECORTE = ['estudio', 'superficie', 'degradado', 'color'] as const;
+export type FondoDeRecorte = (typeof FONDOS_DE_RECORTE)[number];
+
+export const NOMBRE_DE_FONDO: Record<FondoDeRecorte, string> = {
+  estudio: 'Estudio',
+  superficie: 'Repisa',
+  degradado: 'Degradado',
+  color: 'Color de acento',
+};
+
+/** modelo: el recorte con inteligencia artificial en el navegador; rapido: por el color del fondo de la foto. */
+export const METODOS_DE_RECORTE = ['modelo', 'rapido'] as const;
+
+export const Recorte = z.object({
+  /** Dónde quedó el PNG recortado, en la carpeta de fotos del negocio. */
+  ruta: z.string().trim().min(1).max(300),
+  fondo: z.enum(FONDOS_DE_RECORTE),
+  metodo: z.enum(METODOS_DE_RECORTE).default('modelo'),
+});
+export type Recorte = z.infer<typeof Recorte>;
+
 export const Composicion = PropuestaDeImagen.extend({
   origen: z.enum(ORIGENES_DE_PIEZA),
   /** Por qué se usó la original o no hay foto, cuando corresponde. */
   motivo: z.string().max(200).optional(),
   /** Las correcciones anteriores del dueño que el Diseñador tuvo en cuenta, si hubo. */
   preferencias: ResumenDePreferencias.optional(),
+  /** El producto sin el fondo de la foto, sobre un fondo de la marca. Lo hace el dueño en su navegador. */
+  recorte: Recorte.optional(),
 });
 export type Composicion = z.infer<typeof Composicion>;
 

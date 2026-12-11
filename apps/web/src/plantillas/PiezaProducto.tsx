@@ -1,6 +1,7 @@
-import type { Composicion } from '@crearticulo/agents';
-import { estiloDeFoto, formatearPrecio } from '@crearticulo/templates';
+import type { Composicion, PropuestaMarca } from '@crearticulo/agents';
+import { disenoDeRecorte, estiloDeFoto, formatearPrecio } from '@crearticulo/templates';
 import type { ProductoGuardado } from '../servicio/tipos.ts';
+import { ProductoRecortado } from './Recortado.tsx';
 
 /**
  * HU07: la pieza de un producto en la plantilla "Página de catálogo: un
@@ -8,14 +9,43 @@ import type { ProductoGuardado } from '../servicio/tipos.ts';
  * el color se aplican con CSS. El nombre y el precio van como texto encima
  * del fondo de la marca, nunca dentro de la imagen.
  */
-export function PiezaProducto({ producto, composicion, moneda }: {
+export function PiezaProducto({ producto, composicion, moneda, marca, recorteUrl }: {
   producto: ProductoGuardado;
   composicion: Composicion;
   moneda: string;
+  /** Hace falta para pintar el fondo de marca de un producto recortado. */
+  marca?: Pick<PropuestaMarca, 'paleta'>;
+  /** El PNG recortado (o uno de prueba, mientras el dueño elige el fondo). */
+  recorteUrl?: string | null;
 }) {
+  const conFoto = composicion.origen !== 'sin_foto' && producto.foto_url;
+  const recorte = conFoto && composicion.recorte && recorteUrl && marca ? { ...composicion.recorte, url: recorteUrl } : null;
+  if (recorte && marca) {
+    const diseno = disenoDeRecorte(recorte.fondo, marca);
+    return (
+      <figure
+        className="relative aspect-square w-full overflow-hidden rounded-md ring-1 ring-black/10"
+        aria-label={`Imagen de ${producto.nombre}`}
+      >
+        <ProductoRecortado url={recorte.url} nombre={producto.nombre} fondo={recorte.fondo} marca={marca} filtro={estiloDeFoto(composicion).filter} />
+        <figcaption className="absolute inset-x-[7%] bottom-[5%] flex items-end justify-between gap-2" style={{ color: diseno.textoDeAbajo }}>
+          <span className="line-clamp-2 text-sm font-semibold leading-tight" style={{ fontFamily: 'var(--fuente-titulos)' }}>
+            {producto.nombre}
+          </span>
+          <span
+            className="shrink-0 rounded px-2 py-0.5 text-xs font-semibold"
+            style={recorte.fondo === 'color'
+              ? { background: 'var(--color-primario)', color: 'var(--color-sobre-primario)' }
+              : { background: 'var(--color-acento)', color: 'var(--color-sobre-acento)' }}
+          >
+            {formatearPrecio(producto.precio, moneda)}
+          </span>
+        </figcaption>
+      </figure>
+    );
+  }
   const fondo = `var(--color-${composicion.fondo}, var(--color-fondo))`;
   const sobreFondo = `var(--color-sobre-${composicion.fondo}, var(--color-texto))`;
-  const conFoto = composicion.origen !== 'sin_foto' && producto.foto_url;
   return (
     <figure
       className="relative aspect-square w-full overflow-hidden rounded-md ring-1 ring-black/10"

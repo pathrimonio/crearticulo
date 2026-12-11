@@ -179,3 +179,101 @@ export function fondoDePanel(marca: Pick<PropuestaMarca, 'paleta'>): string | nu
   if (!fondo) return null;
   return textoLegibleSobre(fondo) === '#000000' ? fondo : null;
 }
+
+// ---------------------------------------------------------------------------
+// Producto recortado sobre un fondo de la marca.
+
+/** Mezcla 2 colores hex: t = 0 es el primero y t = 1 el segundo. */
+export function mezclar(a: string, b: string, t: number): string {
+  const rgb = (hex: string) => {
+    const limpio = hex.replace('#', '');
+    const largo = limpio.length === 3 ? limpio.split('').map((c) => c + c).join('') : limpio.padEnd(6, '0');
+    return [0, 2, 4].map((i) => parseInt(largo.slice(i, i + 2), 16) || 0);
+  };
+  const [x, y] = [rgb(a), rgb(b)];
+  const mezcla = x.map((v, i) => Math.round(v + (y[i]! - v) * Math.min(1, Math.max(0, t))));
+  return `#${mezcla.map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
+}
+
+export type FondoDeRecortePlantilla = 'estudio' | 'superficie' | 'degradado' | 'color';
+
+/**
+ * Cómo se pinta el fondo de un producto recortado. La pantalla lo pinta con
+ * CSS y los JPG y el PDF con un lienzo, desde esta misma descripción.
+ * - radial: luz al centro (50 %, 42 %) que se apaga hacia la esquina más lejana;
+ * - lineal: de arriba a la izquierda hacia abajo a la derecha (160 grados);
+ * - superficie: una pared y una repisa que empieza en "linea" (0 arriba, 1 abajo);
+ * - solido: un color.
+ */
+export type CapaDeFondo =
+  | { tipo: 'solido'; color: string }
+  | { tipo: 'radial'; centro: string; borde: string }
+  | { tipo: 'lineal'; desde: string; hasta: string }
+  | { tipo: 'superficie'; pared: string; piso: string; linea: number };
+
+export interface DisenoDeRecorte {
+  capa: CapaDeFondo;
+  /** El mismo fondo como valor de background de CSS. */
+  css: string;
+  /** El color de la parte de abajo, donde van el nombre y el precio. */
+  colorDeAbajo: string;
+  /** Texto legible sobre la parte de abajo. */
+  textoDeAbajo: string;
+  /** Color de la sombra que deja el producto. */
+  sombra: string;
+}
+
+/** Ángulo del degradado, igual en CSS y en el lienzo. */
+export const ANGULO_DEL_DEGRADADO = 160;
+/** Dónde empieza la repisa en el fondo "superficie". */
+export const LINEA_DE_REPISA = 0.7;
+
+export function disenoDeRecorte(fondo: FondoDeRecortePlantilla, marca: Pick<PropuestaMarca, 'paleta'>): DisenoDeRecorte {
+  const base = colorPorRol(marca, 'fondo') ?? '#FFFFFF';
+  const primario = colorPorRol(marca, 'primario') ?? textoLegibleSobre(base);
+  const secundario = colorPorRol(marca, 'secundario') ?? mezclar(base, primario, 0.15);
+  const acento = colorPorRol(marca, 'acento') ?? primario;
+  let capa: CapaDeFondo;
+  let abajo: string;
+  if (fondo === 'estudio') {
+    const centro = mezclar(base, '#FFFFFF', 0.55);
+    const borde = mezclar(secundario, base, 0.35);
+    capa = { tipo: 'radial', centro, borde };
+    abajo = mezclar(centro, borde, 0.85);
+  } else if (fondo === 'superficie') {
+    const piso = mezclar(secundario, primario, 0.12);
+    capa = { tipo: 'superficie', pared: mezclar(base, '#FFFFFF', 0.3), piso, linea: LINEA_DE_REPISA };
+    abajo = piso;
+  } else if (fondo === 'degradado') {
+    capa = { tipo: 'lineal', desde: mezclar(secundario, '#FFFFFF', 0.15), hasta: primario };
+    abajo = mezclar(capa.desde, primario, 0.85);
+  } else {
+    capa = { tipo: 'solido', color: acento };
+    abajo = acento;
+  }
+  const css = capa.tipo === 'solido'
+    ? capa.color
+    : capa.tipo === 'radial'
+      ? `radial-gradient(circle farthest-corner at 50% 42%, ${capa.centro} 0%, ${capa.borde} 100%)`
+      : capa.tipo === 'lineal'
+        ? `linear-gradient(${ANGULO_DEL_DEGRADADO}deg, ${capa.desde} 0%, ${capa.hasta} 100%)`
+        : `linear-gradient(to bottom, ${capa.pared} 0%, ${capa.pared} ${capa.linea * 100}%, ${capa.piso} ${capa.linea * 100}%, ${capa.piso} 100%)`;
+  const textoDeAbajo = textoLegibleSobre(abajo);
+  return {
+    capa,
+    css,
+    colorDeAbajo: abajo,
+    textoDeAbajo,
+    sombra: textoLegibleSobre(abajo) === '#000000' ? 'rgba(0, 0, 0, 0.28)' : 'rgba(0, 0, 0, 0.45)',
+  };
+}
+
+/** Los extremos del degradado lineal de CSS dentro de un rectángulo, para pintarlo igual en un lienzo. */
+export function lineaDelDegradado(ancho: number, alto: number, grados = ANGULO_DEL_DEGRADADO) {
+  const a = (grados * Math.PI) / 180;
+  const dx = Math.sin(a);
+  const dy = -Math.cos(a);
+  const largo = Math.abs(ancho * dx) + Math.abs(alto * dy);
+  const [cx, cy] = [ancho / 2, alto / 2];
+  return { x0: cx - (dx * largo) / 2, y0: cy - (dy * largo) / 2, x1: cx + (dx * largo) / 2, y1: cy + (dy * largo) / 2 };
+}

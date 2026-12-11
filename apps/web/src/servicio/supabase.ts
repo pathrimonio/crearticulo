@@ -104,7 +104,13 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         validas.push({ ...(fila as Omit<PiezaGuardada, 'composicion'>), composicion: composicion.data });
       }
     }
-    return piezasVigentes(validas);
+    const vigentes = piezasVigentes(validas);
+    // Los recortes del dueño se ven con direcciones firmadas, todas en un solo pedido.
+    const rutas = vigentes.map((p) => p.composicion.recorte?.ruta).filter((r): r is string => Boolean(r));
+    if (rutas.length === 0) return vigentes;
+    const { data: firmadas } = await db.storage.from(BUCKET).createSignedUrls(rutas, 60 * 60);
+    const urlDe = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
+    return vigentes.map((p) => (p.composicion.recorte ? { ...p, recorte_url: urlDe.get(p.composicion.recorte.ruta) ?? null } : p));
   }
 
   /** HU06 y N1: secciones, fichas vigentes y tags. RLS solo deja ver lo del propio negocio. */
@@ -304,6 +310,31 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     },
     async decidirPieza(negocioId, piezaId, decision, comentario) {
       await coordinador({ accion: 'decidir_pieza', negocio_id: negocioId, pieza_id: piezaId, decision, ...(comentario ? { comentario } : {}) });
+      for (const refrescar of refrescos) refrescar();
+    },
+    async guardarRecorte(negocioId, piezaId, cambio) {
+      const { data: fila, error } = await db.from('piezas').select('id, producto_id, composicion')
+        .eq('id', piezaId).eq('negocio_id', negocioId).maybeSingle();
+      if (error || !fila) throw new Error('No encontramos esa imagen. Recarga la página e intenta de nuevo.');
+      const actual = Composicion.parse(fila.composicion);
+      let composicion: Composicion;
+      if (!cambio) {
+        const { recorte: _quitado, ...resto } = actual;
+        composicion = resto;
+      } else {
+        let ruta = actual.recorte?.ruta;
+        let metodo = actual.recorte?.metodo ?? 'modelo';
+        if (cambio.png) {
+          ruta = `${negocioId}/${fila.producto_id}/recorte-${crypto.randomUUID()}.png`;
+          const subida = await db.storage.from(BUCKET).upload(ruta, cambio.png, { contentType: 'image/png' });
+          if (subida.error) throw new Error('No pudimos subir el recorte. Revisa tu conexión e intenta de nuevo.');
+          metodo = cambio.metodo ?? 'modelo';
+        }
+        if (!ruta) throw new Error('Primero recorta la foto del producto.');
+        composicion = { ...actual, recorte: { ruta, fondo: cambio.fondo, metodo } };
+      }
+      const { error: e2 } = await db.from('piezas').update({ composicion }).eq('id', piezaId);
+      if (e2) throw new Error('No pudimos guardar el fondo. Intenta de nuevo.');
       for (const refrescar of refrescos) refrescar();
     },
     async aprobarTodasLasPiezas(negocioId) {

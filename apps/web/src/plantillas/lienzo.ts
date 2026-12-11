@@ -1,6 +1,7 @@
-import type { Composicion, PropuestaMarca } from '@crearticulo/agents';
-import { estiloDeFoto, formatearPrecio, recorteDeFoto, variablesDeMarca } from '@crearticulo/templates';
+import type { Composicion, FondoDeRecorte, PropuestaMarca } from '@crearticulo/agents';
+import { disenoDeRecorte, estiloDeFoto, formatearPrecio, lineaDelDegradado, recorteDeFoto, variablesDeMarca } from '@crearticulo/templates';
 import type { ProductoGuardado } from '../servicio/tipos.ts';
+import { CAJA_DEL_RECORTE } from './Recortado.tsx';
 
 /**
  * HU10 c2: la imagen cuadrada de un producto en JPG, para redes. Se dibuja en
@@ -61,6 +62,48 @@ function aBlob(lienzo: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
+/** El fondo de marca de un producto recortado, igual que su CSS (ver disenoDeRecorte). */
+function pintarFondoDeRecorte(ctx: CanvasRenderingContext2D, lado: number, fondo: FondoDeRecorte, marca: Pick<PropuestaMarca, 'paleta'>) {
+  const { capa } = disenoDeRecorte(fondo, marca);
+  if (capa.tipo === 'solido') {
+    ctx.fillStyle = capa.color;
+  } else if (capa.tipo === 'radial') {
+    const [cx, cy] = [lado * 0.5, lado * 0.42];
+    const radio = Math.hypot(Math.max(cx, lado - cx), Math.max(cy, lado - cy));
+    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radio);
+    g.addColorStop(0, capa.centro);
+    g.addColorStop(1, capa.borde);
+    ctx.fillStyle = g;
+  } else if (capa.tipo === 'lineal') {
+    const { x0, y0, x1, y1 } = lineaDelDegradado(lado, lado);
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, capa.desde);
+    g.addColorStop(1, capa.hasta);
+    ctx.fillStyle = g;
+  } else {
+    ctx.fillStyle = capa.pared;
+    ctx.fillRect(0, 0, lado, lado * capa.linea);
+    ctx.fillStyle = capa.piso;
+    ctx.fillRect(0, lado * capa.linea, lado, lado * (1 - capa.linea));
+    return;
+  }
+  ctx.fillRect(0, 0, lado, lado);
+}
+
+/** El producto recortado, entero en su caja y apoyado abajo, con una sombra suave. */
+function pintarRecorte(ctx: CanvasRenderingContext2D, lado: number, imagen: HTMLImageElement, sombra: string, filtro: string) {
+  const caja = { x: lado * CAJA_DEL_RECORTE.x, y: lado * CAJA_DEL_RECORTE.y, ancho: lado * CAJA_DEL_RECORTE.ancho, alto: lado * CAJA_DEL_RECORTE.alto };
+  const escala = Math.min(caja.ancho / imagen.naturalWidth, caja.alto / imagen.naturalHeight);
+  const [ancho, alto] = [imagen.naturalWidth * escala, imagen.naturalHeight * escala];
+  ctx.save();
+  ctx.filter = filtro;
+  ctx.shadowColor = sombra;
+  ctx.shadowBlur = lado * 0.013;
+  ctx.shadowOffsetY = lado * 0.013;
+  ctx.drawImage(imagen, caja.x + (caja.ancho - ancho) / 2, caja.y + caja.alto - alto, ancho, alto);
+  ctx.restore();
+}
+
 function dibujar(
   ctx: CanvasRenderingContext2D,
   lado: number,
@@ -69,9 +112,21 @@ function dibujar(
   marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>,
   moneda: string,
   foto: HTMLImageElement | null,
+  recortado: HTMLImageElement | null = null,
 ) {
   const v = variablesDeMarca(marca);
   const color = (nombre: string, respaldo: string) => v[`--${nombre}`] ?? respaldo;
+  const recorte = recortado && composicion.recorte ? { imagen: recortado, diseno: disenoDeRecorte(composicion.recorte.fondo, marca), fondo: composicion.recorte.fondo } : null;
+  if (recorte) {
+    pintarFondoDeRecorte(ctx, lado, recorte.fondo, marca);
+    pintarRecorte(ctx, lado, recorte.imagen, recorte.diseno.sombra, estiloDeFoto(composicion).filter);
+    dibujarTextos(ctx, lado, producto, marca, moneda, {
+      texto: recorte.diseno.textoDeAbajo,
+      etiqueta: recorte.fondo === 'color' ? color('color-primario', '#000000') : color('color-acento', '#000000'),
+      sobreEtiqueta: recorte.fondo === 'color' ? color('color-sobre-primario', '#FFFFFF') : color('color-sobre-acento', '#FFFFFF'),
+    });
+    return;
+  }
   ctx.fillStyle = color(`color-${composicion.fondo}`, color('color-fondo', '#FFFFFF'));
   ctx.fillRect(0, 0, lado, lado);
 
@@ -97,6 +152,22 @@ function dibujar(
   }
   ctx.restore();
 
+  dibujarTextos(ctx, lado, producto, marca, moneda, {
+    texto: color(`color-sobre-${composicion.fondo}`, color('color-texto', '#000000')),
+    etiqueta: color('color-acento', '#000000'),
+    sobreEtiqueta: color('color-sobre-acento', '#FFFFFF'),
+  });
+}
+
+/** El nombre a la izquierda y el precio en una etiqueta a la derecha, al pie de la imagen. */
+function dibujarTextos(
+  ctx: CanvasRenderingContext2D,
+  lado: number,
+  producto: ProductoGuardado,
+  marca: Pick<PropuestaMarca, 'tipografias'>,
+  moneda: string,
+  colores: { texto: string; etiqueta: string; sobreEtiqueta: string },
+) {
   // El precio, en una etiqueta del color de acento, abajo a la derecha.
   const precio = formatearPrecio(producto.precio, moneda);
   const tamanoPrecio = Math.round(lado * 0.034);
@@ -105,11 +176,11 @@ function dibujar(
   const altoPrecio = tamanoPrecio * 1.7;
   const xPrecio = lado * 0.93 - anchoPrecio;
   const yPrecio = lado * 0.95 - altoPrecio;
-  ctx.fillStyle = color('color-acento', '#000000');
+  ctx.fillStyle = colores.etiqueta;
   ctx.beginPath();
   ctx.roundRect(xPrecio, yPrecio, anchoPrecio, altoPrecio, tamanoPrecio * 0.3);
   ctx.fill();
-  ctx.fillStyle = color('color-sobre-acento', '#FFFFFF');
+  ctx.fillStyle = colores.sobreEtiqueta;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(precio, xPrecio + anchoPrecio / 2, yPrecio + altoPrecio / 2);
@@ -117,7 +188,7 @@ function dibujar(
   // El nombre, a la izquierda, en hasta 2 líneas.
   const tamanoNombre = Math.round(lado * 0.045);
   ctx.font = `700 ${tamanoNombre}px "${marca.tipografias.titulos}", Georgia, serif`;
-  ctx.fillStyle = color(`color-sobre-${composicion.fondo}`, color('color-texto', '#000000'));
+  ctx.fillStyle = colores.texto;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
   const partes = lineas(ctx, producto.nombre, xPrecio - lado * 0.09);
@@ -132,15 +203,18 @@ export async function dibujarPieza(
   marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>,
   moneda: string,
   lado = LADO_DEL_JPG,
+  recorteUrl: string | null = null,
 ): Promise<ImagenDibujada> {
   await cargarTipografias(marca);
+  // Si el dueño recortó el producto, se dibuja sobre el fondo de marca que eligió.
+  const recortado = composicion.recorte && recorteUrl ? await cargarFoto(recorteUrl).catch(() => null) : null;
   const enLienzo = (foto: HTMLImageElement | null) => {
     const lienzo = document.createElement('canvas');
     lienzo.width = lado;
     lienzo.height = lado;
     const ctx = lienzo.getContext('2d');
     if (!ctx) throw new Error('Tu navegador no permite crear imágenes');
-    dibujar(ctx, lado, producto, composicion, marca, moneda, foto);
+    dibujar(ctx, lado, producto, composicion, marca, moneda, foto, foto ? recortado : null);
     return aBlob(lienzo);
   };
 

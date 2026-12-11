@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { Composicion, EstiloDePresentacion, Presentacion, PropuestaMarca } from '@crearticulo/agents';
 import { estiloDeFoto, monograma, numeroDeRevista } from '@crearticulo/templates';
+import { ProductoRecortado } from './Recortado.tsx';
 
 /**
  * La identidad de marca en la página y las fichas de productos y servicios.
@@ -99,8 +100,27 @@ export function CabeceraDeMarca({ nombre, rubro, frase, marca, detalle, estilo =
  * del Diseñador si ya los hay) o, sin foto, la inicial del producto en grande
  * sobre el color secundario de la marca.
  */
-export function FotoDeFicha({ nombre, fotoUrl, composicion }: { nombre: string; fotoUrl: string | null; composicion?: Composicion | null }) {
+export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, marca }: {
+  nombre: string;
+  fotoUrl: string | null;
+  composicion?: Composicion | null;
+  /** El producto recortado por el dueño, que se muestra sobre el fondo de marca que eligió. */
+  recorteUrl?: string | null;
+  marca?: Pick<PropuestaMarca, 'paleta'> | null;
+}) {
   const conFoto = fotoUrl && composicion?.origen !== 'sin_foto';
+  if (conFoto && composicion?.recorte && recorteUrl && marca) {
+    return (
+      <ProductoRecortado
+        url={recorteUrl}
+        nombre={nombre}
+        fondo={composicion.recorte.fondo}
+        marca={marca}
+        filtro={estiloDeFoto(composicion).filter}
+        caja={{ x: 0.08, y: 0.08, ancho: 0.84, alto: 0.8 }}
+      />
+    );
+  }
   if (conFoto) {
     return (
       <img

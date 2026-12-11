@@ -1,3 +1,4 @@
+import { Boton, Girando } from '../componentes/ui.tsx';
 import { useState } from 'react';
 import {
   CARACTERISTICAS_MAXIMAS,
@@ -10,6 +11,7 @@ import {
   ESTILO_DE_PRESENTACION,
   presentacionDe,
   type Ficha,
+  type Marca,
   type ImagenEncontrada,
   type ResultadoDeBusqueda,
   type Presentacion,
@@ -191,8 +193,9 @@ export function FotosDeLaMarca({ producto, imagenes, busqueda, editable, servici
   );
 }
 
-function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero, imagenes, busqueda, fotosEditables }: {
+function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero, imagenes, busqueda, fotosEditables, marca }: {
   ficha: Ficha;
+  marca: Marca | null;
   producto: ProductoGuardado | undefined;
   pieza: PiezaGuardada | null;
   moneda: string;
@@ -261,7 +264,7 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
             antetitulo,
             numero,
           }}
-          imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} />}
+          imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} marca={marca} />}
         >
           {etiquetas}
         </FichaDeProducto>
@@ -409,14 +412,24 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
       imagenes={situacion.imagenes_encontradas.filter((i) => i.producto_id === ficha.producto_id)}
       busqueda={situacion.busquedas[ficha.producto_id]}
       fotosEditables={imagenesEncontradasEditables(ejecucion)}
+      marca={marca}
     />
   );
   const enOrden = (fichas: Ficha[]) => [...fichas].sort((a, b) => ordenDe(a.producto_id) - ordenDe(b.producto_id));
 
   if (secciones.length === 0 && catalogo.fichas.length === 0) {
     return (
-      <section aria-label="Catálogo" className="rounded-lg bg-white p-4 ring-1 ring-stone-200">
+      <section aria-label="Catálogo" className="space-y-3 rounded-2xl bg-white p-5 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
         <h2 className="text-xl font-semibold">Tu catálogo</h2>
+        <div aria-hidden="true" className="grid gap-3 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-2 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
+              <div className="aspect-[4/3] animate-pulse rounded-lg bg-stone-200" />
+              <div className="h-3 w-2/3 animate-pulse rounded bg-stone-200" />
+              <div className="h-3 w-1/3 animate-pulse rounded bg-stone-200" />
+            </div>
+          ))}
+        </div>
         <p className="text-stone-600">El Taxónomo está ordenando tus productos en secciones. Las fichas aparecen aquí a medida que se escriben.</p>
       </section>
     );
@@ -425,6 +438,7 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
   return (
     <section aria-label="Catálogo" className="space-y-8">
       <header className="space-y-2">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] opacity-60">Taxónomo y Redactor</p>
         <h2 className="text-3xl font-bold">Tu catálogo</h2>
         <p className="text-stone-600">
           {secciones.length} {secciones.length === 1 ? 'sección' : 'secciones'} · {catalogo.fichas.length} de {negocio.productos.length} fichas escritas
@@ -436,16 +450,16 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
       </header>
 
       {esperaRevision && (
-        <div className="space-y-2 rounded-lg bg-stone-900 p-4 text-white">
+        <div className="sticky bottom-3 z-10 space-y-3 rounded-2xl bg-stone-900 p-4 text-white shadow-xl sm:p-5">
           <p className="font-semibold">Las fichas están listas para que las revises.</p>
           <p className="text-sm text-stone-200">
             {porConfirmar > 0
               ? `Quedan ${porConfirmar} ${porConfirmar === 1 ? 'dato' : 'datos'} por confirmar, resaltados en amarillo. Puedes seguir y revisarlos después: ninguno se publica sin avisarte.`
               : 'Ya confirmaste todo lo que escribimos por nuestra cuenta.'}
           </p>
-          <button type="button" disabled={ocupado} onClick={() => void seguir()} className="rounded-md bg-white px-4 py-2 font-semibold text-stone-900">
+          <Boton variante="claro" cargando={ocupado} onClick={() => void seguir()}>
             Seguir con las imágenes
-          </button>
+          </Boton>
           {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
         </div>
       )}
@@ -481,8 +495,8 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
       )}
 
       {sinFicha.length > 0 && (
-        <section aria-label="Fichas en camino" className="rounded-lg bg-stone-50 p-4 text-sm text-stone-600">
-          <p className="font-semibold">Escribiendo la ficha de:</p>
+        <section aria-label="Fichas en camino" className="rounded-2xl bg-white/80 p-4 text-sm text-stone-600 ring-1 ring-black/10">
+          <p className="flex items-center gap-2 font-semibold text-stone-800"><Girando /> Escribiendo la ficha de:</p>
           <ul className="mt-1 list-disc pl-5">{sinFicha.map((p) => <li key={p.id}>{p.nombre}</li>)}</ul>
         </section>
       )}

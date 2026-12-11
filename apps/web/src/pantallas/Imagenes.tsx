@@ -1,8 +1,12 @@
 import { useState } from 'react';
+import type { Marca } from '@crearticulo/agents';
 import { ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
 import { ConMarca } from '../plantillas/Marca.tsx';
 import { PiezaProducto } from '../plantillas/PiezaProducto.tsx';
-import type { NegocioGuardado, PiezaGuardada, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
+import type { CambioDeRecorte, NegocioGuardado, PiezaGuardada, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
+import { RecorteDePieza, type VistaDeRecorte } from '../componentes/RecorteDePieza.tsx';
+import { Aviso, Boton, Insignia } from '../componentes/ui.tsx';
+import type { MetodoDeRecorte } from '../recorte/recortar.ts';
 
 const ORIGEN: Record<string, string> = {
   agente: 'Propuesta del Diseñador',
@@ -11,14 +15,18 @@ const ORIGEN: Record<string, string> = {
   sin_foto: 'Sin foto',
 };
 
-function TarjetaDePieza({ pieza, producto, moneda, rehaciendo, decidible, alDecidir }: {
+function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte }: {
   pieza: PiezaGuardada | null;
   producto: ProductoGuardado;
   moneda: string;
+  marca: Marca;
+  metodo: MetodoDeRecorte;
   rehaciendo: boolean;
   decidible: boolean;
   alDecidir: (decision: DecisionDePieza, comentario?: string) => Promise<void>;
+  alGuardarRecorte: (cambio: CambioDeRecorte) => Promise<void>;
 }) {
+  const [vista, setVista] = useState<VistaDeRecorte | null>(null);
   const [pidiendo, setPidiendo] = useState(false);
   const [comentario, setComentario] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -40,8 +48,11 @@ function TarjetaDePieza({ pieza, producto, moneda, rehaciendo, decidible, alDeci
 
   if (!pieza) {
     return (
-      <article aria-label={producto.nombre} className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-stone-200">
-        <div className="flex aspect-square items-center justify-center rounded-md bg-stone-100 text-sm text-stone-500">Preparando…</div>
+      <article aria-label={producto.nombre} className="space-y-3 rounded-2xl bg-white p-3 text-stone-900 shadow-sm ring-1 ring-black/10">
+        <div className="flex aspect-square animate-pulse flex-col items-center justify-center gap-2 rounded-xl bg-stone-100 text-sm text-stone-500">
+          <span aria-hidden="true" className="text-2xl">✦</span>
+          Preparando…
+        </div>
         <h3 className="font-semibold">{producto.nombre}</h3>
       </article>
     );
@@ -49,19 +60,23 @@ function TarjetaDePieza({ pieza, producto, moneda, rehaciendo, decidible, alDeci
 
   const { composicion } = pieza;
   const estado = rehaciendo
-    ? { texto: 'Preparando otra versión', clase: 'bg-stone-100 text-stone-700' }
+    ? { texto: 'Preparando otra versión', tono: 'neutro' as const }
     : pieza.aprobada === true
-      ? { texto: 'Aprobada', clase: 'bg-green-100 text-green-800' }
+      ? { texto: 'Aprobada', tono: 'exito' as const }
       : pieza.aprobada === false
-        ? { texto: 'Pediste otra', clase: 'bg-stone-100 text-stone-700' }
-        : { texto: 'Por revisar', clase: 'bg-amber-100 text-amber-900' };
+        ? { texto: 'Pediste otra', tono: 'neutro' as const }
+        : { texto: 'Por revisar', tono: 'atencion' as const };
+  const fotoUrl = composicion.origen !== 'sin_foto' ? producto.foto_url : null;
+  // Mientras se prueba un fondo, la imagen grande lo muestra.
+  const composicionVista = vista ? { ...composicion, recorte: { ruta: 'vista-previa', fondo: vista.fondo, metodo: composicion.recorte?.metodo ?? 'rapido' as const } } : composicion;
+  const recorteVista = vista ? vista.url : pieza.recorte_url;
 
   return (
-    <article aria-label={producto.nombre} className="space-y-2 rounded-lg bg-white p-3 ring-1 ring-stone-200">
-      <PiezaProducto producto={producto} composicion={composicion} moneda={moneda} />
+    <article aria-label={producto.nombre} className={`space-y-3 rounded-2xl bg-white p-3 text-stone-900 shadow-sm ring-1 transition ${pieza.aprobada === null && decidible ? 'ring-amber-300' : 'ring-black/10'}`}>
+      <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} />
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-semibold leading-tight">{producto.nombre}</h3>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${estado.clase}`}>{estado.texto}</span>
+        <Insignia tono={estado.tono}>{estado.texto}</Insignia>
       </div>
       <p className="text-sm text-stone-600">
         <span className="font-medium">{ORIGEN[composicion.origen]}.</span> {composicion.motivo ?? composicion.nota}
@@ -70,26 +85,37 @@ function TarjetaDePieza({ pieza, producto, moneda, rehaciendo, decidible, alDeci
         <p className="text-xs text-stone-500">{textoDePreferenciasUsadas(composicion.preferencias)}</p>
       )}
       {composicion.avisos.length > 0 && (
-        <ul className="space-y-1 rounded-md bg-amber-50 p-2 text-sm text-amber-900">
+        <ul className="space-y-1 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
           {composicion.avisos.map((aviso) => <li key={aviso}>{aviso}</li>)}
         </ul>
       )}
-      {decidible && !rehaciendo && (
-        <div className="flex flex-wrap gap-2">
+      {fotoUrl && !rehaciendo && (
+        <RecorteDePieza
+          pieza={pieza}
+          fotoUrl={fotoUrl}
+          marca={marca}
+          metodo={metodo}
+          nombre={producto.nombre}
+          alGuardar={alGuardarRecorte}
+          alVerPrevia={setVista}
+        />
+      )}
+      {decidible && !rehaciendo && !vista && (
+        <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
           {pieza.aprobada !== true && (
-            <button type="button" disabled={ocupado} onClick={() => void decidir('aprobar')} className="rounded-md bg-stone-900 px-3 py-1 text-sm font-semibold text-white">
+            <Boton tamano="sm" disabled={ocupado} onClick={() => void decidir('aprobar')}>
               Aprobar
-            </button>
+            </Boton>
           )}
           {composicion.origen === 'agente' && (
-            <button type="button" disabled={ocupado} onClick={() => void decidir('usar_original')} className="rounded-md px-3 py-1 text-sm ring-1 ring-stone-300">
+            <Boton tamano="sm" variante="secundario" disabled={ocupado} onClick={() => void decidir('usar_original')}>
               Usar mi foto original
-            </button>
+            </Boton>
           )}
           {!pidiendo && composicion.origen !== 'sin_foto' && (
-            <button type="button" disabled={ocupado} onClick={() => setPidiendo(true)} className="rounded-md px-3 py-1 text-sm ring-1 ring-stone-300">
+            <Boton tamano="sm" variante="secundario" disabled={ocupado} onClick={() => setPidiendo(true)}>
               Pedir otra
-            </button>
+            </Boton>
           )}
         </div>
       )}
@@ -99,28 +125,28 @@ function TarjetaDePieza({ pieza, producto, moneda, rehaciendo, decidible, alDeci
           aria-label={`Pedir otra imagen de ${producto.nombre}`}
           onSubmit={(e) => { e.preventDefault(); void decidir('pedir_otra', comentario); }}
         >
-          <label className="block text-sm font-medium">
+          <label className="etiqueta">
             ¿Qué cambiarías?
             <textarea
               value={comentario}
               onChange={(e) => setComentario(e.target.value)}
               rows={2}
               placeholder="Por ejemplo: que se vea la torta entera, con un fondo más claro"
-              className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1"
+              className="campo"
             />
           </label>
           <p className="text-xs text-stone-500">
             Lo tendremos en cuenta también en las próximas imágenes de {producto.tipo === 'servicio' ? 'servicios' : 'productos'} como este.
           </p>
-          <div className="flex gap-2">
-            <button type="submit" disabled={ocupado || !comentario.trim()} className="rounded-md bg-stone-900 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50">
+          <div className="flex flex-wrap gap-2">
+            <Boton type="submit" tamano="sm" cargando={ocupado} disabled={!comentario.trim()}>
               Pedir otra versión
-            </button>
-            <button type="button" onClick={() => setPidiendo(false)} className="rounded-md px-3 py-1 text-sm ring-1 ring-stone-300">Cancelar</button>
+            </Boton>
+            <Boton tamano="sm" variante="fantasma" onClick={() => setPidiendo(false)}>Cancelar</Boton>
           </div>
         </form>
       )}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && <Aviso tono="error" role="alert">{error}</Aviso>}
     </article>
   );
 }
@@ -163,17 +189,18 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   return (
     <section aria-label="Imágenes" className="space-y-4">
       <header className="space-y-1">
-        <h2 className="text-2xl font-semibold">Tus imágenes</h2>
-        <p className="text-stone-600">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Diseñador</p>
+        <h2 className="text-2xl font-semibold sm:text-3xl">Tus imágenes</h2>
+        <p className="max-w-3xl text-stone-600">
           {enRevision || revisadas
             ? `${piezas.length - porDecidir} de ${negocio.productos.length} aprobadas`
             : `${piezas.length} de ${negocio.productos.length} listas`}
-          . Usamos siempre tu foto original: solo cambiamos el encuadre, la luz y el fondo de tu marca.
+          . Usamos siempre tu foto original: solo cambiamos el encuadre, la luz y el fondo de tu marca. Si quieres, recorta el producto y ponlo sobre un fondo con tus colores, gratis y en tu navegador.
         </p>
       </header>
 
       {espera && (
-        <div className="space-y-2 rounded-lg bg-stone-900 p-4 text-white">
+        <div className="sticky bottom-3 z-10 space-y-3 rounded-2xl bg-stone-900 p-4 text-white shadow-xl sm:p-5">
           <p className="font-semibold">Las imágenes están listas para que las revises.</p>
           <p className="text-sm text-stone-200">
             {porDecidir > 0
@@ -182,22 +209,20 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
           </p>
           <div className="flex flex-wrap gap-2">
             {sinDecidir > 0 && (
-              <button type="button" disabled={ocupado} onClick={() => void hacer(() => servicio.aprobarTodasLasPiezas(negocio.id))}
-                className="rounded-md px-4 py-2 font-semibold ring-1 ring-white/60">
+              <Boton variante="contorno" disabled={ocupado} onClick={() => void hacer(() => servicio.aprobarTodasLasPiezas(negocio.id))}>
                 Aprobar las {sinDecidir} que faltan
-              </button>
+              </Boton>
             )}
-            <button type="button" disabled={ocupado || porDecidir > 0 || enCamino > 0} onClick={() => void hacer(() => servicio.imagenesRevisadas(negocio.id))}
-              className="rounded-md bg-white px-4 py-2 font-semibold text-stone-900 disabled:opacity-50">
+            <Boton variante="claro" cargando={ocupado} disabled={porDecidir > 0 || enCamino > 0} onClick={() => void hacer(() => servicio.imagenesRevisadas(negocio.id))}>
               Armar el catálogo
-            </button>
+            </Boton>
           </div>
           {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
         </div>
       )}
 
       {revisadas && (
-        <p role="status" className="rounded-lg bg-green-50 p-4 ring-1 ring-green-200">
+        <p role="status" className="rounded-2xl bg-emerald-50 p-4 text-emerald-950 ring-1 ring-emerald-200">
           Aprobaste las imágenes. Con ellas armamos tus descargas: el catálogo en PDF, una imagen por producto y la lista en Excel.
         </p>
       )}
@@ -210,9 +235,12 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
               pieza={piezaDe(producto.id)}
               producto={producto}
               moneda={negocio.moneda}
+              marca={aprobada}
+              metodo={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
               rehaciendo={rehaciendo(producto.id)}
               decidible={enRevision}
               alDecidir={(decision, comentario) => servicio.decidirPieza(negocio.id, piezaDe(producto.id)!.id, decision, comentario)}
+              alGuardarRecorte={(cambio) => servicio.guardarRecorte(negocio.id, piezaDe(producto.id)!.id, cambio)}
             />
           ))}
         </div>

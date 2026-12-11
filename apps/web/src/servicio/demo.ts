@@ -202,6 +202,8 @@ export function crearServicioDemo(
     }
   })();
   const oyentes = new Set<(s: Situacion) => void>();
+  // Los recortes viven en la memoria de la página, como las fotos del modo demo.
+  const recortes = new Map<string, string>();
   const { pausa, simularFallo } = ajustes;
   const enCurso = new Set<string>();
   const acceso = crearAccesoDemo(almacen, ajustes.ingreso ?? null);
@@ -229,7 +231,10 @@ export function crearServicioDemo(
         fichas: vigentes().map((f) => structuredClone(f)),
         tags: structuredClone(estado.tags),
       },
-      piezas: piezasVigentes(estado.piezas).map((p) => structuredClone(p)),
+      piezas: piezasVigentes(estado.piezas).map((p) => {
+        const copia = structuredClone(p);
+        return copia.composicion.recorte ? { ...copia, recorte_url: recortes.get(copia.composicion.recorte.ruta) ?? null } : copia;
+      }),
       pies: estado.pies && structuredClone(estado.pies),
       imagenes_encontradas: estado.imagenes_encontradas.map((i) => ({ ...i })),
       fotos_de_la_marca: Object.fromEntries(
@@ -703,6 +708,24 @@ export function crearServicioDemo(
     },
     async decidirPieza(_negocioId, piezaId, decision, comentario) {
       decidirPieza(piezaId, decision, comentario);
+    },
+    async guardarRecorte(_negocioId, piezaId, cambio) {
+      const pieza = piezasVigentes(estado.piezas).find((p) => p.id === piezaId);
+      if (!pieza) throw new Error('No encontramos esa imagen. Recarga la página e intenta de nuevo.');
+      if (!cambio) {
+        delete pieza.composicion.recorte;
+      } else {
+        let ruta = pieza.composicion.recorte?.ruta;
+        let metodo = pieza.composicion.recorte?.metodo ?? 'rapido';
+        if (cambio.png) {
+          ruta = `demo/${pieza.producto_id}/recorte-${nuevoId()}.png`;
+          recortes.set(ruta, URL.createObjectURL(cambio.png));
+          metodo = cambio.metodo ?? 'rapido';
+        }
+        if (!ruta) throw new Error('Primero recorta la foto del producto.');
+        pieza.composicion.recorte = { ruta, fondo: cambio.fondo, metodo };
+      }
+      emitir();
     },
     async aprobarTodasLasPiezas() {
       if (estado.ejecucion?.etapa !== 'revision_imagenes') throw new Error('Las imágenes se revisan cuando el Diseñador terminó');

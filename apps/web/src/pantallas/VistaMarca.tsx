@@ -15,6 +15,7 @@ import { ConMarca } from '../plantillas/Marca.tsx';
 import { FichaEjemplo } from '../plantillas/FichaEjemplo.tsx';
 import { PaginaCatalogo } from '../plantillas/PaginaCatalogo.tsx';
 import type { NegocioGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
+import { Aviso, Boton } from '../componentes/ui.tsx';
 
 const ESTADO_DE_VERSION = { propuesta: 'por revisar', aprobada: 'aprobada', rechazada: 'con cambios pedidos' } as const;
 
@@ -37,11 +38,11 @@ function PresentacionElegida({ negocio, marca }: { negocio: NegocioGuardado; mar
 /** Muestra de la marca: paleta, tipografías, tono, y la marca aplicada a una página y una ficha (HU03). */
 function Muestra({ negocio, marca }: { negocio: NegocioGuardado; marca: PropuestaMarca }) {
   return (
-    <ConMarca marca={marca} className="space-y-6 rounded-xl p-6">
+    <ConMarca marca={marca} className="space-y-6 rounded-2xl p-5 shadow-sm ring-1 ring-black/10 sm:p-8">
       <div className="flex flex-wrap gap-3" aria-label="Paleta">
         {marca.paleta.map((color) => (
           <div key={`${color.rol}-${color.hex}`} className="w-24 text-xs">
-            <div className="h-14 rounded-md ring-1 ring-black/10" style={{ background: color.hex }} />
+            <div className="h-16 rounded-xl shadow-sm ring-1 ring-black/10" style={{ background: color.hex }} />
             <p className="mt-1 font-semibold">{color.nombre}</p>
             <p className="opacity-70">{color.rol} · {color.hex}</p>
           </div>
@@ -79,13 +80,17 @@ function EditorManual({ negocio, base, alGuardar }: {
   }
 
   return (
-    <section aria-label="Editar la marca a mano" className="space-y-4 rounded-lg bg-white p-4 ring-1 ring-stone-200">
-      <h2 className="text-xl font-semibold">Ajústala a tu gusto</h2>
+    <section aria-label="Editar la marca a mano" className="space-y-5 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/10 sm:p-6">
+      <div>
+        <h2 className="text-xl font-semibold">Ajústala a tu gusto</h2>
+        <p className="text-sm text-stone-600">Cada cambio se ve al instante en la muestra de abajo.</p>
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         {marca.paleta.map((color, i) => (
-          <div key={i} className="flex items-center gap-2 text-sm">
+          <div key={i} className="flex items-center gap-2 rounded-xl bg-stone-50 p-2 text-sm ring-1 ring-stone-200">
             <input
               type="color"
+              className="h-9 w-9 shrink-0 cursor-pointer rounded-lg border-0 bg-transparent p-0"
               aria-label={`Color ${color.nombre}`}
               value={color.hex}
               onChange={(e) => setMarca({ ...marca, paleta: marca.paleta.map((c, j) => (j === i ? { ...c, hex: e.target.value.toUpperCase() } : c)) })}
@@ -94,7 +99,7 @@ function EditorManual({ negocio, base, alGuardar }: {
               aria-label={`Uso del color ${color.nombre}`}
               value={color.rol}
               onChange={(e) => setMarca({ ...marca, paleta: marca.paleta.map((c, j) => (j === i ? { ...c, rol: e.target.value as typeof c.rol } : c)) })}
-              className="rounded border border-stone-300 px-1"
+              className="min-w-0 flex-1 rounded-lg border border-stone-300 bg-white px-2 py-1.5"
             >
               {ROLES_DE_COLOR.map((rol) => <option key={rol} value={rol}>{rol}</option>)}
             </select>
@@ -103,9 +108,9 @@ function EditorManual({ negocio, base, alGuardar }: {
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         {(['titulos', 'cuerpo'] as const).map((uso) => (
-          <label key={uso} className="block text-sm">{uso === 'titulos' ? 'Tipografía de títulos' : 'Tipografía del texto'}
+          <label key={uso} className="etiqueta">{uso === 'titulos' ? 'Tipografía de títulos' : 'Tipografía del texto'}
             <select
-              className="mt-1 block w-full rounded border border-stone-300 px-2 py-1"
+              className="campo"
               value={marca.tipografias[uso]}
               onChange={(e) => setMarca({ ...marca, tipografias: { ...marca.tipografias, [uso]: e.target.value as Tipografia } })}
             >
@@ -114,9 +119,9 @@ function EditorManual({ negocio, base, alGuardar }: {
           </label>
         ))}
       </div>
-      <label className="block text-sm">Cómo se presentan tus fichas
+      <label className="etiqueta">Cómo se presentan tus fichas
         <select
-          className="mt-1 block w-full rounded border border-stone-300 px-2 py-1"
+          className="campo"
           value={presentacionDe(marca, negocio.rubro).estilo}
           onChange={(e) => {
             const estilo = e.target.value as (typeof ESTILOS_DE_PRESENTACION)[number];
@@ -127,18 +132,18 @@ function EditorManual({ negocio, base, alGuardar }: {
           {ESTILOS_DE_PRESENTACION.map((e) => <option key={e} value={e}>{ESTILO_DE_PRESENTACION[e].nombre}</option>)}
         </select>
       </label>
-      <label className="block text-sm">Tono de voz
-        <textarea className="mt-1 block w-full rounded border border-stone-300 px-2 py-1" rows={2} value={marca.tono_voz} onChange={(e) => setMarca({ ...marca, tono_voz: e.target.value })} />
+      <label className="etiqueta">Tono de voz
+        <textarea className="campo" rows={2} value={marca.tono_voz} onChange={(e) => setMarca({ ...marca, tono_voz: e.target.value })} />
       </label>
       {(errores.length > 0 || !lectura.success) && (
-        <ul role="alert" className="space-y-1 text-sm text-red-800">
+        <ul role="alert" className="space-y-1 rounded-xl bg-red-50 p-3 text-sm text-red-800 ring-1 ring-red-200">
           {(errores.length > 0 ? errores : describirErrores(lectura.error!)).map((e) => <li key={e}>{e}</li>)}
         </ul>
       )}
       <Muestra negocio={negocio} marca={marca} />
-      <button type="button" onClick={guardar} disabled={!lectura.success} className="rounded-md bg-stone-900 px-4 py-2 font-semibold text-white disabled:opacity-50">
+      <Boton onClick={guardar} disabled={!lectura.success} tamano="lg">
         Usar mi versión
-      </button>
+      </Boton>
     </section>
   );
 }
@@ -180,7 +185,9 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Versiones de tu marca">
+      <div className="space-y-1">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Propuesta del Estratega</p>
+        <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Versiones de tu marca">
         {[...versiones].reverse().map((m) => (
           <button
             key={m.id}
@@ -188,31 +195,33 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
             aria-selected={m.id === elegida.id}
             type="button"
             onClick={() => setElegidaId(m.id)}
-            className={`rounded-full px-3 py-1 text-sm ring-1 ${m.id === elegida.id ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-300'}`}
+            className={`rounded-full px-3.5 py-1.5 text-sm font-medium ring-1 transition ${m.id === elegida.id ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white text-stone-700 ring-stone-300 hover:ring-stone-500'}`}
           >
             Versión {m.version}{m.origen === 'manual' ? ' (tuya)' : ''} · {ESTADO_DE_VERSION[m.estado]}
           </button>
         ))}
+        </div>
       </div>
 
       <div className="space-y-1">
-        <h2 className="text-2xl font-bold">{elegida.estilo}</h2>
-        <p className="text-stone-700">{elegida.justificacion}</p>
+        <h2 className="text-2xl font-bold sm:text-3xl">{elegida.estilo}</h2>
+        <p className="max-w-3xl text-stone-700">{elegida.justificacion}</p>
         {elegida.feedback && <p className="text-sm text-stone-500">Tu comentario: “{elegida.feedback}”</p>}
       </div>
 
       <Muestra negocio={negocio} marca={propuestaDe(elegida)} />
 
       {esperaAlDueno && pendiente && elegida.id === pendiente.id && !manual && (
-        <div className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-stone-200">
+        <div className="sticky bottom-3 z-10 space-y-3 rounded-2xl bg-white/95 p-4 shadow-lg ring-1 ring-black/10 backdrop-blur sm:p-5">
           {!pidiendoCambios ? (
-            <div className="flex flex-wrap gap-3">
-              <button type="button" disabled={ocupado} onClick={() => hacer(() => servicio.aprobarMarca(negocio.id, pendiente.id))} className="rounded-md bg-stone-900 px-4 py-2 font-semibold text-white">
-                Aprobar esta marca
-              </button>
-              <button type="button" disabled={ocupado} onClick={() => setPidiendoCambios(true)} className="rounded-md px-4 py-2 font-semibold ring-1 ring-stone-300">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <p className="text-sm text-stone-700 sm:mr-auto"><span className="font-semibold text-stone-900">¿Te representa?</span> Al aprobarla, escribimos tus fichas con esta identidad.</p>
+              <Boton variante="secundario" disabled={ocupado} onClick={() => setPidiendoCambios(true)}>
                 Pedir cambios
-              </button>
+              </Boton>
+              <Boton cargando={ocupado} onClick={() => hacer(() => servicio.aprobarMarca(negocio.id, pendiente.id))}>
+                Aprobar esta marca
+              </Boton>
             </div>
           ) : (
             <form
@@ -223,12 +232,12 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
                 void hacer(() => servicio.rechazarMarca(negocio.id, pendiente.id, comentario));
               }}
             >
-              <label className="block">¿Qué te gustaría cambiar?
-                <textarea className="mt-1 block w-full rounded-md border border-stone-300 px-3 py-2" rows={3} value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Por ejemplo: algo menos marrón, más fresco" />
+              <label className="etiqueta">¿Qué te gustaría cambiar?
+                <textarea className="campo" rows={3} value={comentario} onChange={(e) => setComentario(e.target.value)} placeholder="Por ejemplo: algo menos marrón, más fresco" />
               </label>
-              <div className="flex gap-3">
-                <button type="submit" disabled={ocupado} className="rounded-md bg-stone-900 px-4 py-2 font-semibold text-white">Enviar comentario</button>
-                <button type="button" onClick={() => setPidiendoCambios(false)} className="px-4 py-2">Cancelar</button>
+              <div className="flex flex-wrap gap-3">
+                <Boton type="submit" cargando={ocupado}>Enviar comentario</Boton>
+                <Boton variante="fantasma" onClick={() => setPidiendoCambios(false)}>Cancelar</Boton>
               </div>
             </form>
           )}
@@ -236,11 +245,11 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
       )}
 
       {manual && esperaAlDueno && !pendiente && !editando && (
-        <div className="space-y-3 rounded-lg bg-amber-50 p-4 ring-1 ring-amber-200">
+        <div className="space-y-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 sm:p-5">
           <p>Ya van 3 versiones. ¿Prefieres ajustarla tú? Partes de la versión que más te guste y ves el resultado al instante.</p>
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={() => setEditando(true)} className="rounded-md bg-stone-900 px-4 py-2 font-semibold text-white">Editar la marca a mano</button>
-            <button type="button" disabled={ocupado} onClick={() => hacer(() => servicio.pedirOtraPropuesta(negocio.id))} className="rounded-md px-4 py-2 font-semibold ring-1 ring-stone-300">Pedir otra propuesta</button>
+            <Boton onClick={() => setEditando(true)}>Editar la marca a mano</Boton>
+            <Boton variante="secundario" cargando={ocupado} onClick={() => hacer(() => servicio.pedirOtraPropuesta(negocio.id))}>Pedir otra propuesta</Boton>
           </div>
         </div>
       )}
@@ -251,13 +260,13 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
 
       {manual && esperaAlDueno && pendiente && elegida.id === pendiente.id && (
         <div className="flex gap-3">
-          <button type="button" disabled={ocupado} onClick={() => hacer(() => servicio.aprobarMarca(negocio.id, pendiente.id))} className="rounded-md bg-stone-900 px-4 py-2 font-semibold text-white">
+          <Boton cargando={ocupado} onClick={() => hacer(() => servicio.aprobarMarca(negocio.id, pendiente.id))}>
             Aprobar esta marca
-          </button>
+          </Boton>
         </div>
       )}
 
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && <Aviso tono="error" role="alert">{error}</Aviso>}
     </div>
   );
 }
