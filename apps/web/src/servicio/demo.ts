@@ -60,6 +60,7 @@ import {
   type PropuestaMarca,
 } from '@crearticulo/agents';
 import { crearAccesoDemo } from './acceso-demo.ts';
+import type { CalificacionDePieza } from '@crearticulo/templates/descargas';
 import v1 from '../../../../fixtures/demo/respuestas/estratega-v1.json';
 import v2 from '../../../../fixtures/demo/respuestas/estratega-v2.json';
 import v3 from '../../../../fixtures/demo/respuestas/estratega-v3.json';
@@ -124,6 +125,8 @@ interface EstadoDemo {
   escenas: EscenaGuardada[];
   /** Productos guardados sin imagen: producto_id → búsquedas de fotos de ejemplo. */
   busquedas_de_fotos?: Record<string, number>;
+  /** US-CRE-22: las notas del dueño a sus piezas por plataforma. */
+  calificaciones?: CalificacionDePieza[];
 }
 
 const vacio = (): EstadoDemo => ({
@@ -743,6 +746,19 @@ export function crearServicioDemo(
         productos: estado.negocio.productos.filter((p) => !fuera.has(p.id)),
         retirados: estado.negocio.productos.filter((p) => fuera.has(p.id)),
       };
+    },
+    async calificaciones() {
+      return (estado.calificaciones ?? []).map((c) => ({ ...c }));
+    },
+    async calificarPieza(_negocioId, c) {
+      const misma = (o: CalificacionDePieza) =>
+        o.producto_id === c.producto_id && o.formato === c.formato && o.estructura === c.estructura;
+      estado.calificaciones = [...(estado.calificaciones ?? []).filter((o) => !misma(o)), { ...c }];
+      emitir();
+    },
+    async estructurasDelRubro() {
+      // En la demo no hay otros negocios: solo cuentan las notas del dueño.
+      return [];
     },
     async costos() {
       return (estado.costos ?? []).map((c) => ({ ...c }));

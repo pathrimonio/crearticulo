@@ -1,4 +1,5 @@
 import type { Acceso } from './acceso.ts';
+import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
@@ -188,4 +189,10 @@ export interface Servicio extends Acceso {
   subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
   /** Usa como foto del producto una imagen que creó con IA (para un producto sin foto). */
   usarEscenaComoFoto(negocioId: string, escenaId: string): Promise<ResultadoDeFoto>;
+  /** US-CRE-22: las notas que el dueño les puso a sus piezas por plataforma. */
+  calificaciones(negocioId: string): Promise<CalificacionDePieza[]>;
+  /** US-CRE-22: el dueño califica de 1 a 5 qué tan convincente es una pieza para vender. Volver a calificar cambia la nota. */
+  calificarPieza(negocioId: string, calificacion: CalificacionDePieza): Promise<void>;
+  /** US-CRE-22: los promedios de otros negocios de su rubro (solo con 3 negocios o más). */
+  estructurasDelRubro(negocioId: string): Promise<EstructuraDelRubro[]>;
 }
