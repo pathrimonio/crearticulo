@@ -152,6 +152,9 @@ export function FotosDeLaMarca({ producto, imagenes, busqueda, editable, servici
 
       {visibles.length > 0 && (
         <>
+          {editable && !visibles.some((i) => i.estado === 'aprobada') && (
+            <p className="text-sky-900">Elige la foto del producto que tienes: con ella diseñamos su imagen con los colores de tu marca.</p>
+          )}
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {visibles.map((imagen) => (
               <li key={imagen.id} className={`space-y-1 rounded-md bg-white p-2 ring-1 ${imagen.estado === 'aprobada' ? 'ring-2 ring-green-600' : 'ring-stone-200'}`}>

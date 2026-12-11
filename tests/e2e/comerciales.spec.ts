@@ -47,3 +47,30 @@ test('US-CRE-21: un enlace sin https se explica en español', async ({ page }) =
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
   await expect(page.getByRole('alert')).toContainText('Producto 1 (Celular A15), enlace de la marca: El enlace debe empezar con https://');
 });
+
+test('Solo con la marca y el modelo, el dueño elige su foto y ve lo que va costando', async ({ page }) => {
+  await page.goto('/?velocidad=rapida');
+  await page.getByLabel('Nombre del negocio').fill('Celulares Ana');
+  await page.getByLabel('Frase que lo describe').fill('Celulares y accesorios con garantía');
+  await page.getByLabel('Rubro').fill('Tecnología');
+  await page.getByLabel('Producto 1', { exact: true }).fill('Audífonos inalámbricos');
+  await page.getByLabel(/Es un producto de marca comercial/).check();
+  await page.getByLabel('Marca y modelo').fill('Sony WH-1000XM5');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+
+  const ficha = page.getByRole('article', { name: 'Ficha de Audífonos inalámbricos' });
+  const fotos = ficha.getByRole('region', { name: 'Fotos de la marca de Audífonos inalámbricos' });
+  await expect(fotos).toContainText('Datos tomados de sony.com');
+  await expect(fotos).toContainText('Elige la foto del producto que tienes');
+  await expect(fotos.getByRole('img')).toHaveCount(3);
+  await fotos.getByRole('button', { name: 'Usar esta foto' }).nth(1).click();
+  await expect(fotos).toContainText('Usaremos esta foto');
+  await expect(fotos).not.toContainText('Elige la foto del producto que tienes');
+
+  const costos = page.getByRole('region', { name: 'Costos' });
+  await expect(costos).toContainText('Tavily, búsquedas');
+  await expect(costos).toContainText('Gemini, textos');
+  await expect(costos.getByTestId('costo-total')).toContainText('US$');
+  await expect(costos).toContainText('los montos son de ejemplo');
+});

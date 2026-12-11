@@ -4,6 +4,7 @@
 import { construirEntradaRedactor, escribirFicha, investigacionDelPaso } from '@crearticulo/agents';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
+import { costosDelPaso } from '../_shared/costos.ts';
 import { clienteModelo } from '../_shared/modelo.ts';
 import { fallarPaso, terminarPaso, tomarPaso } from '../_shared/pasos.ts';
 
@@ -61,7 +62,7 @@ Deno.serve(async (req) => {
       tags: (tags ?? []).map((t) => (t.tags as unknown as { nombre: string }).nombre),
       investigacion: investigacionDelPaso(busqueda?.salida),
     });
-    const { ficha, llamadas } = await escribirFicha(entrada, clienteModelo('MODELO_MARCA'));
+    const { ficha, llamadas } = await escribirFicha(entrada, clienteModelo('MODELO_MARCA', costosDelPaso(db, paso, 'redactor')));
 
     const version = (fichas ?? []).reduce((max, f) => Math.max(max, f.version), 0) + 1;
     const { data: guardada, error: e7 } = await db.from('fichas').insert({

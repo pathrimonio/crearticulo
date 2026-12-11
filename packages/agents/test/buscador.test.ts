@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buscarEnBrave,
+  buscarEnTavily,
+  leerRespuestaTavily,
   consultaDeBusqueda,
   descargarImagen,
   descargarPagina,
@@ -107,30 +108,55 @@ describe('US-CRE-21: descargar la foto que aprobó el dueño', () => {
   });
 });
 
-describe('US-CRE-21: buscador web opcional', () => {
-  it('pide la página y las fotos con la clave, y se queda solo con direcciones públicas', async () => {
-    const pedidos: { url: string; clave: string | undefined }[] = [];
+describe('US-CRE-21: búsqueda por marca y modelo con Tavily', () => {
+  it('busca en Tavily con la clave en la cabecera, un solo pedido, y cada foto llega con su página', async () => {
+    const pedidos: { url: string; init: RequestInit }[] = [];
     const pedir = (async (url: string, init?: RequestInit) => {
-      pedidos.push({ url, clave: (init?.headers as Record<string, string>)['x-subscription-token'] });
-      if (url.includes('/web/search')) {
-        return Response.json({ web: { results: [
-          { url: 'https://www.mercadolibre.com.pe/a15', title: 'A15 en tienda' },
-          { url: 'https://www.samsung.com/pe/a15/', title: 'Galaxy A15' },
-          { url: 'http://inseguro.com/a15', title: 'x' },
-        ] } });
-      }
-      return Response.json({ results: [
-        { url: 'https://www.samsung.com/pe/a15/', title: 'Galaxy A15', properties: { url: 'https://images.samsung.com/a15.jpg' } },
-        { url: 'https://blog.com/a15', title: 'Reseña', properties: { url: 'https://blog.com/a15.gif' } },
-      ] });
+      pedidos.push({ url, init: init ?? {} });
+      return Response.json({
+        query: 'Samsung Galaxy A15',
+        images: [{ url: 'https://suelta.com/sin-pagina.jpg' }],
+        results: [
+          { url: 'https://www.mercadolibre.com.pe/a15', title: 'A15 en tienda', images: [{ url: 'https://http2.mlstatic.com/a15.jpg' }] },
+          { url: 'https://www.samsung.com/pe/a15/', title: 'Galaxy A15', images: [
+            { url: 'https://images.samsung.com/a15-negro.jpg', description: 'Galaxy A15 negro' },
+            'https://images.samsung.com/a15-azul.png',
+            { url: 'https://www.samsung.com/logo.svg' },
+          ] },
+          { url: 'http://inseguro.com/a15', title: 'x', images: [{ url: 'https://inseguro.com/a.jpg' }] },
+        ],
+        usage: { credits: 1 },
+      });
     }) as unknown as typeof fetch;
-    const { paginas, imagenes } = await buscarEnBrave('Samsung Galaxy A15', { clave: 'clave-de-prueba', fetch: pedir });
-    expect(pedidos).toHaveLength(2);
-    expect(pedidos.every((p) => p.clave === 'clave-de-prueba')).toBe(true);
-    expect(pedidos[0]!.url).toContain('q=Samsung%20Galaxy%20A15');
+    const { paginas, imagenes, creditos } = await buscarEnTavily('Samsung Galaxy A15', { clave: 'tvly-prueba', fetch: pedir });
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0]!.url).toBe('https://api.tavily.com/search');
+    expect((pedidos[0]!.init.headers as Record<string, string>).authorization).toBe('Bearer tvly-prueba');
+    const cuerpo = JSON.parse(String(pedidos[0]!.init.body));
+    expect(cuerpo).toMatchObject({ query: 'Samsung Galaxy A15', search_depth: 'basic', include_images: true, include_usage: true, auto_parameters: false });
+    expect(creditos).toBe(1);
     expect(paginas.map((p) => p.dominio)).toEqual(['mercadolibre.com.pe', 'samsung.com']);
-    expect(imagenes).toEqual([{ imagen_url: 'https://images.samsung.com/a15.jpg', pagina_url: 'https://www.samsung.com/pe/a15/', pagina_titulo: 'Galaxy A15', dominio: 'samsung.com' }]);
+    // La foto suelta (sin página) y el logo no se proponen; la de la tienda se descarta al ordenar.
+    expect(imagenes.map((i) => i.imagen_url)).toEqual([
+      'https://http2.mlstatic.com/a15.jpg',
+      'https://images.samsung.com/a15-negro.jpg',
+      'https://images.samsung.com/a15-azul.png',
+    ]);
+    expect(imagenes[1]).toEqual({ imagen_url: 'https://images.samsung.com/a15-negro.jpg', pagina_url: 'https://www.samsung.com/pe/a15/', pagina_titulo: 'Galaxy A15', dominio: 'samsung.com' });
     expect(elegirPagina(paginas, 'Samsung Galaxy A15')?.url).toBe('https://www.samsung.com/pe/a15/');
+  });
+
+  it('explica en español por qué Tavily no respondió', async () => {
+    const con = (status: number) => (async () => new Response('{}', { status })) as unknown as typeof fetch;
+    await expect(buscarEnTavily('x', { clave: 'k', fetch: con(401) })).rejects.toThrow('la clave de Tavily no es válida');
+    await expect(buscarEnTavily('x', { clave: 'k', fetch: con(432) })).rejects.toThrow('se acabaron los créditos de Tavily');
+    await expect(buscarEnTavily('x', { clave: 'k', fetch: con(429) })).rejects.toThrow('demasiados pedidos');
+    await expect(buscarEnTavily('x', { clave: 'k', fetch: con(500) })).rejects.toThrow('Tavily respondió 500');
+  });
+
+  it('si Tavily no dice cuántos créditos usó, cuenta uno', () => {
+    expect(leerRespuestaTavily({ results: [] }).creditos).toBe(1);
+    expect(leerRespuestaTavily('no es json').paginas).toEqual([]);
   });
 
   it('nunca toma una tienda o una red social como el sitio de la marca', () => {

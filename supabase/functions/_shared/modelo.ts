@@ -1,4 +1,4 @@
-import { clienteGemini, type ClienteModelo } from '@crearticulo/agents';
+import { clienteGemini, type ClienteModelo, type UsoDeModelo } from '@crearticulo/agents';
 import { variable } from './http.ts';
 
 /**
@@ -21,6 +21,9 @@ export function modeloElegido(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO
   return Deno.env.get(variableDeModelo)?.trim() || MODELOS_POR_DEFECTO[variableDeModelo];
 }
 
-export function clienteModelo(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO): ClienteModelo {
-  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo: modeloElegido(variableDeModelo) });
+export function clienteModelo(
+  variableDeModelo: keyof typeof MODELOS_POR_DEFECTO,
+  alUsar?: (uso: UsoDeModelo) => void | Promise<void>,
+): ClienteModelo {
+  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo: modeloElegido(variableDeModelo), alUsar });
 }

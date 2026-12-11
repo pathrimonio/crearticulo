@@ -1,7 +1,7 @@
 // Buscador de productos (US-CRE-21). El coordinador lanza un paso por cada
 // producto marcado como de marca comercial, mientras el Taxónomo ordena el
 // catálogo. Lee la página del producto en el sitio de la marca (la que pegó el
-// dueño o, si hay clave de buscador web, la que encuentra), propone sus fotos
+// dueño o, si hay clave de Tavily, la que encuentra con la marca y el modelo), propone sus fotos
 // con su fuente y resume sus datos para el Redactor. Nada se usa sin que el
 // dueño lo revise: las fotos esperan su aprobación y los datos llegan a la
 // ficha como no confirmados.
@@ -10,8 +10,9 @@
 // otro producto), el paso termina igual con el motivo: buscar es una ayuda y
 // no debe frenar el catálogo.
 import {
-  buscarEnBrave,
+  buscarEnTavily,
   consultaDeBusqueda,
+  costoDeTavily,
   descargarPagina,
   dominioDe,
   elegirPagina,
@@ -25,6 +26,7 @@ import {
 } from '@crearticulo/agents';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
+import { costosDelPaso, registrarCosto } from '../_shared/costos.ts';
 import { clienteModelo } from '../_shared/modelo.ts';
 import { fallarPaso, terminarPaso, tomarPaso } from '../_shared/pasos.ts';
 
@@ -67,12 +69,17 @@ Deno.serve(async (req) => {
         }
       }
       // 2. Si no hay, el buscador web, solo si existe su clave.
-      const clave = Deno.env.get('BRAVE_SEARCH_API_KEY')?.trim();
+      const clave = Deno.env.get('TAVILY_API_KEY')?.trim();
       if (!producto.enlace_oficial && clave) {
         try {
           const consulta = consultaDeBusqueda(producto);
-          const encontrado = await buscarEnBrave(consulta, { clave });
+          const encontrado = await buscarEnTavily(consulta, { clave });
           salida.pedidos_de_busqueda = PEDIDOS_DE_BUSQUEDA_POR_PRODUCTO;
+          await registrarCosto(db, {
+            negocio_id: paso.negocio_id, producto_id: productoId, paso_id: paso.id, agente: 'buscador',
+            servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic',
+            creditos: encontrado.creditos, costo_usd: costoDeTavily(encontrado.creditos),
+          });
           for (const imagen of encontrado.imagenes) {
             candidatas.push({ ...imagen, origen: 'buscador_web', de_la_marca: esSitioDeLaMarca(imagen.dominio, producto.marca_modelo) });
           }
@@ -107,7 +114,7 @@ Deno.serve(async (req) => {
             descripcion: producto.notas_dueno ?? undefined,
           },
           pagina: { url: pagina.url, dominio: pagina.dominio, titulo: pagina.titulo, texto: pagina.texto, datos: pagina.datos },
-        }, clienteModelo('MODELO_RAPIDO'));
+        }, clienteModelo('MODELO_RAPIDO', costosDelPaso(db, paso, 'buscador')));
         salida.llamadas = llamadas;
         if (datos.coincide) {
           salida.fuente = { url: pagina.url, dominio: dominioDe(pagina.url), titulo: pagina.titulo };

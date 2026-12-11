@@ -385,7 +385,11 @@ describe('US-CRE-21: descripción, productos de marca y fotos encontradas (demo)
     const { negocio, fichas } = await hastaFichas();
     const [celular, audifonos] = negocio.productos;
     expect(fichas.busquedas[celular!.id]).toMatchObject({ estado: 'listo', fuente: { dominio: 'samsung.com' } });
-    expect(fichas.busquedas[audifonos!.id]?.motivo).toMatch(/Sin enlace de la marca/);
+    // Sin enlace, la búsqueda con la marca y el modelo trae la página de la marca y sus fotos.
+    expect(fichas.busquedas[audifonos!.id]).toMatchObject({ estado: 'listo', fuente: { dominio: 'marca.com' } });
+    const fotosDeAudifonos = fichas.imagenes_encontradas.filter((i) => i.producto_id === audifonos!.id);
+    expect(fotosDeAudifonos).toHaveLength(3);
+    expect(fotosDeAudifonos.every((f) => f.origen === 'buscador_web' && f.pagina_url.startsWith('https://www.marca.com/'))).toBe(true);
     const fotos = fichas.imagenes_encontradas.filter((i) => i.producto_id === celular!.id);
     expect(fotos).toHaveLength(2);
     expect(fotos.every((f) => f.estado === 'propuesta' && f.pagina_url === 'https://www.samsung.com/pe/a15/' && f.de_la_marca)).toBe(true);
@@ -394,6 +398,17 @@ describe('US-CRE-21: descripción, productos de marca y fotos encontradas (demo)
     expect(ficha.descripcion).toBe('Equipo nuevo, liberado, con cargador.');
     expect(ficha.no_confirmados.some((d) => d.motivo.includes('Lo encontramos en samsung.com'))).toBe(true);
     expect(fichas.fotos_de_la_marca).toEqual({});
+  });
+
+  it('anota el costo de cada paso: Gemini en todos y una búsqueda de Tavily por producto sin enlace', async () => {
+    const { servicio, negocio, fichas } = await hastaFichas();
+    const costos = await servicio.costos(negocio.id);
+    const busquedas = costos.filter((c) => c.servicio === 'tavily');
+    expect(busquedas).toHaveLength(1);
+    expect(busquedas[0]).toMatchObject({ agente: 'buscador', tipo: 'busqueda', costo_usd: 0.008 });
+    const listos = fichas.pasos.filter((p) => p.estado === 'listo').length;
+    expect(costos.filter((c) => c.servicio === 'gemini')).toHaveLength(listos);
+    expect(costos.every((c) => c.costo_usd !== null && c.costo_usd > 0)).toBe(true);
   });
 
   it('una foto se usa solo si el dueño la elige, y solo una por producto', async () => {

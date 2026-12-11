@@ -1,3 +1,4 @@
+import { usoDeRespuestaGemini, type MetadatosDeUso, type UsoDeModelo } from './costos.ts';
 import type { ClienteModelo } from './estratega.ts';
 
 /**
@@ -11,6 +12,11 @@ export interface OpcionesGemini {
   modelo: string;
   /** Permite inyectar fetch en las pruebas. */
   fetch?: typeof fetch;
+  /**
+   * Recibe lo que usó cada llamada (tokens y modelo), para anotar su costo.
+   * Si falla, la llamada sigue: anotar el costo nunca frena a un agente.
+   */
+  alUsar?: (uso: UsoDeModelo) => void | Promise<void>;
 }
 
 /**
@@ -26,6 +32,8 @@ interface RespuestaGemini {
     finishReason?: string;
   }[];
   promptFeedback?: { blockReason?: string };
+  usageMetadata?: MetadatosDeUso;
+  modelVersion?: string;
 }
 
 export function urlGemini(modelo: string): string {
@@ -65,6 +73,15 @@ export function clienteGemini(opciones: OpcionesGemini): ClienteModelo {
         throw new Error(`Gemini respondió ${respuesta.status}: ${detalle}`);
       }
       const datos = await respuesta.json() as RespuestaGemini;
+      // Se anota antes de revisar la respuesta: Google cobra también las que llegan cortadas.
+      const uso = usoDeRespuestaGemini(datos, opciones.modelo);
+      if (uso && opciones.alUsar) {
+        try {
+          await opciones.alUsar(uso);
+        } catch {
+          // El costo no se pudo anotar; la ficha importa más.
+        }
+      }
       if (datos.promptFeedback?.blockReason) {
         throw new Error(`Gemini bloqueó la petición: ${datos.promptFeedback.blockReason}`);
       }

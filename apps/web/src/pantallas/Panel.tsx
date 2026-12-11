@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSPropertie
 import { ETAPAS, presentacionDe, type Marca } from '@crearticulo/agents';
 import { fondoDePanel, variablesDeMarca } from '@crearticulo/templates';
 import { Avance } from '../componentes/Avance.tsx';
+import { Costos } from '../componentes/Costos.tsx';
 import { Girando } from '../componentes/ui.tsx';
 import { useTipografias } from '../plantillas/Marca.tsx';
 import { CabeceraDeMarca, FranjaDePaleta } from '../plantillas/Fichas.tsx';
@@ -104,6 +105,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     conDescargas && { ancla: 'descargas', nombre: 'Descargas' },
     conImagenes && { ancla: 'imagenes', nombre: 'Imágenes' },
     conCatalogo && { ancla: 'catalogo', nombre: 'Catálogo' },
+    situacion.pasos.length > 0 && { ancla: 'costos', nombre: 'Costos' },
   ].filter((a): a is { ancla: string; nombre: string } => Boolean(a));
 
   // La identidad de la marca viste todo el panel: colores, tipografías y, si es claro, su fondo.
@@ -168,6 +170,12 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         {conCatalogo && (
           <div id="catalogo" className="scroll-mt-20">
             <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} />
+          </div>
+        )}
+
+        {situacion.pasos.length > 0 && (
+          <div id="costos" className="scroll-mt-20">
+            <Costos servicio={servicio} negocioId={negocio.id} pasosListos={situacion.pasos.filter((p) => p.estado === 'listo').length} />
           </div>
         )}
       </div>
