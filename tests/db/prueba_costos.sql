@@ -38,17 +38,36 @@ exception when check_violation then null;
 end;
 $$;
 
+-- Una llamada de texto con la clave gratuita queda marcada y sin costo.
+insert into crearticulo.costos_api (negocio_id, agente, servicio, tipo, modelo, tokens_entrada, tokens_salida, costo_usd, gratuita, precios_del)
+values ('cccccccc-0000-0000-0000-000000000001', 'estratega', 'gemini', 'texto', 'gemini-3-flash-preview', 1500, 2500, 0, true, '2026-12-11');
+
+do $$
+begin
+  if (select gratuita from crearticulo.costos_api where agente = 'redactor') then
+    raise exception 'FALLA: una llamada sin marcar quedó como gratuita';
+  end if;
+  insert into crearticulo.costos_api (negocio_id, agente, servicio, tipo, costo_usd, gratuita, precios_del)
+  values ('cccccccc-0000-0000-0000-000000000001', 'redactor', 'gemini', 'texto', 0.01, true, '2026-12-11');
+  raise exception 'FALLA: se aceptó una llamada gratuita con costo';
+exception when check_violation then null;
+end;
+$$;
+
 -- El dueño ve sus costos, pero no los anota ni los cambia.
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '99999999-9999-9999-9999-999999999991', true);
 
 do $$
 begin
-  if (select count(*) from crearticulo.costos_api) <> 2 then
+  if (select count(*) from crearticulo.costos_api) <> 3 then
     raise exception 'FALLA: el dueño no ve sus costos';
   end if;
   if (select sum(costo_usd) from crearticulo.costos_api) <> 0.0165 then
     raise exception 'FALLA: el total del dueño no cuadra';
+  end if;
+  if (select count(*) from crearticulo.costos_api where gratuita) <> 1 then
+    raise exception 'FALLA: el dueño no ve qué llamadas fueron gratis';
   end if;
 end;
 $$;

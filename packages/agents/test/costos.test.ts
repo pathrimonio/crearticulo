@@ -92,6 +92,17 @@ describe('costos de las llamadas a APIs', () => {
     expect(resumen.por_agente[0]).toEqual({ clave: 'redactor', nombre: 'Fichas', usd: 0.017, llamadas: 2 });
   });
 
+  it('las llamadas con la clave gratuita cuestan 0 y se cuentan aparte', () => {
+    expect(costoDeTextoGemini({ modelo: 'gemini-4-hydrogen', tokens_entrada: 2000, tokens_salida: 2500, gratuita: true })).toBe(0);
+    expect(costoDeTextoGemini({ modelo: 'gemini-4-hydrogen', tokens_entrada: 2000, tokens_salida: 2500 })).toBe(0.021750);
+    const resumen = resumirCostos([
+      { agente: 'redactor', servicio: 'gemini', tipo: 'texto', modelo: 'gemini-3-flash-preview', costo_usd: 0, gratuita: true, created_at: '2026-12-11T20:00:00Z' },
+      { agente: 'escenas', servicio: 'gemini', tipo: 'imagen', modelo: 'gemini-3-pro-image', costo_usd: 0.134, gratuita: false, created_at: '2026-12-11T20:00:00Z' },
+    ]);
+    expect(resumen.gratuitas).toBe(1);
+    expect(resumen.total_usd).toBe(0.134);
+  });
+
   it('muestra los montos chicos con cuatro decimales', () => {
     expect(dolares(0)).toBe('US$ 0.00');
     expect(dolares(0.0085)).toBe('US$ 0.0085');

@@ -31,9 +31,18 @@ describe('Niveles de detalle', () => {
     expect(NIVELES.detallado.fichas.modelo).toBe('gemini-3-flash-preview');
   });
 
-  it('estima la ficha por tokens y suma hasta 3 escenas', () => {
-    expect(costoDeFicha('detallado')).toBeCloseTo((2000 * 0.5 + 2500 * 3) / 1e6, 8);
-    const { ficha, escena, total } = costoPorProducto('maximo');
+  it('las fichas usan modelos del nivel gratuito: con la clave gratuita no cuestan', () => {
+    expect(NIVELES_DE_DETALLE.every((n) => NIVELES[n].fichas.gratis)).toBe(true);
+    expect(NIVELES.maximo.fichas.modelo).toBe('gemini-4-hydrogen');
+    expect(NIVELES_DE_DETALLE.map((n) => costoDeFicha(n))).toEqual([0, 0, 0]);
+    // Por producto solo cuentan las escenas, que van con la clave de pago.
+    expect(costoPorProducto('maximo').total).toBeCloseTo(3 * 0.134, 8);
+  });
+
+  it('sin clave gratuita estima la ficha por tokens y suma hasta 3 escenas', () => {
+    expect(costoDeFicha('detallado', false)).toBeCloseTo((2000 * 0.5 + 2500 * 3) / 1e6, 8);
+    expect(costoDeFicha('maximo', false)).toBeCloseTo((2000 * 1.5 + 2500 * 7.5) / 1e6, 8);
+    const { ficha, escena, total } = costoPorProducto('maximo', TOPE_DE_ESCENAS, false);
     expect(escena).toBe(0.134);
     expect(total).toBeCloseTo(ficha + 3 * 0.134, 8);
     expect(costoPorProducto('rapido', 10).total).toBeCloseTo(costoPorProducto('rapido', TOPE_DE_ESCENAS).total, 8);
@@ -52,6 +61,15 @@ describe('Niveles de detalle', () => {
     expect(disponibles.rapido).toEqual({ fichas: true, escenas: false });
     expect(disponibles.maximo).toEqual({ fichas: false, escenas: false });
     expect(modelosDeLosNiveles()).toHaveLength(6);
+  });
+
+  it('mira las fichas en la clave gratuita y las escenas en la de pago', () => {
+    const gratuita = ['gemini-3.1-flash-lite', 'gemini-3-flash-preview', 'gemini-4-hydrogen'];
+    const dePago = ['gemini-3.1-flash-image', 'gemini-3-pro-image'];
+    const disponibles = disponibilidadDeNiveles(gratuita, undefined, dePago);
+    expect(disponibles.rapido).toEqual({ fichas: true, escenas: false });
+    expect(disponibles.detallado).toEqual({ fichas: true, escenas: true });
+    expect(disponibles.maximo).toEqual({ fichas: true, escenas: true });
   });
 
   it('el alta guarda el nivel elegido, y sin elegir queda el de siempre', () => {
