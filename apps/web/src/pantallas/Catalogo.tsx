@@ -6,10 +6,14 @@ import {
   FichaContenido,
   fichasEditables,
   motivoDeEspera,
+  ESTILO_DE_PRESENTACION,
+  presentacionDe,
   type Ficha,
+  type Presentacion,
 } from '@crearticulo/agents';
-import { formatearPrecio } from '@crearticulo/templates';
-import type { CategoriaGuardada, NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
+import { formatearPrecio, numeroDeRevista } from '@crearticulo/templates';
+import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
+import type { CategoriaGuardada, NegocioGuardado, PiezaGuardada, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 
 const ETIQUETA_DE_CAMPO: Record<string, string> = {
   nombre: 'Nombre',
@@ -98,15 +102,19 @@ function EditorDeFicha({ ficha, alGuardar, alCancelar }: {
   );
 }
 
-function TarjetaDeFicha({ ficha, producto, moneda, tags, categorias, editable, servicio, negocioId }: {
+function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero }: {
   ficha: Ficha;
   producto: ProductoGuardado | undefined;
+  pieza: PiezaGuardada | null;
   moneda: string;
   tags: string[];
   categorias: CategoriaGuardada[];
   editable: boolean;
   servicio: Servicio;
   negocioId: string;
+  presentacion: Presentacion;
+  antetitulo: string;
+  numero: number;
 }) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -128,78 +136,112 @@ function TarjetaDeFicha({ ficha, producto, moneda, tags, categorias, editable, s
     }));
   }
 
+  const etiquetas = tags.length > 0 && (
+    <ul aria-label="Tags" className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs opacity-70">
+      {tags.map((t) => <li key={t}>#{t}</li>)}
+    </ul>
+  );
+  const herramientas = ficha.no_confirmados.length > 0 || (editable && !editando) || error;
+
   return (
-    <article aria-label={`Ficha de ${ficha.nombre}`} className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-stone-200">
-      <header className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="text-lg font-semibold">{ficha.nombre}</h4>
-        <p className="text-sm text-stone-600">
-          {producto?.tipo === 'servicio' && <span className="mr-2 rounded bg-stone-100 px-1.5 py-0.5 text-xs">Servicio</span>}
-          {producto?.precio != null ? formatearPrecio(producto.precio, moneda) : 'Precio a consultar'}
-        </p>
-      </header>
-
+    <article aria-label={`Ficha de ${ficha.nombre}`} className="space-y-0">
       {editando ? (
-        <EditorDeFicha
-          ficha={ficha}
-          alCancelar={() => setEditando(false)}
-          alGuardar={async (contenido) => {
-            await servicio.editarFicha(negocioId, ficha.producto_id, contenido);
-            setEditando(false);
-          }}
-        />
+        <div className="rounded-xl bg-white p-4 ring-1 ring-stone-200">
+          <EditorDeFicha
+            ficha={ficha}
+            alCancelar={() => setEditando(false)}
+            alGuardar={async (contenido) => {
+              await servicio.editarFicha(negocioId, ficha.producto_id, contenido);
+              setEditando(false);
+            }}
+          />
+        </div>
       ) : (
-        <>
-          <p className="text-stone-800">{ficha.descripcion}</p>
-          <ul className="list-disc space-y-0.5 pl-5 text-sm text-stone-700">
-            {ficha.caracteristicas.map((c) => <li key={c}>{c}</li>)}
-          </ul>
-        </>
+        <FichaDeProducto
+          presentacion={presentacion}
+          invertida={numero % 2 === 0}
+          ficha={{
+            nombre: ficha.nombre,
+            descripcion: ficha.descripcion,
+            caracteristicas: ficha.caracteristicas,
+            precio: producto?.precio != null ? formatearPrecio(producto.precio, moneda) : 'Precio a consultar',
+            servicio: producto?.tipo === 'servicio',
+            antetitulo,
+            numero,
+          }}
+          imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} />}
+        >
+          {etiquetas}
+        </FichaDeProducto>
       )}
 
-      {tags.length > 0 && (
-        <ul aria-label="Tags" className="flex flex-wrap gap-1.5">
-          {tags.map((t) => <li key={t} className="rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-700">#{t}</li>)}
-        </ul>
-      )}
+      {herramientas && (
+        <div className="space-y-3 rounded-b-xl bg-white/90 p-3 text-sm ring-1 ring-stone-200">
+          {ficha.no_confirmados.length > 0 && (
+            <div role="note" aria-label="Por confirmar" className="rounded-md bg-amber-50 p-3 ring-1 ring-amber-300">
+              <p className="font-semibold text-amber-900">Por confirmar: esto lo escribimos sin que tú lo dijeras</p>
+              <ul className="mt-2 space-y-2">
+                {ficha.no_confirmados.map((d, i) => (
+                  <li key={`${d.dato}-${i}`} className="flex flex-wrap items-center justify-between gap-2">
+                    <span><mark className="bg-amber-200 px-1">{d.dato}</mark> <span className="text-amber-900">· {d.motivo}</span></span>
+                    {editable && (
+                      <button type="button" onClick={() => void confirmar(i)} className="rounded-md bg-white px-2 py-1 text-xs font-semibold ring-1 ring-amber-400">
+                        Es correcto
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {editable && <p className="mt-2 text-xs text-amber-900">Si algo no es así, edita la ficha y corrígelo.</p>}
+            </div>
+          )}
 
-      {ficha.no_confirmados.length > 0 && (
-        <div role="note" aria-label="Por confirmar" className="rounded-md bg-amber-50 p-3 text-sm ring-1 ring-amber-300">
-          <p className="font-semibold text-amber-900">Por confirmar: esto lo escribimos sin que tú lo dijeras</p>
-          <ul className="mt-2 space-y-2">
-            {ficha.no_confirmados.map((d, i) => (
-              <li key={`${d.dato}-${i}`} className="flex flex-wrap items-center justify-between gap-2">
-                <span><mark className="bg-amber-200 px-1">{d.dato}</mark> <span className="text-amber-900">· {d.motivo}</span></span>
-                {editable && (
-                  <button type="button" onClick={() => void confirmar(i)} className="rounded-md bg-white px-2 py-1 text-xs font-semibold ring-1 ring-amber-400">
-                    Es correcto
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          {editable && <p className="mt-2 text-xs text-amber-900">Si algo no es así, edita la ficha y corrígelo.</p>}
+          {editable && !editando && (
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={() => setEditando(true)} className="rounded-md bg-white px-3 py-1.5 font-semibold ring-1 ring-stone-300">Editar ficha</button>
+              <label className="flex items-center gap-2">
+                Sección
+                <select
+                  value={ficha.categoria_id ?? ''}
+                  onChange={(e) => void hacer(() => servicio.moverProducto(negocioId, ficha.producto_id, e.target.value))}
+                  className="rounded-md border border-stone-300 bg-white px-2 py-1"
+                >
+                  {!ficha.categoria_id && <option value="">Sin sección</option>}
+                  {opciones.map((c) => <option key={c.id} value={c.id}>{nombreCompleto(c, categorias)}</option>)}
+                </select>
+              </label>
+              {ficha.origen === 'manual' && <span className="text-xs text-stone-500">Editada por ti (versión {ficha.version})</span>}
+            </div>
+          )}
+          {error && <p role="alert" className="text-red-700">{error}</p>}
         </div>
       )}
-
-      {editable && !editando && (
-        <div className="flex flex-wrap items-center gap-3 border-t border-stone-100 pt-3 text-sm">
-          <button type="button" onClick={() => setEditando(true)} className="rounded-md px-3 py-1.5 font-semibold ring-1 ring-stone-300">Editar ficha</button>
-          <label className="flex items-center gap-2">
-            Sección
-            <select
-              value={ficha.categoria_id ?? ''}
-              onChange={(e) => void hacer(() => servicio.moverProducto(negocioId, ficha.producto_id, e.target.value))}
-              className="rounded-md border border-stone-300 px-2 py-1"
-            >
-              {!ficha.categoria_id && <option value="">Sin sección</option>}
-              {opciones.map((c) => <option key={c.id} value={c.id}>{nombreCompleto(c, categorias)}</option>)}
-            </select>
-          </label>
-          {ficha.origen === 'manual' && <span className="text-xs text-stone-500">Editada por ti (versión {ficha.version})</span>}
-        </div>
-      )}
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
     </article>
+  );
+}
+
+/** El título de una sección, con el aire de la presentación elegida. */
+function TituloDeSeccion({ nombre, total, numero, presentacion }: { nombre: string; total: number; numero: number; presentacion: Presentacion }) {
+  const cantidad = <span className="text-sm font-normal opacity-60">({total})</span>;
+  if (presentacion.estilo === 'editorial') {
+    return (
+      <h3 className="flex items-end gap-4 border-b-2 pb-2 text-3xl font-bold leading-none sm:text-4xl" style={{ borderColor: 'var(--color-acento)' }}>
+        <span aria-hidden="true" className="text-5xl sm:text-6xl" style={{ color: 'var(--color-primario-legible)' }}>{numeroDeRevista(numero)}</span>
+        <span>{nombre} {cantidad}</span>
+      </h3>
+    );
+  }
+  if (presentacion.estilo === 'tecnico') {
+    return (
+      <h3 className="px-3 py-2 text-lg font-bold uppercase tracking-[0.15em]" style={{ background: 'var(--color-primario)', color: 'var(--color-sobre-primario)' }}>
+        {numeroDeRevista(numero)} · {nombre} <span className="text-sm font-normal opacity-80">({total})</span>
+      </h3>
+    );
+  }
+  return (
+    <h3 className="text-2xl font-bold">
+      <span className="border-b-4 pb-0.5" style={{ borderColor: 'var(--color-acento)' }}>{nombre}</span> {cantidad}
+    </h3>
   );
 }
 
@@ -216,6 +258,14 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
   const esperaRevision = motivoDeEspera(ejecucion) === 'revisar_fichas';
   const porConfirmar = datosPorConfirmar(catalogo.fichas).reduce((total, f) => total + f.datos.length, 0);
   const productoDe = (id: string) => negocio.productos.find((p) => p.id === id);
+  const piezaDe = (id: string) => situacion.piezas.find((p) => p.producto_id === id) ?? null;
+  // La presentación de las fichas la decidió el Estratega según el rubro.
+  const marca = situacion.marcas.find((m) => m.estado === 'aprobada') ?? null;
+  const presentacion = presentacionDe(marca ?? {}, negocio.rubro);
+  const antetituloDe = (ficha: Ficha) => {
+    const categoria = catalogo.categorias.find((c) => c.id === ficha.categoria_id);
+    return categoria ? nombreCompleto(categoria, catalogo.categorias) : negocio.rubro;
+  };
   const ordenDe = (id: string) => negocio.productos.findIndex((p) => p.id === id);
 
   const secciones = catalogo.categorias.filter((c) => !c.padre_id).sort((a, b) => a.orden - b.orden);
@@ -243,6 +293,10 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
       key={ficha.producto_id}
       ficha={ficha}
       producto={productoDe(ficha.producto_id)}
+      pieza={piezaDe(ficha.producto_id)}
+      presentacion={presentacion}
+      antetitulo={antetituloDe(ficha)}
+      numero={ordenDe(ficha.producto_id) + 1}
       moneda={negocio.moneda}
       tags={catalogo.tags[ficha.producto_id] ?? []}
       categorias={catalogo.categorias}
@@ -263,12 +317,15 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
   }
 
   return (
-    <section aria-label="Catálogo" className="space-y-6">
+    <section aria-label="Catálogo" className="space-y-8">
       <header className="space-y-2">
-        <h2 className="text-2xl font-semibold">Tu catálogo</h2>
+        <h2 className="text-3xl font-bold">Tu catálogo</h2>
         <p className="text-stone-600">
           {secciones.length} {secciones.length === 1 ? 'sección' : 'secciones'} · {catalogo.fichas.length} de {negocio.productos.length} fichas escritas
           {porConfirmar > 0 && ` · ${porConfirmar} ${porConfirmar === 1 ? 'dato' : 'datos'} por confirmar`}
+        </p>
+        <p className="text-sm text-stone-600">
+          <span className="font-semibold text-stone-800">Presentación {ESTILO_DE_PRESENTACION[presentacion.estilo].nombre.toLowerCase()}.</span> {presentacion.motivo}
         </p>
       </header>
 
@@ -287,22 +344,20 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
         </div>
       )}
 
-      {secciones.map((seccion) => {
+      {secciones.map((seccion, indice) => {
         const subcategorias = catalogo.categorias.filter((c) => c.padre_id === seccion.id).sort((a, b) => a.orden - b.orden);
         const propias = enOrden(catalogo.fichas.filter((f) => f.categoria_id === seccion.id));
         const total = catalogo.fichas.filter((f) => seccionDe(f) === seccion.id).length;
         return (
-          <section key={seccion.id} aria-label={`Sección ${seccion.nombre}`} className="space-y-3">
-            <h3 className="border-b border-stone-200 pb-1 text-xl font-semibold">
-              {seccion.nombre} <span className="text-sm font-normal text-stone-500">({total})</span>
-            </h3>
+          <section key={seccion.id} aria-label={`Sección ${seccion.nombre}`} className={presentacion.densidad === 'compacta' ? 'space-y-4' : 'space-y-6'}>
+            <TituloDeSeccion nombre={seccion.nombre} total={total} numero={indice + 1} presentacion={presentacion} />
             {propias.map(tarjeta)}
             {subcategorias.map((sub) => {
               const fichas = enOrden(catalogo.fichas.filter((f) => f.categoria_id === sub.id));
               if (fichas.length === 0) return null;
               return (
-                <div key={sub.id} className="space-y-3 pl-3">
-                  <h4 className="font-semibold text-stone-700">{sub.nombre}</h4>
+                <div key={sub.id} className="space-y-4">
+                  <p className="text-sm font-semibold uppercase tracking-[0.2em] opacity-70">{sub.nombre}</p>
                   {fichas.map(tarjeta)}
                 </div>
               );

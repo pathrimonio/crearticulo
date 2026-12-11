@@ -1,5 +1,6 @@
 import {
   colorPorRol,
+  contraste,
   textoDePrecio,
   textoLegibleSobre,
   type PropuestaMarca,
@@ -33,6 +34,8 @@ export function variablesDeMarca(marca: Pick<PropuestaMarca, 'paleta' | 'tipogra
   variables['--color-fondo'] = fondo;
   variables['--color-texto'] = texto;
   variables['--color-primario'] = primario;
+  // El primario como texto sobre el fondo (antetítulos, números): si no se lee, el color de texto.
+  variables['--color-primario-legible'] = contraste(primario, fondo) >= 4.5 ? primario : texto;
   return variables;
 }
 
@@ -123,3 +126,56 @@ export function recorteDeFoto(
 
 // El PDF, los JPG y la hoja de cálculo (HU10) están en '@crearticulo/templates/descargas',
 // aparte, para que la web los cargue solo al llegar a las descargas.
+
+// ---------------------------------------------------------------------------
+// Identidad de marca en la página y fichas de estilo revista.
+
+const PALABRAS_MENORES = new Set(['de', 'del', 'la', 'las', 'el', 'los', 'y', 'e', 'en', 'con', 'para', 'por', 'a', 'al', 'the', 'and', '&']);
+
+/**
+ * El monograma del negocio: las iniciales de sus 2 primeras palabras con
+ * peso ("Dulce Pacha" → "DP", "Casa de la Torta" → "CT"). Con una sola
+ * palabra, su inicial. Es el sello de la marca en la cabecera y en el PDF.
+ */
+export function monograma(nombre: string): string {
+  const palabras = nombre
+    .normalize('NFC')
+    .split(/[\s\-_/.,]+/)
+    .map((p) => p.replace(/[^\p{L}\p{N}]/gu, ''))
+    .filter(Boolean);
+  const conPeso = palabras.filter((p) => !PALABRAS_MENORES.has(p.toLowerCase()));
+  const elegidas = (conPeso.length ? conPeso : palabras).slice(0, 2);
+  const letras = elegidas.map((p) => [...p][0]!.toUpperCase()).join('');
+  return letras || '·';
+}
+
+/** Tipografías con remate (serif): en el PDF se dibujan con Times; las demás con Helvetica. */
+const TIPOGRAFIAS_SERIF = new Set<string>([
+  'Playfair Display',
+  'Fraunces',
+  'Lora',
+  'Merriweather',
+  'Cormorant Garamond',
+  'DM Serif Display',
+  'Abril Fatface',
+]);
+
+export function esTipografiaSerif(tipografia: string): boolean {
+  return TIPOGRAFIAS_SERIF.has(tipografia);
+}
+
+/** "01", "02"… como los números de sección de una revista. */
+export function numeroDeRevista(n: number): string {
+  return String(Math.max(0, Math.trunc(n))).padStart(2, '0');
+}
+
+/**
+ * El fondo del panel del negocio: el color de fondo de su marca si es claro
+ * (así toda la página se siente suya), o null si es oscuro, porque las tarjetas
+ * de trabajo (formularios, avisos) están pensadas para fondos claros.
+ */
+export function fondoDePanel(marca: Pick<PropuestaMarca, 'paleta'>): string | null {
+  const fondo = colorPorRol(marca, 'fondo');
+  if (!fondo) return null;
+  return textoLegibleSobre(fondo) === '#000000' ? fondo : null;
+}

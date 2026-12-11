@@ -11,6 +11,7 @@ import {
   type ProductoEntrada,
   type TipoDeOferta,
 } from './esquemas.ts';
+import { DENSIDADES, ESQUINAS, ESTILO_DE_PRESENTACION, ESTILOS_DE_PRESENTACION } from './presentacion.ts';
 import { TIPOGRAFIAS_DISPONIBLES } from './tipografias.ts';
 
 /**
@@ -49,10 +50,11 @@ export const EntradaEstratega = z.object({
 });
 export type EntradaEstratega = z.infer<typeof EntradaEstratega>;
 
-export function resumirMarca(marca: Pick<Marca, 'paleta' | 'tipografias' | 'tono_voz' | 'estilo'>): string {
+export function resumirMarca(marca: Pick<Marca, 'paleta' | 'tipografias' | 'tono_voz' | 'estilo'> & Partial<Pick<Marca, 'presentacion'>>): string {
   const colores = marca.paleta.map((c) => `${c.rol} ${c.hex}`).join(', ');
   return `Colores: ${colores}. Tipografías: ${marca.tipografias.titulos} y ${marca.tipografias.cuerpo}. `
-    + `Tono: ${marca.tono_voz}. Estilo: ${marca.estilo}.`;
+    + `Tono: ${marca.tono_voz}. Estilo: ${marca.estilo}.`
+    + (marca.presentacion ? ` Presentación: ${marca.presentacion.estilo}, ${marca.presentacion.densidad}, esquinas ${marca.presentacion.esquinas}.` : '');
 }
 
 /**
@@ -62,7 +64,7 @@ export function resumirMarca(marca: Pick<Marca, 'paleta' | 'tipografias' | 'tono
 export function construirEntradaEstratega(
   negocio: NegocioEntrada,
   productos: (Pick<ProductoEntrada, 'nombre' | 'precio'> & { tipo?: TipoDeOferta | null })[],
-  marcasAnteriores: Pick<Marca, 'version' | 'paleta' | 'tipografias' | 'tono_voz' | 'estilo' | 'feedback' | 'origen'>[] = [],
+  marcasAnteriores: (Pick<Marca, 'version' | 'paleta' | 'tipografias' | 'tono_voz' | 'estilo' | 'feedback' | 'origen'> & Partial<Pick<Marca, 'presentacion'>>)[] = [],
 ): EntradaEstratega {
   return EntradaEstratega.parse({
     negocio: {
@@ -92,7 +94,13 @@ Respondes solo con un objeto JSON, sin texto antes ni después, con esta forma:
   "tipografias": { "titulos": "<tipografía>", "cuerpo": "<tipografía>" },
   "tono_voz": "<cómo habla la marca, en 1 o 2 frases>",
   "estilo": "<el estilo visual en pocas palabras>",
-  "justificacion": "<por qué esta marca le sirve a este negocio y a su público, en 2 a 4 frases>"
+  "justificacion": "<por qué esta marca le sirve a este negocio y a su público, en 2 a 4 frases>",
+  "presentacion": {
+    "estilo": "<${ESTILOS_DE_PRESENTACION.join(' | ')}>",
+    "densidad": "<${DENSIDADES.join(' | ')}>",
+    "esquinas": "<${ESQUINAS.join(' | ')}>",
+    "motivo": "<por qué esta presentación es la que se usa para vender en este rubro, en 1 frase>"
+  }
 }
 
 Reglas:
@@ -102,6 +110,9 @@ Reglas:
 - Si el negocio trae branding previo (colores, tipografías o notas), respétalo: conserva sus colores como base y ajusta solo lo necesario para que se lea bien.
 - Si hay versiones anteriores con comentarios del dueño, la nueva versión debe atender cada comentario de forma visible y no repetir lo que rechazó.
 - Cada elemento de "productos" dice si es un producto o un servicio (campo "tipo"). Si el negocio vende sobre todo servicios, la marca debe transmitir la experiencia y la confianza en quien atiende, no solo el objeto.
+- "presentacion" es cómo se muestran las fichas de productos y servicios y la página del negocio. Elígela por el rubro y por cómo se hace marketing en él, no por gusto propio. Opciones:
+${ESTILOS_DE_PRESENTACION.map((e) => `  - "${e}" (${ESTILO_DE_PRESENTACION[e].nombre}): ${ESTILO_DE_PRESENTACION[e].descripcion} Suele servir para: ${ESTILO_DE_PRESENTACION[e].rubros}.`).join('\n')}
+  "densidad": aireada (mucho espacio, pocas palabras), equilibrada, o compacta (mucha información por ficha). "esquinas": rectas (serio, técnico), suaves, o redondas (amable, cercano). Si el dueño pidió cambios sobre el aspecto, ajusta también la presentación.
 - Escribe en español neutro, cálido y claro. No inventes datos del negocio.`;
 
 export function mensajeEstratega(entrada: EntradaEstratega): string {
@@ -184,8 +195,10 @@ export async function proponerMarca(entradaSinValidar: unknown, cliente: Cliente
       continue;
     }
     const resultado = PropuestaMarca.safeParse(datos);
-    if (resultado.success) return { propuesta: resultado.data, llamadas: llamada };
-    ultimoError = describirErrores(resultado.error);
+    if (resultado.success && resultado.data.presentacion) return { propuesta: resultado.data, llamadas: llamada };
+    ultimoError = resultado.success
+      ? [`Falta "presentacion": elige el estilo (${ESTILOS_DE_PRESENTACION.join(', ')}), la densidad, las esquinas y el motivo`]
+      : describirErrores(resultado.error);
   }
   throw new ErrorDeAgente('respuesta_invalida', 'El Estratega no devolvió una marca válida', ultimoError);
 }

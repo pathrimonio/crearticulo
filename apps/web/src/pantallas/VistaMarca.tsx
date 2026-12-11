@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   describirErrores,
   edicionManualDisponible,
+  ESTILO_DE_PRESENTACION,
+  ESTILOS_DE_PRESENTACION,
+  presentacionDe,
   PropuestaMarca,
   ROLES_DE_COLOR,
   TIPOGRAFIAS_DISPONIBLES,
@@ -16,8 +19,19 @@ import type { NegocioGuardado, Servicio, Situacion } from '../servicio/tipos.ts'
 const ESTADO_DE_VERSION = { propuesta: 'por revisar', aprobada: 'aprobada', rechazada: 'con cambios pedidos' } as const;
 
 function propuestaDe(marca: Marca): PropuestaMarca {
-  const { paleta, tipografias, tono_voz, estilo, justificacion } = marca;
-  return { paleta, tipografias, tono_voz, estilo: estilo ?? '', justificacion: justificacion ?? '' };
+  const { paleta, tipografias, tono_voz, estilo, justificacion, presentacion } = marca;
+  return { paleta, tipografias, tono_voz, estilo: estilo ?? '', justificacion: justificacion ?? '', presentacion: presentacion ?? null };
+}
+
+/** Cómo se verán las fichas: el estilo que eligió el Estratega para el rubro y por qué. */
+function PresentacionElegida({ negocio, marca }: { negocio: NegocioGuardado; marca: PropuestaMarca }) {
+  const presentacion = presentacionDe(marca, negocio.rubro);
+  return (
+    <p className="text-sm">
+      <span className="font-semibold">Tus fichas: {ESTILO_DE_PRESENTACION[presentacion.estilo].nombre}.</span>{' '}
+      <span className="opacity-80">{presentacion.motivo}</span>
+    </p>
+  );
 }
 
 /** Muestra de la marca: paleta, tipografías, tono, y la marca aplicada a una página y una ficha (HU03). */
@@ -37,9 +51,10 @@ function Muestra({ negocio, marca }: { negocio: NegocioGuardado; marca: Propuest
         <span style={{ fontFamily: 'var(--fuente-titulos)' }} className="text-lg font-bold">{marca.tipografias.titulos}</span>
         {' '}para títulos y <span className="font-semibold">{marca.tipografias.cuerpo}</span> para el texto.
       </p>
-      <div className="grid gap-6 md:grid-cols-2">
+      <PresentacionElegida negocio={negocio} marca={marca} />
+      <FichaEjemplo negocio={negocio} marca={marca} />
+      <div className="max-w-xl">
         <PaginaCatalogo negocio={negocio} />
-        <FichaEjemplo negocio={negocio} marca={marca} />
       </div>
     </ConMarca>
   );
@@ -99,6 +114,19 @@ function EditorManual({ negocio, base, alGuardar }: {
           </label>
         ))}
       </div>
+      <label className="block text-sm">Cómo se presentan tus fichas
+        <select
+          className="mt-1 block w-full rounded border border-stone-300 px-2 py-1"
+          value={presentacionDe(marca, negocio.rubro).estilo}
+          onChange={(e) => {
+            const estilo = e.target.value as (typeof ESTILOS_DE_PRESENTACION)[number];
+            const actual = presentacionDe(marca, negocio.rubro);
+            setMarca({ ...marca, presentacion: { ...actual, estilo, motivo: `Elegida por ti: ${ESTILO_DE_PRESENTACION[estilo].descripcion}` } });
+          }}
+        >
+          {ESTILOS_DE_PRESENTACION.map((e) => <option key={e} value={e}>{ESTILO_DE_PRESENTACION[e].nombre}</option>)}
+        </select>
+      </label>
       <label className="block text-sm">Tono de voz
         <textarea className="mt-1 block w-full rounded border border-stone-300 px-2 py-1" rows={2} value={marca.tono_voz} onChange={(e) => setMarca({ ...marca, tono_voz: e.target.value })} />
       </label>

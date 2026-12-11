@@ -1,6 +1,9 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { ETAPAS } from '@crearticulo/agents';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { ETAPAS, presentacionDe, type Marca } from '@crearticulo/agents';
+import { fondoDePanel, variablesDeMarca } from '@crearticulo/templates';
 import { Avance } from '../componentes/Avance.tsx';
+import { useTipografias } from '../plantillas/Marca.tsx';
+import { CabeceraDeMarca, FranjaDePaleta } from '../plantillas/Fichas.tsx';
 import { SITUACION_VACIA, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
 import { Catalogo } from './Catalogo.tsx';
 import { Imagenes } from './Imagenes.tsx';
@@ -11,6 +14,63 @@ const Descargas = lazy(() => import('./Descargas.tsx'));
 
 /** Si un paso sigue en cola este tiempo, se pide relanzarlo (por ejemplo, tras un corte). */
 const ESPERA_ANTES_DE_REANUDAR_MS = 90_000;
+
+/** Antes de que exista una marca, el panel usa el mismo diseño en tonos neutros. */
+const VARIABLES_NEUTRAS = {
+  '--color-primario': '#1C1917',
+  '--color-sobre-primario': '#FFFFFF',
+  '--color-acento': '#E7E5E4',
+  '--color-sobre-acento': '#1C1917',
+  '--color-secundario': '#E7E5E4',
+  '--color-sobre-secundario': '#1C1917',
+  '--color-fondo': '#FFFFFF',
+  '--color-texto': '#1C1917',
+  '--color-primario-legible': '#1C1917',
+} as const;
+
+/** La marca que viste el panel: la aprobada o, mientras tanto, la última propuesta. */
+function marcaDelPanel(marcas: Marca[]): Marca | null {
+  return marcas.find((m) => m.estado === 'aprobada')
+    ?? [...marcas].filter((m) => m.estado === 'propuesta').sort((a, b) => b.version - a.version)[0]
+    ?? null;
+}
+
+/** La hoja de identidad de la marca aprobada: paleta, tipografías y tono, siempre a la vista. */
+function HojaDeMarca({ marca }: { marca: Marca }) {
+  return (
+    <section role="status" aria-label="Tu marca" className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/10">
+      <FranjaDePaleta marca={marca} alto="h-2" />
+      <div className="grid gap-6 p-6 sm:p-8 md:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="space-y-3">
+          <p className="text-[0.7rem] font-semibold uppercase tracking-[0.3em] text-stone-500">Tu identidad de marca</p>
+          <h2 className="text-3xl font-bold leading-tight sm:text-4xl">Tu marca quedó aprobada</h2>
+          <p className="text-stone-700">Versión {marca.version}: {marca.estilo}. Ahora ordenamos tus productos en secciones y escribimos sus fichas.</p>
+          <blockquote className="border-l-4 pl-4 text-stone-700 italic" style={{ borderColor: 'var(--color-acento)' }}>
+            {marca.tono_voz}
+          </blockquote>
+        </div>
+        <div className="flex items-end gap-4 md:flex-col md:items-end">
+          <span aria-hidden="true" className="text-7xl font-bold leading-none sm:text-8xl" style={{ fontFamily: 'var(--fuente-titulos)', color: 'var(--color-primario-legible)' }}>Aa</span>
+          <p className="text-xs text-stone-600 md:text-right">
+            <span className="block font-semibold text-stone-800">{marca.tipografias.titulos}</span> títulos
+            <span className="mt-1 block font-semibold text-stone-800">{marca.tipografias.cuerpo}</span> texto
+          </p>
+        </div>
+      </div>
+      <ul aria-label="Paleta de tu marca" className="grid grid-cols-3 border-t border-black/5 sm:grid-cols-6">
+        {marca.paleta.map((color) => (
+          <li key={`${color.rol}-${color.hex}`} className="text-xs">
+            <div className="h-14" style={{ background: color.hex }} />
+            <div className="px-3 py-2">
+              <p className="truncate font-semibold text-stone-800">{color.nombre}</p>
+              <p className="text-stone-500">{color.hex}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** Lo que ve el dueño después de cargar su negocio: el avance en vivo, su marca y su catálogo. */
 export function Panel({ servicio, negocio }: { servicio: Servicio; negocio: NegocioGuardado }) {
@@ -33,35 +93,47 @@ export function Panel({ servicio, negocio }: { servicio: Servicio; negocio: Nego
   const etapa = situacion.ejecucion?.etapa;
   const conCatalogo = etapa !== undefined && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('estructura');
 
+  // La identidad de la marca viste todo el panel: colores, tipografías y, si es claro, su fondo.
+  const marca = marcaDelPanel(situacion.marcas);
+  useTipografias(marca);
+  const variables = (marca ? variablesDeMarca(marca) : VARIABLES_NEUTRAS) as CSSProperties;
+  const fondo = marca ? fondoDePanel(marca) : null;
+  const detalle = marca
+    ? `${marca.estado === 'aprobada' ? 'Marca' : 'Propuesta de marca'} versión ${marca.version} · ${marca.estilo}`
+    : undefined;
+
   return (
-    <div className="mx-auto max-w-5xl space-y-6 p-6">
-      <header>
-        <p className="text-sm text-stone-500">{negocio.rubro}</p>
-        <h1 className="text-3xl font-bold">{negocio.nombre}</h1>
-      </header>
+    <div className="marca-panel min-h-screen pb-12" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
+      <CabeceraDeMarca
+        nombre={negocio.nombre}
+        rubro={negocio.rubro}
+        frase={negocio.frase}
+        marca={marca}
+        detalle={detalle}
+        estilo={marca ? presentacionDe(marca, negocio.rubro).estilo : undefined}
+      />
 
-      <Avance situacion={situacion} alReintentar={() => void servicio.reintentar(negocio.id)} />
+      <div className="mx-auto max-w-5xl space-y-8 px-4 pt-6 sm:px-6">
+        <Avance situacion={situacion} alReintentar={() => void servicio.reintentar(negocio.id)} />
 
-      {aprobada && etapa !== 'aprobacion_marca' && etapa !== 'marca' ? (
-        <section className="rounded-lg bg-green-50 p-4 ring-1 ring-green-200" role="status">
-          <h2 className="text-xl font-semibold">Tu marca quedó aprobada</h2>
-          <p className="text-stone-700">Versión {aprobada.version}: {aprobada.estilo}. Ahora ordenamos tus productos en secciones y escribimos sus fichas.</p>
-        </section>
-      ) : (
-        situacion.marcas.length > 0 && <VistaMarca servicio={servicio} negocio={negocio} situacion={situacion} />
-      )}
+        {aprobada && etapa !== 'aprobacion_marca' && etapa !== 'marca' ? (
+          <HojaDeMarca marca={aprobada} />
+        ) : (
+          situacion.marcas.length > 0 && <VistaMarca servicio={servicio} negocio={negocio} situacion={situacion} />
+        )}
 
-      {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('exportacion') && (
-        <Suspense fallback={<p role="status" className="text-stone-600">Preparando tus descargas…</p>}>
-          <Descargas servicio={servicio} negocio={negocio} situacion={situacion} />
-        </Suspense>
-      )}
+        {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('exportacion') && (
+          <Suspense fallback={<p role="status" className="text-stone-600">Preparando tus descargas…</p>}>
+            <Descargas servicio={servicio} negocio={negocio} situacion={situacion} />
+          </Suspense>
+        )}
 
-      {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('imagenes') && (
-        <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
-      )}
+        {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('imagenes') && (
+          <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
+        )}
 
-      {conCatalogo && <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} />}
+        {conCatalogo && <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} />}
+      </div>
     </div>
   );
 }
