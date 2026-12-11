@@ -36,8 +36,16 @@ También aplicada el 2026-12-11 (versión `20261211120127`):
 `productos.tipo` (`producto` o `servicio`, por defecto `producto`). Las filas que
 ya existían quedaron como producto.
 
+Pendiente de aplicar (US-CRE-21, `20261211180000_crearticulo_productos_comerciales.sql`):
+agrega a `productos` las columnas `es_comercial`, `marca_modelo` y
+`enlace_oficial` (solo productos, enlace https), crea la tabla
+`imagenes_encontradas` (fotos encontradas con su página de origen; el dueño
+solo las mira y decide por el coordinador), suma `imagen_encontrada` a las
+entidades de `aprobaciones` y deja que el bucket acepte WEBP. La descripción de
+cada producto usa la columna `notas_dueno`, que ya existía.
+
 Qué crea:
-- El schema `crearticulo` con 16 tablas, todas con RLS.
+- El schema `crearticulo` con 16 tablas, todas con RLS (17 con `imagenes_encontradas`).
 - Funciones auxiliares solo dentro de `crearticulo`.
 - El bucket privado `crearticulo-fotos` (JPG, PNG y HEIC de hasta 10 MB) y dos
   políticas en `storage.objects` que solo miran ese bucket.
@@ -60,6 +68,7 @@ Funciones, con prefijo para no chocar con las del portal:
 - `crearticulo-taxonomo` (iteración 2): ordena el catálogo en secciones y tags. Solo la llama el coordinador. Usa `MODELO_RAPIDO`.
 - `crearticulo-redactor` (iteración 2): escribe la ficha de cada producto, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_MARCA`.
 - `crearticulo-disenador` (iteración 3): mira la foto original de cada producto y decide el encuadre, la luz, el color y el fondo de la marca, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_RAPIDO`, que ve imágenes.
+- `crearticulo-buscador` (US-CRE-21): para cada producto marcado como de marca comercial, lee la página del producto en el sitio de la marca (la que pegó el dueño o, si existe la clave de Brave, la que encuentra el buscador), propone sus fotos con la fuente y pasa sus datos al Redactor, que los marca por confirmar. Corre junto al Taxónomo; las fichas esperan a los dos. Solo la llama el coordinador. Usa `MODELO_RAPIDO`. Solo pide direcciones https públicas, sigue 3 redirecciones como mucho y no baja páginas de más de 2 MB ni fotos de más de 10 MB.
 - `crearticulo-maquetador` (iteración 4): escribe los pies de publicación de la portada, de cada sección y de cada producto, en una sola llamada. Si el modelo no responde, los arma con una plantilla. Solo la llama el coordinador. Usa `MODELO_MARCA`.
 
 La iteración 2 no cambia la base de datos: las tablas de categorías, tags y
@@ -87,6 +96,15 @@ solo acepta imágenes, y en `exportaciones.ruta` queda el nombre del archivo.
 Los pies de la portada y de las secciones quedan en la salida del paso del
 Maquetador; los de cada producto, también en su pieza.
 
+US-CRE-21 cambia la base (migración pendiente, arriba). Al desplegarla:
+aplicar la migración, publicar `crearticulo-buscador` y volver a publicar el
+coordinador (acción para usar o descartar una foto encontrada, que copia la
+elegida al bucket como foto ilustrativa), el Taxónomo (ahora espera también a
+las búsquedas antes de abrir las fichas), el Redactor (usa los datos de la
+página) y el Diseñador (diseña con la foto de la marca que aprobó el dueño).
+No se usa la búsqueda de Google integrada en Gemini: sus condiciones no dejan
+guardar lo encontrado ni seguir sus enlaces para leer las páginas.
+
 Secretos que necesitan (Supabase → Edge Functions → Secrets):
 
 | Secreto | Obligatorio | Para qué |
@@ -94,6 +112,7 @@ Secretos que necesitan (Supabase → Edge Functions → Secrets):
 | `GEMINI_API_KEY` | Sí | La clave de Gemini de Google AI Studio. Es la misma que ya usan Pathcom y FormalIA (en Vercel del portal se llama igual), pero las funciones de Supabase no leen las variables de Vercel: hay que pegarla también aquí. |
 | `MODELO_MARCA` | No | Modelo para la marca y los textos. Si falta, se usa `gemini-3-flash-preview`, el mismo de Pathcom. |
 | `MODELO_RAPIDO` | No | Modelo para clasificar (desde la iteración 2). Si falta, se usa `gemini-flash-lite-latest`, el mismo de FormalIA. |
+| `BRAVE_SEARCH_API_KEY` | No | Solo si se contrata Brave Search API (US-CRE-21): busca la página y las fotos de un producto de marca cuando el dueño no pegó el enlace. Usa 2 pedidos por producto. Sin esta clave, el Buscador solo lee el enlace que pegó el dueño. |
 
 Como la clave es compartida, el gasto y los límites de Crearticulo se suman a
 los de Pathcom y FormalIA en el mismo proyecto de Google AI Studio. Conviene
@@ -111,6 +130,7 @@ supabase functions deploy crearticulo-taxonomo --project-ref bdwaxgeahswmaylyxjo
 supabase functions deploy crearticulo-redactor --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-disenador --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-maquetador --project-ref bdwaxgeahswmaylyxjon
+supabase functions deploy crearticulo-buscador --project-ref bdwaxgeahswmaylyxjon
 ```
 
 ### Probar que Gemini responde

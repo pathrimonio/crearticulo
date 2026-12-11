@@ -7,6 +7,7 @@ import {
   composicionOriginal,
   construirEntradaDisenador,
   disenarPieza,
+  fotoParaDisenar,
   TAMANO_MAXIMO_PARA_ANALIZAR,
   tipoDeImagen,
   type Composicion,
@@ -50,8 +51,9 @@ Deno.serve(async (req) => {
       db.from('productos').select('tipo, nombre').eq('id', productoId).single(),
       db.from('marcas').select('id, estilo, paleta').eq('negocio_id', paso.negocio_id).eq('estado', 'aprobada')
         .order('version', { ascending: false }).limit(1).single(),
-      db.from('fotos').select('id, ruta').eq('producto_id', productoId).eq('tipo', 'original')
-        .order('created_at', { ascending: true }).limit(1),
+      // La foto de la marca que aprobó el dueño, o si no hay, la que él subió (US-CRE-21).
+      db.from('fotos').select('id, ruta, tipo, procedencia, aprobada, created_at').eq('producto_id', productoId)
+        .in('tipo', ['original', 'ilustrativa']),
     ]);
     if (e1 || e2 || e3 || e4 || e5) throw e1 ?? e2 ?? e3 ?? e4 ?? e5;
 
@@ -62,7 +64,7 @@ Deno.serve(async (req) => {
       feedback: (datosPaso.entrada as { feedback?: string } | null)?.feedback ?? null,
     });
 
-    const foto = fotos?.[0] ?? null;
+    const foto = fotoParaDisenar(fotos ?? []);
     let composicion: Composicion;
     let llamadas = 0;
     let aviso: string | undefined;

@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AltaNegocio as EsquemaAlta, describirErroresDelAlta, validarFoto } from '@crearticulo/agents';
+import { AltaNegocio as EsquemaAlta, DESCRIPCION_MAXIMA, describirErroresDelAlta, validarFoto } from '@crearticulo/agents';
 import {
   borradorAAlta,
   borrarBorrador,
+  filaConDatos,
   filaVacia,
   guardarBorrador,
   leerBorrador,
@@ -60,7 +61,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     // Las fotos se indexan por la fila del formulario; al quitar filas vacías se reordenan.
     const filas = borrador.productos
       .map((p, i) => ({ p, i }))
-      .filter(({ p }) => p.nombre.trim() !== '' || p.precio.trim() !== '');
+      .filter(({ p }) => filaConDatos(p));
     const fotosOrdenadas: FotosPorProducto = {};
     filas.forEach(({ i }, nuevo) => { if (fotos[i]) fotosOrdenadas[nuevo] = fotos[i]!; });
 
@@ -125,7 +126,15 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
           return (
           <div key={i} className="grid grid-cols-12 items-end gap-3 rounded-md bg-white p-3 ring-1 ring-stone-200">
             <label className="col-span-12 block text-sm sm:col-span-2">Tipo {i + 1}
-              <select className={campo} value={clase} onChange={(e) => cambiarProducto(i, { tipo: e.target.value as TipoDeFila })}>
+              <select
+                className={campo}
+                value={clase}
+                onChange={(e) => {
+                  const tipo = e.target.value as TipoDeFila;
+                  // Un servicio no es de marca comercial.
+                  cambiarProducto(i, tipo === 'servicio' ? { tipo, es_comercial: false } : { tipo });
+                }}
+              >
                 <option value="producto">Producto</option>
                 <option value="servicio">Servicio</option>
               </select>
@@ -148,6 +157,44 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
             <button type="button" className="col-span-1 pb-2 text-stone-500 hover:text-red-700" aria-label={`Quitar ${clase} ${i + 1}`} onClick={() => quitarProducto(i)} disabled={borrador.productos.length === 1}>
               ✕
             </button>
+            <label className="col-span-12 block text-sm">Descripción del {clase} {i + 1} (opcional)
+              <textarea
+                className={campo}
+                rows={2}
+                maxLength={DESCRIPCION_MAXIMA}
+                value={producto.descripcion}
+                placeholder={clase === 'servicio'
+                  ? 'Qué incluye, cuánto dura, dónde se hace…'
+                  : 'Qué es, de qué está hecho, tamaño o presentación, para quién es…'}
+                onChange={(e) => cambiarProducto(i, { descripcion: e.target.value })}
+              />
+            </label>
+            {clase === 'producto' && (
+              <div className="col-span-12 space-y-2">
+                <label className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    checked={producto.es_comercial}
+                    onChange={(e) => cambiarProducto(i, { es_comercial: e.target.checked })}
+                  />
+                  <span>
+                    Es un producto de marca comercial (lo fabrica otra empresa y se vende en tiendas)
+                    <span className="block text-xs text-stone-500">Buscamos sus fotos y datos en la página de la marca. Tú decides qué se usa.</span>
+                  </span>
+                </label>
+                {producto.es_comercial && (
+                  <div className="grid grid-cols-12 gap-3 rounded-md bg-stone-50 p-3">
+                    <label className="col-span-12 block text-sm sm:col-span-5">Marca y modelo
+                      <input className={campo} value={producto.marca_modelo} placeholder="Samsung Galaxy A15 128 GB" onChange={(e) => cambiarProducto(i, { marca_modelo: e.target.value })} />
+                    </label>
+                    <label className="col-span-12 block text-sm sm:col-span-7">Página del producto en el sitio de la marca (opcional)
+                      <input className={campo} type="url" inputMode="url" value={producto.enlace_oficial} placeholder="https://www.marca.com/producto" onChange={(e) => cambiarProducto(i, { enlace_oficial: e.target.value })} />
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           );
         })}

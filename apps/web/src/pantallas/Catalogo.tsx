@@ -5,8 +5,11 @@ import {
   datosPorConfirmar,
   FichaContenido,
   fichasEditables,
+  imagenesEncontradasEditables,
   motivoDeEspera,
   type Ficha,
+  type ImagenEncontrada,
+  type ResultadoDeBusqueda,
 } from '@crearticulo/agents';
 import { formatearPrecio } from '@crearticulo/templates';
 import type { CategoriaGuardada, NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
@@ -98,7 +101,93 @@ function EditorDeFicha({ ficha, alGuardar, alCancelar }: {
   );
 }
 
-function TarjetaDeFicha({ ficha, producto, moneda, tags, categorias, editable, servicio, negocioId }: {
+/**
+ * US-CRE-21: las fotos que encontró el Buscador para un producto de marca,
+ * cada una con la página de donde salió. Ninguna se usa sin que el dueño la
+ * elija.
+ */
+export function FotosDeLaMarca({ producto, imagenes, busqueda, editable, servicio, negocioId }: {
+  producto: ProductoGuardado;
+  imagenes: ImagenEncontrada[];
+  busqueda: ResultadoDeBusqueda | undefined;
+  editable: boolean;
+  servicio: Servicio;
+  negocioId: string;
+}) {
+  const [ocupada, setOcupada] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const visibles = imagenes.filter((i) => i.estado !== 'descartada');
+
+  async function decidir(imagen: ImagenEncontrada, decision: 'usar' | 'descartar') {
+    setOcupada(imagen.id);
+    setError(null);
+    try {
+      await servicio.decidirImagenEncontrada(negocioId, imagen.id, decision);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupada(null);
+    }
+  }
+
+  return (
+    <section aria-label={`Fotos de la marca de ${producto.nombre}`} className="space-y-2 rounded-md bg-sky-50 p-3 text-sm ring-1 ring-sky-200">
+      <p className="font-semibold text-sky-900">Fotos y datos de la marca{producto.marca_modelo ? ` (${producto.marca_modelo})` : ''}</p>
+      {(!busqueda || busqueda.estado === 'buscando') && <p className="text-sky-900">Buscando la página del producto…</p>}
+      {busqueda?.estado === 'fallo' && <p className="text-sky-900">No pudimos buscar este producto. Su ficha se escribe con lo que nos contaste.</p>}
+      {busqueda?.estado === 'listo' && busqueda.fuente && (
+        <p className="text-sky-900">
+          Datos tomados de{' '}
+          <a href={busqueda.fuente.url} target="_blank" rel="noopener noreferrer" className="underline">{busqueda.fuente.dominio}</a>
+          . Los marcamos en amarillo para que confirmes que son de tu modelo.
+        </p>
+      )}
+      {busqueda?.estado === 'listo' && !busqueda.fuente && busqueda.motivo && <p className="text-sky-900">{busqueda.motivo}.</p>}
+
+      {visibles.length > 0 && (
+        <>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            {visibles.map((imagen) => (
+              <li key={imagen.id} className={`space-y-1 rounded-md bg-white p-2 ring-1 ${imagen.estado === 'aprobada' ? 'ring-2 ring-green-600' : 'ring-stone-200'}`}>
+                <img
+                  src={imagen.imagen_url}
+                  alt={`Foto de ${producto.nombre} encontrada en ${imagen.dominio}`}
+                  referrerPolicy="no-referrer"
+                  loading="lazy"
+                  className="aspect-square w-full rounded object-contain bg-stone-50"
+                />
+                <p className="text-xs text-stone-600">
+                  De{' '}
+                  <a href={imagen.pagina_url} target="_blank" rel="noopener noreferrer" className="underline">{imagen.dominio}</a>
+                  {imagen.de_la_marca && <span className="ml-1 rounded bg-sky-100 px-1 text-sky-900">Sitio de la marca</span>}
+                </p>
+                {imagen.estado === 'aprobada' && <p className="text-xs font-semibold text-green-800">Usaremos esta foto</p>}
+                {editable && (
+                  <div className="flex gap-1">
+                    {imagen.estado !== 'aprobada' && (
+                      <button type="button" disabled={ocupada !== null} onClick={() => void decidir(imagen, 'usar')} className="rounded bg-stone-900 px-2 py-1 text-xs font-semibold text-white">
+                        Usar esta foto
+                      </button>
+                    )}
+                    <button type="button" disabled={ocupada !== null} onClick={() => void decidir(imagen, 'descartar')} className="rounded px-2 py-1 text-xs font-semibold ring-1 ring-stone-300">
+                      Descartar
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-stone-600">
+            Estas fotos son de quien las publicó. Usa solo las de la marca de un producto que vendes; si tienes dudas, sube tu propia foto.
+          </p>
+        </>
+      )}
+      {error && <p role="alert" className="text-red-700">{error}</p>}
+    </section>
+  );
+}
+
+function TarjetaDeFicha({ ficha, producto, moneda, tags, categorias, editable, servicio, negocioId, imagenes, busqueda, fotosEditables }: {
   ficha: Ficha;
   producto: ProductoGuardado | undefined;
   moneda: string;
@@ -107,6 +196,9 @@ function TarjetaDeFicha({ ficha, producto, moneda, tags, categorias, editable, s
   editable: boolean;
   servicio: Servicio;
   negocioId: string;
+  imagenes: ImagenEncontrada[];
+  busqueda: ResultadoDeBusqueda | undefined;
+  fotosEditables: boolean;
 }) {
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -154,6 +246,17 @@ function TarjetaDeFicha({ ficha, producto, moneda, tags, categorias, editable, s
             {ficha.caracteristicas.map((c) => <li key={c}>{c}</li>)}
           </ul>
         </>
+      )}
+
+      {producto?.es_comercial && (
+        <FotosDeLaMarca
+          producto={producto}
+          imagenes={imagenes}
+          busqueda={busqueda}
+          editable={fotosEditables}
+          servicio={servicio}
+          negocioId={negocioId}
+        />
       )}
 
       {tags.length > 0 && (
@@ -249,6 +352,9 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
       editable={editable}
       servicio={servicio}
       negocioId={negocio.id}
+      imagenes={situacion.imagenes_encontradas.filter((i) => i.producto_id === ficha.producto_id)}
+      busqueda={situacion.busquedas[ficha.producto_id]}
+      fotosEditables={imagenesEncontradasEditables(ejecucion)}
     />
   );
   const enOrden = (fichas: Ficha[]) => [...fichas].sort((a, b) => ordenDe(a.producto_id) - ordenDe(b.producto_id));

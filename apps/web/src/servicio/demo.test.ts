@@ -287,3 +287,68 @@ describe('Iteración 4 en modo demo: descargas', () => {
     await expect(servicio.registrarExportacion(negocio.id, 'pdf', 'catalogo-dulce-pacha.pdf')).resolves.toEqual({ marca_version: 1 });
   });
 });
+
+describe('US-CRE-21: descripción, productos de marca y fotos encontradas (demo)', () => {
+  const alta = {
+    negocio: { nombre: 'Celulares Ana', frase: 'Celulares y accesorios con garantía', rubro: 'Tecnología', moneda: 'PEN' },
+    productos: [
+      {
+        tipo: 'producto', nombre: 'Celular A15', precio: 699, notas_dueno: 'Equipo nuevo, liberado, con cargador.',
+        es_comercial: true, marca_modelo: 'Samsung Galaxy A15', enlace_oficial: 'https://www.samsung.com/pe/a15/',
+      },
+      { tipo: 'producto', nombre: 'Audífonos X', precio: 89, es_comercial: true, marca_modelo: 'Marca X' },
+      { tipo: 'producto', nombre: 'Funda artesanal', precio: 25 },
+      { tipo: 'servicio', nombre: 'Cambio de pantalla', precio: 120 },
+    ],
+  };
+
+  async function hastaFichas() {
+    const preparado = await preparar('no', alta);
+    const s = await preparado.esperarA(esperaMarca);
+    await preparado.servicio.aprobarMarca(preparado.negocio.id, propuesta(s).id);
+    const fichas = await preparado.esperarA((x) => x.ejecucion?.etapa === 'fichas' && x.catalogo.fichas.length === 4 && x.ejecucion.estado === 'espera_dueno');
+    return { ...preparado, fichas };
+  }
+
+  it('solo busca los productos de marca, y las fichas esperan a que terminen las búsquedas', async () => {
+    const { negocio, fichas, historial } = await hastaFichas();
+    const buscados = fichas.pasos.filter((p) => p.agente === 'buscador').map((p) => p.producto_id);
+    expect(buscados).toEqual([negocio.productos[0]!.id, negocio.productos[1]!.id]);
+    // Ninguna ficha se escribió antes de que terminara la última búsqueda.
+    const primeraFicha = historial.findIndex((s) => s.pasos.some((p) => p.agente === 'redactor'));
+    expect(historial[primeraFicha]!.pasos.filter((p) => p.agente === 'buscador').every((p) => p.estado === 'listo')).toBe(true);
+  });
+
+  it('con el enlace de la marca propone fotos con su fuente y marca los datos de la página para confirmar', async () => {
+    const { negocio, fichas } = await hastaFichas();
+    const [celular, audifonos] = negocio.productos;
+    expect(fichas.busquedas[celular!.id]).toMatchObject({ estado: 'listo', fuente: { dominio: 'samsung.com' } });
+    expect(fichas.busquedas[audifonos!.id]?.motivo).toMatch(/Sin enlace de la marca/);
+    const fotos = fichas.imagenes_encontradas.filter((i) => i.producto_id === celular!.id);
+    expect(fotos).toHaveLength(2);
+    expect(fotos.every((f) => f.estado === 'propuesta' && f.pagina_url === 'https://www.samsung.com/pe/a15/' && f.de_la_marca)).toBe(true);
+
+    const ficha = fichas.catalogo.fichas.find((f) => f.producto_id === celular!.id)!;
+    expect(ficha.descripcion).toBe('Equipo nuevo, liberado, con cargador.');
+    expect(ficha.no_confirmados.some((d) => d.motivo.includes('Lo encontramos en samsung.com'))).toBe(true);
+    expect(fichas.fotos_de_la_marca).toEqual({});
+  });
+
+  it('una foto se usa solo si el dueño la elige, y solo una por producto', async () => {
+    const { servicio, negocio, esperarA, fichas } = await hastaFichas();
+    const celular = negocio.productos[0]!.id;
+    const [primera, segunda] = fichas.imagenes_encontradas.filter((i) => i.producto_id === celular);
+    await servicio.decidirImagenEncontrada(negocio.id, primera!.id, 'usar');
+    let s = await esperarA((x) => x.fotos_de_la_marca[celular] === primera!.imagen_url);
+    await servicio.decidirImagenEncontrada(negocio.id, segunda!.id, 'usar');
+    s = await esperarA((x) => x.fotos_de_la_marca[celular] === segunda!.imagen_url);
+    expect(s.imagenes_encontradas.find((i) => i.id === primera!.id)?.estado).toBe('propuesta');
+    await servicio.decidirImagenEncontrada(negocio.id, segunda!.id, 'descartar');
+    s = await esperarA((x) => !x.fotos_de_la_marca[celular]);
+    expect(s.imagenes_encontradas.find((i) => i.id === segunda!.id)?.estado).toBe('descartada');
+
+    await servicio.fichasRevisadas(negocio.id);
+    await esperarA((x) => x.ejecucion?.etapa !== 'fichas');
+    await expect(servicio.decidirImagenEncontrada(negocio.id, primera!.id, 'usar')).rejects.toThrow(/antes de que el Diseñador/);
+  });
+});

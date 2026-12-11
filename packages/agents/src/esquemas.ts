@@ -49,16 +49,51 @@ export type NegocioEntrada = z.infer<typeof NegocioEntrada>;
 export const TIPOS_DE_OFERTA = ['producto', 'servicio'] as const;
 export type TipoDeOferta = (typeof TIPOS_DE_OFERTA)[number];
 
-export const ProductoEntrada = z.object({
-  tipo: z.enum(TIPOS_DE_OFERTA).default('producto'),
-  nombre: textoObligatorio(80, 'el nombre del producto o servicio'),
-  precio: z
-    .number({ invalid_type_error: 'Escribe el precio solo con números, por ejemplo 25.50, o déjalo vacío' })
-    .nonnegative('El precio no puede ser negativo')
-    .nullable()
-    .optional(),
-  notas_dueno: z.string().trim().max(400).optional(),
-});
+/** La descripción que escribe el dueño de cada producto o servicio. */
+export const DESCRIPCION_MAXIMA = 1000;
+
+/** Un enlace que el dueño pega: solo https, para leerlo sin riesgos. */
+export const enlaceWeb = z
+  .string()
+  .trim()
+  .max(500, 'El enlace admite hasta 500 caracteres')
+  .url('Pega el enlace completo, empezando con https://')
+  .refine((url) => url.startsWith('https://'), 'El enlace debe empezar con https://');
+
+export const ProductoEntrada = z
+  .object({
+    tipo: z.enum(TIPOS_DE_OFERTA).default('producto'),
+    nombre: textoObligatorio(80, 'el nombre del producto o servicio'),
+    precio: z
+      .number({ invalid_type_error: 'Escribe el precio solo con números, por ejemplo 25.50, o déjalo vacío' })
+      .nonnegative('El precio no puede ser negativo')
+      .nullable()
+      .optional(),
+    /** La descripción del dueño: qué es, cómo es, qué incluye. */
+    notas_dueno: z.string().trim().max(DESCRIPCION_MAXIMA, `La descripción admite hasta ${DESCRIPCION_MAXIMA} caracteres`).optional(),
+    /** Un producto de una marca que existe en el mercado (no hecho por el negocio). */
+    es_comercial: z.boolean().default(false),
+    /** Marca y modelo tal como los conoce el dueño, para buscar el producto exacto. */
+    marca_modelo: z.string().trim().max(120, 'La marca y el modelo admiten hasta 120 caracteres').optional(),
+    /** La página del producto en el sitio de la marca, si el dueño la conoce. */
+    enlace_oficial: enlaceWeb.optional(),
+  })
+  .superRefine((producto, ctx) => {
+    if (producto.tipo === 'servicio' && producto.es_comercial) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['es_comercial'],
+        message: 'Solo un producto puede ser de una marca comercial',
+      });
+    }
+    if (!producto.es_comercial && (producto.marca_modelo || producto.enlace_oficial)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['es_comercial'],
+        message: 'La marca, el modelo y el enlace son solo para productos de marca comercial',
+      });
+    }
+  });
 export type ProductoEntrada = z.infer<typeof ProductoEntrada>;
 
 export const AltaNegocio = z.object({

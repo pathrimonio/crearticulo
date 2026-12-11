@@ -27,7 +27,7 @@ export const NOMBRE_DE_AGENTE: Record<Agente, string> = {
   maquetador: 'Maquetador',
   community_manager: 'Community manager',
   revisor: 'Revisor de calidad',
-  buscador: 'Buscador de imágenes',
+  buscador: 'Buscador de productos',
 };
 
 const TAREA_DE_AGENTE: Record<Agente, string> = {
@@ -39,7 +39,7 @@ const TAREA_DE_AGENTE: Record<Agente, string> = {
   maquetador: 'escribe los textos para redes de tu catálogo',
   community_manager: 'prepara tus publicaciones',
   revisor: 'revisa que todo sea coherente',
-  buscador: 'busca imágenes para productos sin foto',
+  buscador: 'busca fotos y datos de tus productos de marca',
 };
 
 export const NOMBRE_DE_ETAPA: Record<Etapa, string> = {

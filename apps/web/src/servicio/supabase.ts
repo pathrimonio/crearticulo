@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, Composicion, fichasVigentes, piesDelPaso, piezasVigentes, type EstadoCoordinador, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, Composicion, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
@@ -63,7 +63,33 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       marcas: (marcas ?? []) as Marca[],
       catalogo: await catalogo(negocioId),
       piezas: await piezas(negocioId),
+      ...(await imagenesEncontradas(negocioId)),
+      busquedas: resultadosDeBusqueda(pasos ?? []),
     };
+  }
+
+  /** Una dirección firmada por una hora para ver una foto del bucket privado. */
+  async function firmar(ruta: string): Promise<string | null> {
+    return (await db.storage.from(BUCKET).createSignedUrl(ruta, 60 * 60)).data?.signedUrl ?? null;
+  }
+
+  /** US-CRE-21: las fotos que encontró el Buscador, y la copia de la que aprobó el dueño. */
+  async function imagenesEncontradas(negocioId: string): Promise<Pick<Situacion, 'imagenes_encontradas' | 'fotos_de_la_marca'>> {
+    const { data } = await db.from('imagenes_encontradas')
+      .select('id, producto_id, imagen_url, pagina_url, pagina_titulo, dominio, origen, de_la_marca, estado, created_at, fotos!imagenes_encontradas_foto_id_fkey(ruta)')
+      .eq('negocio_id', negocioId)
+      .order('created_at');
+    const imagenes: ImagenEncontrada[] = [];
+    const fotos: Record<string, string> = {};
+    for (const fila of data ?? []) {
+      const { fotos: copia, ...imagen } = fila as typeof fila & { fotos: { ruta: string } | null };
+      imagenes.push({ ...imagen, pagina_titulo: imagen.pagina_titulo ?? '' } as ImagenEncontrada);
+      if (imagen.estado === 'aprobada' && copia?.ruta) {
+        const firmada = await firmar(copia.ruta);
+        if (firmada) fotos[imagen.producto_id as string] = firmada;
+      }
+    }
+    return { imagenes_encontradas: imagenes, fotos_de_la_marca: fotos };
   }
 
   /** HU09: la pieza vigente de cada producto. Una composición que no se puede leer se deja fuera. */
@@ -167,14 +193,17 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { data: negocio } = await db.from('negocios').select('id, nombre, frase, rubro, moneda')
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (!negocio) return null;
-      const { data: productos } = await db.from('productos').select('id, tipo, nombre, precio, fotos(ruta, tipo)')
+      const { data: productos } = await db.from('productos')
+        .select('id, tipo, nombre, precio, es_comercial, marca_modelo, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
         .eq('negocio_id', negocio.id).eq('estado', 'activo').order('orden');
       const conFotos = await Promise.all((productos ?? []).map(async (p) => {
-        const original = (p.fotos as { ruta: string; tipo: string }[]).find((f) => f.tipo === 'original');
-        const firmada = original
-          ? (await db.storage.from(BUCKET).createSignedUrl(original.ruta, 60 * 60)).data?.signedUrl ?? null
-          : null;
-        return { id: p.id, tipo: p.tipo === 'servicio' ? 'servicio' : 'producto', nombre: p.nombre, precio: p.precio === null ? null : Number(p.precio), foto_url: firmada };
+        // La foto de la marca que aprobó el dueño, o la primera que subió él (US-CRE-21).
+        const foto = fotoParaDisenar(p.fotos as FotoDelProducto[]);
+        return {
+          id: p.id, tipo: p.tipo === 'servicio' ? 'servicio' : 'producto', nombre: p.nombre,
+          precio: p.precio === null ? null : Number(p.precio), foto_url: foto ? await firmar(foto.ruta) : null,
+          es_comercial: Boolean(p.es_comercial), marca_modelo: p.marca_modelo ?? null,
+        };
       }));
       return { ...negocio, productos: conFotos } as NegocioGuardado;
     },
@@ -203,6 +232,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { data: productos, error: e2 } = await db.from('productos')
         .insert(datos.productos.map((p, orden) => ({
           negocio_id: negocio.id, tipo: p.tipo, nombre: p.nombre, precio: p.precio ?? null, notas_dueno: p.notas_dueno ?? null, orden,
+          es_comercial: p.es_comercial, marca_modelo: p.marca_modelo ?? null, enlace_oficial: p.enlace_oficial ?? null,
         })))
         .select('id, orden');
       if (e2) throw e2;
@@ -263,6 +293,10 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     },
     async moverProducto(negocioId, productoId, categoriaId) {
       await coordinador({ accion: 'mover_producto', negocio_id: negocioId, producto_id: productoId, categoria_id: categoriaId });
+      for (const refrescar of refrescos) refrescar();
+    },
+    async decidirImagenEncontrada(negocioId, imagenId, decision) {
+      await coordinador({ accion: 'decidir_imagen', negocio_id: negocioId, imagen_id: imagenId, decision });
       for (const refrescar of refrescos) refrescar();
     },
     async fichasRevisadas(negocioId) {

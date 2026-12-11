@@ -9,6 +9,12 @@ import {
   construirEntradaEstratega,
   construirEntradaRedactor,
   construirEntradaTaxonomo,
+  CARACTERISTICAS_MAXIMAS,
+  dominioDe,
+  imagenesEncontradasEditables,
+  investigacionDelPaso,
+  resultadosDeBusqueda,
+  SalidaBuscador,
   disenarPieza,
   edicionManualDisponible,
   escribirFicha,
@@ -24,7 +30,9 @@ import {
   transicion,
   versionSiguiente,
   type Agente,
+  type DecisionDeImagenEncontrada,
   type DecisionDePieza,
+  type ImagenEncontrada,
   type EstadoCoordinador,
   type Evento,
   type Ficha,
@@ -86,11 +94,16 @@ interface EstadoDemo {
   pies: PiesDePublicacion | null;
   /** HU10 c4: cada descarga con la versión de marca que se usó. */
   exportaciones: { tipo: string; ruta: string; marca_id: string; marca_version: number; created_at: string }[];
+  /** US-CRE-21: fotos que "encontró" el Buscador de la demo. */
+  imagenes_encontradas: ImagenEncontrada[];
+  /** US-CRE-21: lo que dejó cada paso del Buscador (paso_id → salida). */
+  salidas: Record<string, SalidaBuscador>;
 }
 
 const vacio = (): EstadoDemo => ({
   alta: null, negocio: null, ejecucion: null, pasos: [], marcas: [], aprobaciones: [], fallos_simulados: 0,
   reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {}, piezas: [], pies: null, exportaciones: [],
+  imagenes_encontradas: [], salidas: {},
 });
 
 /** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
@@ -130,18 +143,36 @@ function composicionDeRespaldo(feedback: string | undefined) {
 }
 
 /** Ficha sencilla para un negocio cualquiera, marcada para que el dueño la revise. */
-function fichaDeRespaldo(alta: AltaNegocio, indice: number, seccion: string | null) {
+function fichaDeRespaldo(
+  alta: AltaNegocio,
+  indice: number,
+  seccion: string | null,
+  investigacion: ReturnType<typeof investigacionDelPaso> = null,
+) {
   const producto = alta.productos[indice]!;
+  const deLaPagina = (investigacion?.caracteristicas ?? []).slice(0, CARACTERISTICAS_MAXIMAS - 3);
   return {
     nombre: producto.nombre,
-    descripcion: `${producto.nombre}, de ${alta.negocio.nombre}. ${alta.negocio.frase}`,
+    descripcion: producto.notas_dueno?.trim() || `${producto.nombre}, de ${alta.negocio.nombre}. ${alta.negocio.frase}`,
     caracteristicas: [
       producto.tipo === 'servicio' ? `Servicio de ${alta.negocio.rubro.toLowerCase()}` : `Producto de ${alta.negocio.rubro.toLowerCase()}`,
       `Ofrecido por ${alta.negocio.nombre}`,
       `En la sección ${seccion ?? 'principal'} del catálogo`,
+      ...deLaPagina,
     ],
-    no_confirmados: [{ dato: 'Toda la descripción', motivo: 'En el modo demo la ficha sale de una plantilla: revísala y complétala' }],
+    no_confirmados: [
+      { dato: 'Toda la descripción', motivo: 'En el modo demo la ficha sale de una plantilla: revísala y complétala' },
+      ...deLaPagina.map((dato) => ({ dato, motivo: `Lo encontramos en ${investigacion!.fuente.dominio}; confirma que es tu modelo` })),
+    ],
   };
+}
+
+/** Una foto de ejemplo para la demo: un cuadro con el nombre del producto, sin pedir nada a internet. */
+function fotoDeEjemplo(nombre: string, vista: string, color: string): string {
+  const texto = `${nombre} · ${vista}`.replace(/[<>&"]/g, '').slice(0, 40);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="${color}"/>`
+    + `<text x="300" y="300" font-family="sans-serif" font-size="28" text-anchor="middle" fill="#fff">${texto}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
 function opciones() {
@@ -200,6 +231,11 @@ export function crearServicioDemo(
       },
       piezas: piezasVigentes(estado.piezas).map((p) => structuredClone(p)),
       pies: estado.pies && structuredClone(estado.pies),
+      imagenes_encontradas: estado.imagenes_encontradas.map((i) => ({ ...i })),
+      fotos_de_la_marca: Object.fromEntries(
+        estado.imagenes_encontradas.filter((i) => i.estado === 'aprobada').map((i) => [i.producto_id, i.imagen_url]),
+      ),
+      busquedas: resultadosDeBusqueda(estado.pasos.map((p) => ({ ...p, salida: estado.salidas[p.id] }))),
     };
   }
 
@@ -232,7 +268,10 @@ export function crearServicioDemo(
       if (accion.tipo === 'encolar') {
         void correr(nuevoPaso(accion.agente).id);
       } else if (accion.tipo === 'encolar_por_producto') {
-        for (const producto of estado.negocio?.productos ?? []) void correr(nuevoPaso(accion.agente, producto.id).id);
+        for (const producto of estado.negocio?.productos ?? []) {
+          if (accion.solo_comerciales && !producto.es_comercial) continue;
+          void correr(nuevoPaso(accion.agente, producto.id).id);
+        }
       } else if (accion.tipo === 'encolar_producto') {
         void correr(nuevoPaso(accion.agente, accion.producto_id, accion.feedback).id);
       } else if (accion.tipo === 'reintentar' || accion.tipo === 'reintentar_fallidos') {
@@ -266,7 +305,7 @@ export function crearServicioDemo(
   }
 
   /** Agentes que tienen respuesta en la demo. Los demás quedan en cola, como en el servidor. */
-  const AGENTES_DE_LA_DEMO: Agente[] = ['estratega', 'taxonomo', 'redactor', 'disenador', 'maquetador'];
+  const AGENTES_DE_LA_DEMO: Agente[] = ['estratega', 'taxonomo', 'buscador', 'redactor', 'disenador', 'maquetador'];
 
   async function correr(pasoId: string) {
     const paso = estado.pasos.find((p) => p.id === pasoId);
@@ -292,6 +331,7 @@ export function crearServicioDemo(
       else if (paso.agente === 'taxonomo') await pasoDelTaxonomo(pasoId);
       else if (paso.agente === 'disenador') await pasoDelDisenador(paso);
       else if (paso.agente === 'maquetador') await pasoDelMaquetador(paso);
+      else if (paso.agente === 'buscador') await pasoDelBuscador(paso);
       else await pasoDelRedactor(paso);
     } finally {
       enCurso.delete(pasoId);
@@ -328,7 +368,54 @@ export function crearServicioDemo(
       estado.asignaciones[p.id] = idDe.get(categoriaDe.get(i)!)!;
     });
     actualizarPaso(pasoId, { estado: 'listo', error: null });
-    aplicarSinChoque({ tipo: 'paso_listo', agente: 'taxonomo' });
+    aplicarSinChoque({ tipo: 'paso_listo', agente: 'taxonomo', pendientes: pendientesDeEstructura() });
+  }
+
+  /** Igual que en el servidor: las fichas esperan al Taxónomo y a todas las búsquedas. */
+  function pendientesDeEstructura() {
+    return estado.pasos.filter((p) => (p.agente === 'taxonomo' || p.agente === 'buscador') && p.estado !== 'listo').length;
+  }
+
+  /**
+   * US-CRE-21: en la demo no se pide nada a internet. Con el enlace de la
+   * marca, el Buscador deja dos fotos de ejemplo y datos de ejemplo con esa
+   * página como fuente; sin enlace, avisa que falta.
+   */
+  async function pasoDelBuscador(paso: PasoAgente) {
+    const indice = estado.negocio!.productos.findIndex((p) => p.id === paso.producto_id);
+    const producto = estado.alta!.productos[indice]!;
+    let salida: SalidaBuscador;
+    if (producto.enlace_oficial) {
+      const dominio = dominioDe(producto.enlace_oficial);
+      const titulo = producto.marca_modelo ?? producto.nombre;
+      salida = SalidaBuscador.parse({
+        fuente: { url: producto.enlace_oficial, dominio, titulo },
+        nombre_oficial: titulo,
+        caracteristicas: [`Modelo ${titulo}`, 'Garantía del fabricante (dato de ejemplo de la demo)'],
+        imagenes: 2,
+        llamadas: 1,
+      });
+      const vistas: [string, string][] = [['frente', '#334155'], ['detalle', '#7c2d12']];
+      for (const [vista, color] of vistas) {
+        const imagen_url = fotoDeEjemplo(titulo, vista, color);
+        if (estado.imagenes_encontradas.some((i) => i.producto_id === paso.producto_id && i.imagen_url === imagen_url)) continue;
+        estado.imagenes_encontradas.push({
+          id: nuevoId(), producto_id: paso.producto_id!, imagen_url, pagina_url: producto.enlace_oficial, pagina_titulo: titulo,
+          dominio, origen: 'enlace_del_dueno', de_la_marca: true, estado: 'propuesta', created_at: ahora(),
+        });
+      }
+    } else {
+      salida = SalidaBuscador.parse({ motivo: 'Sin enlace de la marca: pega la página del producto para traer sus fotos y datos' });
+    }
+    estado.salidas[paso.id] = salida;
+    actualizarPaso(paso.id, { estado: 'listo', error: null });
+    aplicarSinChoque({ tipo: 'paso_listo', agente: 'buscador', pendientes: pendientesDeEstructura() });
+  }
+
+  /** Lo último que encontró el Buscador para un producto, para el Redactor. */
+  function investigacionDe(productoId: string) {
+    const paso = [...estado.pasos].reverse().find((p) => p.agente === 'buscador' && p.producto_id === productoId && p.estado === 'listo');
+    return paso ? investigacionDelPaso(estado.salidas[paso.id]) : null;
   }
 
   async function pasoDelRedactor(paso: PasoAgente) {
@@ -338,11 +425,13 @@ export function crearServicioDemo(
     const categoria = estado.categorias.find((c) => c.id === categoriaId);
     const padre = categoria?.padre_id ? estado.categorias.find((c) => c.id === categoria.padre_id) : null;
     const seccion = categoria ? (padre ? `${padre.nombre} > ${categoria.nombre}` : categoria.nombre) : null;
-    const respuesta = esElNegocioDeEjemplo(alta) ? redactorGrabado[indice] : fichaDeRespaldo(alta, indice, seccion);
+    const investigacion = investigacionDe(paso.producto_id!);
+    const respuesta = esElNegocioDeEjemplo(alta) ? redactorGrabado[indice] : fichaDeRespaldo(alta, indice, seccion, investigacion);
     const aprobada = estado.marcas.find((m) => m.estado === 'aprobada')!;
     const { ficha } = await escribirFicha(
       construirEntradaRedactor({
         negocio: alta.negocio, marca: aprobada, producto: alta.productos[indice]!, seccion, tags: estado.tags[paso.producto_id!],
+        investigacion,
       }),
       clienteGrabado([JSON.stringify(respuesta)]),
     );
@@ -370,7 +459,7 @@ export function crearServicioDemo(
       ? (esElNegocioDeEjemplo(alta) ? disenadorGrabado.rehecha : composicionDeRespaldo(feedback))
       : (esElNegocioDeEjemplo(alta) ? disenadorGrabado.piezas[indice] : composicionDeRespaldo(undefined));
     // En la demo la foto no viaja al modelo: la respuesta ya está grabada.
-    const tieneFoto = Boolean(producto.foto_url) || piezasVigentes(estado.piezas).some((p) => p.producto_id === producto.id && p.composicion.origen !== 'sin_foto');
+    const tieneFoto = Boolean(producto.foto_url) || estado.imagenes_encontradas.some((i) => i.producto_id === producto.id && i.estado === 'aprobada') || piezasVigentes(estado.piezas).some((p) => p.producto_id === producto.id && p.composicion.origen !== 'sin_foto');
     const falla = simularFallo === 'imagen' && indice === 0 && !feedback;
     const cliente = falla
       ? { async completar(): Promise<string> { throw new Error('el servicio de imágenes no respondió'); } }
@@ -536,6 +625,8 @@ export function crearServicioDemo(
             nombre: p.nombre,
             precio: p.precio ?? null,
             foto_url: foto && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(foto) : null,
+            es_comercial: p.es_comercial,
+            marca_modelo: p.marca_modelo ?? null,
           };
         }),
       };
@@ -587,6 +678,25 @@ export function crearServicioDemo(
       const categoria = estado.categorias.find((c) => c.id === categoriaId);
       if (!categoria) throw new Error('No encontré esa sección');
       nuevaVersionDeFicha(productoId, { categoria_id: categoriaId }, `Movido a la sección ${categoria.nombre}`);
+    },
+    async decidirImagenEncontrada(_negocioId, imagenId, decision: DecisionDeImagenEncontrada) {
+      if (!imagenesEncontradasEditables(estado.ejecucion)) {
+        throw new Error('Las fotos encontradas se deciden antes de que el Diseñador prepare las imágenes');
+      }
+      const imagen = estado.imagenes_encontradas.find((i) => i.id === imagenId);
+      if (!imagen) throw new Error('No encontré esa foto');
+      if (decision === 'usar') {
+        // Una sola foto de la marca por producto: la anterior vuelve a quedar como propuesta.
+        for (const otra of estado.imagenes_encontradas) {
+          if (otra.producto_id === imagen.producto_id && otra.estado === 'aprobada') otra.estado = 'propuesta';
+        }
+        imagen.estado = 'aprobada';
+        registrar(imagen.id, 'aprobada', null, 'imagen_encontrada');
+      } else {
+        imagen.estado = 'descartada';
+        registrar(imagen.id, 'rechazada', null, 'imagen_encontrada');
+      }
+      emitir();
     },
     async fichasRevisadas() {
       aplicar({ tipo: 'fichas_revisadas' });

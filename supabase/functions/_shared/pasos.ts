@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { ErrorDeAgente, ErrorDeTransicion, type Agente } from '@crearticulo/agents';
+import { AGENTES_DE_ESTRUCTURA, ErrorDeAgente, ErrorDeTransicion, type Agente } from '@crearticulo/agents';
 import { aplicarEvento, lanzarSiguiente } from './coordinacion.ts';
 import { error, json } from './http.ts';
 
@@ -52,13 +52,17 @@ export async function tomarPaso(
   };
 }
 
-/** Cuántos pasos del agente en esta ejecución no terminaron todavía. */
+/**
+ * Cuántos pasos del agente en esta ejecución no terminaron todavía. El
+ * Taxónomo y el Buscador se cuentan juntos: las fichas esperan a los dos.
+ */
 async function pendientesDe(db: SupabaseClient<any, any, any>, ejecucionId: string, agente: Agente): Promise<number> {
+  const agentes = AGENTES_DE_ESTRUCTURA.includes(agente) ? AGENTES_DE_ESTRUCTURA : [agente];
   const { count, error: e } = await db
     .from('pasos_agente')
     .select('id', { count: 'exact', head: true })
     .eq('ejecucion_id', ejecucionId)
-    .eq('agente', agente)
+    .in('agente', agentes)
     .neq('estado', 'listo');
   if (e) throw e;
   return count ?? 0;
@@ -77,11 +81,12 @@ export async function terminarPaso(
     .eq('id', paso.id);
   if (e) throw e;
   const porProducto = paso.producto_id !== null;
+  const cuentaPendientes = porProducto || AGENTES_DE_ESTRUCTURA.includes(agente);
   try {
     await aplicarEvento(db, paso.negocio_id, {
       tipo: 'paso_listo',
       agente,
-      ...(porProducto ? { pendientes: await pendientesDe(db, paso.ejecucion_id, agente) } : {}),
+      ...(cuentaPendientes ? { pendientes: await pendientesDe(db, paso.ejecucion_id, agente) } : {}),
     });
   } catch (err) {
     // Si dos pasos terminan a la vez, el segundo puede encontrar el estado ya

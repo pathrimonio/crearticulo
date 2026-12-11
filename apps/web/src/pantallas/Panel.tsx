@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { ETAPAS } from '@crearticulo/agents';
 import { Avance } from '../componentes/Avance.tsx';
-import { SITUACION_VACIA, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
+import { conFotosDeLaMarca, SITUACION_VACIA, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
 import { Catalogo } from './Catalogo.tsx';
 import { Imagenes } from './Imagenes.tsx';
 import { VistaMarca } from './VistaMarca.tsx';
@@ -13,8 +13,10 @@ const Descargas = lazy(() => import('./Descargas.tsx'));
 const ESPERA_ANTES_DE_REANUDAR_MS = 90_000;
 
 /** Lo que ve el dueño después de cargar su negocio: el avance en vivo, su marca y su catálogo. */
-export function Panel({ servicio, negocio }: { servicio: Servicio; negocio: NegocioGuardado }) {
+export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; negocio: NegocioGuardado }) {
   const [situacion, setSituacion] = useState<Situacion>(SITUACION_VACIA);
+  // US-CRE-21: donde el dueño aprobó una foto de la marca, se diseña y se exporta con ella.
+  const negocio = useMemo(() => conFotosDeLaMarca(guardado, situacion), [guardado, situacion]);
   useEffect(() => servicio.observar(negocio.id, setSituacion), [servicio, negocio.id]);
 
   // Un paso que quedó en cola mucho tiempo se vuelve a lanzar, una vez por carga de la página.

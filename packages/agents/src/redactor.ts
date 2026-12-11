@@ -12,7 +12,19 @@ import { pedirJsonValido } from './respuesta.ts';
  */
 
 export const CARACTERISTICAS_MINIMAS = 3;
-export const CARACTERISTICAS_MAXIMAS = 5;
+/** Un producto de marca comercial puede llevar más datos técnicos del fabricante. */
+export const CARACTERISTICAS_MAXIMAS = 8;
+/** Lo que se pide para un producto o servicio propio del negocio. */
+export const CARACTERISTICAS_SUGERIDAS = 5;
+
+/** Lo que el Buscador encontró de un producto de marca, para que el Redactor lo use. */
+export const InvestigacionParaRedactor = z.object({
+  /** De dónde salió: la página de la marca o la que pegó el dueño. */
+  fuente: z.object({ url: z.string(), dominio: z.string(), titulo: z.string().optional() }),
+  nombre_oficial: z.string().optional(),
+  caracteristicas: z.array(z.string()).max(12).default([]),
+});
+export type InvestigacionParaRedactor = z.infer<typeof InvestigacionParaRedactor>;
 
 export const EntradaRedactor = z.object({
   negocio: z.object({ nombre: z.string(), rubro: z.string(), moneda: z.string(), publico: z.string().optional() }),
@@ -22,9 +34,13 @@ export const EntradaRedactor = z.object({
     nombre: z.string(),
     precio: z.number().nullable().optional(),
     notas_dueno: z.string().optional(),
+    es_comercial: z.boolean().default(false),
+    marca_modelo: z.string().optional(),
   }),
   seccion: z.string().optional(),
   tags: z.array(z.string()).default([]),
+  /** Solo para productos de marca comercial, cuando el Buscador encontró algo. */
+  investigacion: InvestigacionParaRedactor.optional(),
 });
 export type EntradaRedactor = z.infer<typeof EntradaRedactor>;
 
@@ -57,12 +73,15 @@ Respondes solo con un objeto JSON, sin texto antes ni después, con esta forma:
 }
 
 Reglas:
-- Entre ${CARACTERISTICAS_MINIMAS} y ${CARACTERISTICAS_MAXIMAS} características, cada una en una línea corta.
+- Entre ${CARACTERISTICAS_MINIMAS} y ${CARACTERISTICAS_SUGERIDAS} características, cada una en una línea corta. Para un producto de marca comercial puedes llegar a ${CARACTERISTICAS_MAXIMAS}.
 - El nombre puede pulir el que dio el dueño, pero sin cambiar qué es ni su tamaño o cantidad.
 - No escribas el precio en la descripción ni en las características: el catálogo lo muestra aparte.
 - Todo dato concreto que no venga en los datos del dueño (medidas, porciones, ingredientes, materiales, duración, tiempos de entrega, garantías) va también en "no_confirmados" con el motivo. Si no agregaste nada así, deja la lista vacía.
 - No prometas nada que el negocio no dijo (envío gratis, descuentos, certificaciones).
 - Si es un servicio, describe la experiencia y lo que incluye, no un objeto.
+- Si el producto es de una marca comercial (es_comercial), elige las características que más le interesan a quien compra: medidas, capacidad, materiales, compatibilidad, potencia, duración de la batería, garantía del fabricante. Prefiere datos concretos a frases de venta.
+- Si te paso datos de la página de la marca, úsalos y pon cada dato que tomes de ahí también en "no_confirmados" con el motivo "Lo encontramos en <dominio>; confirma que es tu modelo".
+- Si es de marca comercial y no te paso datos de su página, puedes agregar datos técnicos que conozcas del modelo, cada uno en "no_confirmados" con el motivo "Dato general del modelo, sin fuente: confírmalo".
 - Escribe en español neutro, en el tono de la marca.`;
 
 export function mensajeRedactor(entrada: EntradaRedactor): string {
@@ -74,6 +93,13 @@ export function mensajeRedactor(entrada: EntradaRedactor): string {
     JSON.stringify(entrada.producto, null, 2),
     entrada.seccion ? `Sección del catálogo: ${entrada.seccion}` : '',
     entrada.tags.length ? `Tags: ${entrada.tags.join(', ')}` : '',
+    entrada.investigacion
+      ? [
+        `Datos de la página ${entrada.investigacion.fuente.dominio} (${entrada.investigacion.fuente.url}), sin confirmar por el dueño:`,
+        entrada.investigacion.nombre_oficial ? `Nombre en esa página: ${entrada.investigacion.nombre_oficial}` : '',
+        ...entrada.investigacion.caracteristicas.map((c) => `- ${c}`),
+      ].filter(Boolean).join('\n')
+      : '',
     'Escribe su ficha.',
   ].filter(Boolean).join('\n\n');
 }
@@ -81,9 +107,17 @@ export function mensajeRedactor(entrada: EntradaRedactor): string {
 export function construirEntradaRedactor(datos: {
   negocio: { nombre: string; rubro: string; moneda: string; publico?: string | null };
   marca: { tono_voz: string; estilo: string };
-  producto: { tipo?: TipoDeOferta | string | null; nombre: string; precio?: number | null; notas_dueno?: string | null };
+  producto: {
+    tipo?: TipoDeOferta | string | null;
+    nombre: string;
+    precio?: number | null;
+    notas_dueno?: string | null;
+    es_comercial?: boolean | null;
+    marca_modelo?: string | null;
+  };
   seccion?: string | null;
   tags?: string[];
+  investigacion?: InvestigacionParaRedactor | null;
 }): EntradaRedactor {
   return EntradaRedactor.parse({
     negocio: { ...datos.negocio, publico: datos.negocio.publico ?? undefined },
@@ -93,9 +127,15 @@ export function construirEntradaRedactor(datos: {
       nombre: datos.producto.nombre,
       precio: datos.producto.precio ?? null,
       notas_dueno: datos.producto.notas_dueno ?? undefined,
+      es_comercial: datos.producto.es_comercial === true,
+      marca_modelo: datos.producto.marca_modelo ?? undefined,
     },
     seccion: datos.seccion ?? undefined,
     tags: datos.tags ?? [],
+    // Lo encontrado en internet solo vale para un producto de marca comercial.
+    investigacion: datos.producto.es_comercial === true && datos.investigacion && datos.investigacion.caracteristicas.length > 0
+      ? datos.investigacion
+      : undefined,
   });
 }
 
@@ -106,7 +146,7 @@ export async function escribirFicha(entradaSinValidar: unknown, cliente: Cliente
   }
   const { datos, llamadas } = await pedirJsonValido(
     cliente,
-    { sistema: SISTEMA_REDACTOR, mensaje: mensajeRedactor(lectura.data), maxTokens: 900 },
+    { sistema: SISTEMA_REDACTOR, mensaje: mensajeRedactor(lectura.data), maxTokens: 1200 },
     FichaContenido,
     'El Redactor no devolvió una ficha válida',
   );
