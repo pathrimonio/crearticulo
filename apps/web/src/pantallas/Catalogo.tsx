@@ -10,6 +10,7 @@ import {
   motivoDeEspera,
   ESTILO_DE_PRESENTACION,
   presentacionDe,
+  puedeExportar,
   type Ficha,
   type Marca,
   type ImagenEncontrada,
@@ -196,8 +197,10 @@ export function FotosDeLaMarca({ producto, imagenes, busqueda, editable, servici
   );
 }
 
-function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero, imagenes, busqueda, fotosEditables, marca }: {
+function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero, imagenes, busqueda, fotosEditables, marca, alQuitar }: {
   ficha: Ficha;
+  /** US-CRE-17: con el catálogo armado, el dueño puede sacar este producto de las descargas. */
+  alQuitar?: () => Promise<void>;
   marca: Marca | null;
   producto: ProductoGuardado | undefined;
   pieza: PiezaGuardada | null;
@@ -239,7 +242,7 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
       {tags.map((t) => <li key={t}>#{t}</li>)}
     </ul>
   );
-  const herramientas = ficha.no_confirmados.length > 0 || (editable && !editando) || error;
+  const herramientas = ficha.no_confirmados.length > 0 || (editable && !editando) || (alQuitar && !editando) || error;
 
   return (
     <article aria-label={`Ficha de ${ficha.nombre}`} className="space-y-0">
@@ -320,6 +323,11 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
                 </select>
               </label>
               {ficha.origen === 'manual' && <span className="text-xs text-stone-500">Editada por ti (versión {ficha.version})</span>}
+              {alQuitar && (
+                <button type="button" onClick={() => void hacer(alQuitar)} className="ml-auto rounded-md px-3 py-1.5 font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50">
+                  Quitar del catálogo
+                </button>
+              )}
             </div>
           )}
           {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -354,6 +362,24 @@ function TituloDeSeccion({ nombre, total, numero, presentacion }: { nombre: stri
   );
 }
 
+/** El botón para devolver al catálogo un producto quitado, con su propio error. */
+function VolverAAgregar({ alVolver }: { alVolver: () => Promise<void> }) {
+  const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <span className="flex items-center gap-2">
+      {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
+      <Boton variante="secundario" tamano="sm" cargando={ocupado} onClick={() => {
+        setOcupado(true);
+        setError(null);
+        void alVolver().catch((e: Error) => setError(e.message)).finally(() => setOcupado(false));
+      }}>
+        Volver a agregar
+      </Boton>
+    </span>
+  );
+}
+
 /** Las fichas ocupan todo el ancho; en pantallas muy anchas van de a 2 para que no se estiren de más. */
 const FICHAS_A_LO_ANCHO = 'grid items-start gap-6 2xl:grid-cols-2';
 
@@ -362,8 +388,18 @@ const FICHAS_A_LO_ANCHO = 'grid items-start gap-6 2xl:grid-cols-2';
  * El dueño puede editar una ficha, confirmar lo que el Redactor marcó como no
  * confirmado y mover un producto de sección.
  */
-export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio; negocio: NegocioGuardado; situacion: Situacion }) {
-  const { catalogo, ejecucion } = situacion;
+export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
+  servicio: Servicio;
+  negocio: NegocioGuardado;
+  situacion: Situacion;
+  /** US-CRE-17: quitar un producto del catálogo o volver a agregarlo. */
+  alCambiarEstado?: (productoId: string, estado: 'activo' | 'retirado') => Promise<void>;
+}) {
+  const { ejecucion } = situacion;
+  // Las fichas de los productos que el dueño quitó no se muestran: se guardan para cuando los vuelva a agregar.
+  const catalogo = { ...situacion.catalogo, fichas: situacion.catalogo.fichas.filter((f) => negocio.productos.some((p) => p.id === f.producto_id)) };
+  const retirados = negocio.retirados ?? [];
+  const sePuedeQuitar = Boolean(alCambiarEstado) && puedeExportar(ejecucion) && negocio.productos.length > 1;
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editable = fichasEditables(ejecucion);
@@ -419,6 +455,7 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
       busqueda={situacion.busquedas[ficha.producto_id]}
       fotosEditables={imagenesEncontradasEditables(ejecucion)}
       marca={marca}
+      alQuitar={sePuedeQuitar ? () => alCambiarEstado!(ficha.producto_id, 'retirado') : undefined}
     />
   );
   const enOrden = (fichas: Ficha[]) => [...fichas].sort((a, b) => ordenDe(a.producto_id) - ordenDe(b.producto_id));
@@ -497,6 +534,23 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
         <section aria-label="Sin sección" className="space-y-3">
           <h3 className="border-b border-stone-200 pb-1 text-xl font-semibold">Sin sección</h3>
           <div className={FICHAS_A_LO_ANCHO}>{enOrden(sinSeccion).map(tarjeta)}</div>
+        </section>
+      )}
+
+      {retirados.length > 0 && alCambiarEstado && (
+        <section aria-label="Quitaste del catálogo" className="space-y-3 rounded-2xl bg-white p-4 text-sm ring-1 ring-black/10 sm:p-5">
+          <div className="space-y-1">
+            <h3 className="text-lg font-semibold">Quitaste del catálogo</h3>
+            <p className="text-stone-600">No salen en el PDF, las imágenes, la lista ni el plan de difusión. Sus fichas quedan guardadas por si los vuelves a agregar.</p>
+          </div>
+          <ul className="divide-y divide-stone-100">
+            {retirados.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="font-medium">{p.nombre}</span>
+                <VolverAAgregar alVolver={() => alCambiarEstado(p.id, 'activo')} />
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

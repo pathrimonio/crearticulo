@@ -116,6 +116,8 @@ interface EstadoDemo {
   imagenes_encontradas: ImagenEncontrada[];
   /** US-CRE-21: lo que dejó cada paso del Buscador (paso_id → salida). */
   salidas: Record<string, SalidaBuscador>;
+  /** US-CRE-17: productos que el dueño quitó del catálogo. */
+  retirados: string[];
   /** Costos de ejemplo de cada llamada: en la demo no se llama a ninguna API. */
   costos?: CostoDeLlamada[];
   /** Escenas de ejemplo: en la demo no se llama a Gemini ni se cobra nada. */
@@ -127,7 +129,7 @@ interface EstadoDemo {
 const vacio = (): EstadoDemo => ({
   alta: null, negocio: null, ejecucion: null, pasos: [], marcas: [], aprobaciones: [], fallos_simulados: 0,
   reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {}, piezas: [], pies: null, exportaciones: [],
-  imagenes_encontradas: [], salidas: {}, escenas: [],
+  imagenes_encontradas: [], salidas: {}, retirados: [], escenas: [],
 });
 
 /** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
@@ -729,7 +731,14 @@ export function crearServicioDemo(
       emitir();
     },
     async negocioActual() {
-      return estado.negocio;
+      if (!estado.negocio) return null;
+      // US-CRE-17: la lista interna no cambia (los pasos de la demo van por posición); solo se reparte al leerla.
+      const fuera = new Set(estado.retirados);
+      return {
+        ...estado.negocio,
+        productos: estado.negocio.productos.filter((p) => !fuera.has(p.id)),
+        retirados: estado.negocio.productos.filter((p) => fuera.has(p.id)),
+      };
     },
     async costos() {
       return (estado.costos ?? []).map((c) => ({ ...c }));
@@ -776,6 +785,13 @@ export function crearServicioDemo(
       emitir();
       return url;
     },
+    async cambiarEstadoDeProducto(_negocioId, productoId, nuevo) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('No encontré ese producto');
+      estado.retirados = nuevo === 'retirado'
+        ? [...new Set([...estado.retirados, productoId])]
+        : estado.retirados.filter((id) => id !== productoId);
+      emitir();
+    },
     async guardarRedes(_negocioId, redes) {
       if (!estado.negocio) throw new Error('Todavía no hay negocio');
       const limpias = RedesSociales.parse(redes);
@@ -815,7 +831,7 @@ export function crearServicioDemo(
     },
     async guardarMarcaManual(_negocioId, propuesta) {
       if (!estado.ejecucion || !edicionManualDisponible(estado.ejecucion)) {
-        throw new Error('La edición a mano se ofrece después de 3 rechazos');
+        throw new Error('La marca se ajusta a mano mientras espera tu aprobación');
       }
       transicion(estado.ejecucion, { tipo: 'marca_manual' });
       const marca = agregarMarca(propuesta, 'manual');

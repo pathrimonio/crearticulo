@@ -13,12 +13,26 @@ import {
 import { ElegirNivel } from '../componentes/NivelDeDetalle.tsx';
 import { Aviso, Boton } from '../componentes/ui.tsx';
 import type { FotosPorProducto, NegocioGuardado, Servicio } from '../servicio/tipos.ts';
+import { coloresDelLogo } from '../plantillas/coloresDelLogo.ts';
+
+const coloresIguales = (a: string[], b: string[]) => a.length === b.length && a.every((c, i) => c.toUpperCase() === b[i]!.toUpperCase());
 
 /** HU01: el dueño ingresa su negocio, lo que vende (productos o servicios, con foto) y, si tiene, su branding previo. */
 export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear: (n: NegocioGuardado) => void }) {
   const [borrador, setBorrador] = useState<BorradorAlta>(() => leerBorrador(localStorage));
   const [fotos, setFotos] = useState<FotosPorProducto>({});
   const [logo, setLogo] = useState<File | null>(null);
+  const [coloresLogo, setColoresLogo] = useState<string[]>([]);
+  const vistaDelLogo = useMemo(() => (logo ? URL.createObjectURL(logo) : null), [logo]);
+  useEffect(() => () => { if (vistaDelLogo) URL.revokeObjectURL(vistaDelLogo); }, [vistaDelLogo]);
+
+  /** Al elegir el logo se leen sus colores: si el dueño no puso otros, son los de su primera marca. */
+  async function elegirLogo(archivo: File | null) {
+    setLogo(archivo);
+    const colores = await coloresDelLogo(archivo);
+    setColoresLogo(colores);
+    if (colores.length > 0) setBorrador((b) => (b.colores.length === 0 ? { ...b, colores } : b));
+  }
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [nivel, setNivel] = useState<NivelDeDetalle>(NIVEL_POR_DEFECTO);
@@ -128,19 +142,19 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
         </label>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="etiqueta">Instagram <span className="font-normal text-stone-500">(opcional)</span>
-            <input className="campo" value={borrador.instagram} placeholder="@tunegocio" onChange={(e) => cambiar({ instagram: e.target.value })} />
+            <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.instagram} placeholder="@tunegocio" onChange={(e) => cambiar({ instagram: e.target.value })} />
           </label>
           <label className="etiqueta">WhatsApp <span className="font-normal text-stone-500">(opcional)</span>
             <input className="campo" type="tel" inputMode="tel" autoComplete="tel" value={borrador.whatsapp} placeholder="999 999 999" onChange={(e) => cambiar({ whatsapp: e.target.value })} />
           </label>
           <label className="etiqueta">TikTok <span className="font-normal text-stone-500">(opcional)</span>
-            <input className="campo" value={borrador.tiktok} placeholder="@tunegocio" onChange={(e) => cambiar({ tiktok: e.target.value })} />
+            <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.tiktok} placeholder="@tunegocio" onChange={(e) => cambiar({ tiktok: e.target.value })} />
           </label>
           <label className="etiqueta">Facebook <span className="font-normal text-stone-500">(opcional)</span>
-            <input className="campo" value={borrador.facebook} placeholder="facebook.com/tunegocio" onChange={(e) => cambiar({ facebook: e.target.value })} />
+            <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.facebook} placeholder="facebook.com/tunegocio" onChange={(e) => cambiar({ facebook: e.target.value })} />
           </label>
           <label className="etiqueta sm:col-span-2">Página web <span className="font-normal text-stone-500">(opcional)</span>
-            <input className="campo" type="url" inputMode="url" value={borrador.web} placeholder="tunegocio.pe" onChange={(e) => cambiar({ web: e.target.value })} />
+            <input className="campo" inputMode="url" autoCapitalize="none" autoComplete="url" spellCheck={false} value={borrador.web} placeholder="tunegocio.pe" onChange={(e) => cambiar({ web: e.target.value })} />
           </label>
         </div>
         <p className="-mt-2 text-sm text-stone-500">Tu WhatsApp y tus redes salen en las imágenes para redes y en el catálogo, para que te escriban.</p>
@@ -257,8 +271,21 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
         </label>
         {conBranding && (
           <div className="space-y-4 rounded-xl bg-stone-50 p-4 ring-1 ring-stone-200">
+            <div className="flex items-center gap-4">
+              {vistaDelLogo && (
+                <span className="h-16 w-16 shrink-0 overflow-hidden rounded-full bg-white ring-1 ring-stone-200">
+                  <img src={vistaDelLogo} alt="Tu logo" className="h-full w-full object-cover" />
+                </span>
+              )}
+              <label className="etiqueta min-w-0 flex-1">Logo <span className="font-normal text-stone-500">(opcional)</span>
+                <input className="mt-1.5 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-900 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white" type="file" accept="image/jpeg,image/png" onChange={(e) => void elegirLogo(e.target.files?.[0] ?? null)} />
+              </label>
+            </div>
             <div>
-              <p className="etiqueta">Tus colores</p>
+              <p className="etiqueta">{coloresIguales(borrador.colores, coloresLogo) && coloresLogo.length > 0 ? 'Los colores de tu logo' : 'Tus colores'}</p>
+              {coloresLogo.length > 0 && (
+                <p className="ayuda mt-0.5">Tu primera marca sale con estos colores. Quita con la ✕ los que no quieras usar.</p>
+              )}
               <div className="mt-2 flex flex-wrap items-center gap-2">
                 {borrador.colores.map((color, i) => (
                   <span key={i} className="flex items-center gap-1 rounded-full bg-white py-1 pl-1 pr-2 ring-1 ring-stone-200">
@@ -270,6 +297,9 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
                 {borrador.colores.length < 6 && (
                   <Boton variante="secundario" tamano="sm" onClick={() => cambiar({ colores: [...borrador.colores, '#8C3B2E'] })}>Agregar color</Boton>
                 )}
+                {coloresLogo.length > 0 && !coloresIguales(borrador.colores, coloresLogo) && (
+                  <Boton variante="secundario" tamano="sm" onClick={() => cambiar({ colores: coloresLogo })}>Usar los colores de mi logo</Boton>
+                )}
               </div>
             </div>
             <label className="etiqueta">Tipografías que ya usas <span className="font-normal text-stone-500">(opcional, separadas por coma)</span>
@@ -277,9 +307,6 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
             </label>
             <label className="etiqueta">Algo más sobre tu marca <span className="font-normal text-stone-500">(opcional)</span>
               <textarea className="campo" rows={2} value={borrador.notas_branding} onChange={(e) => cambiar({ notas_branding: e.target.value })} />
-            </label>
-            <label className="etiqueta">Logo <span className="font-normal text-stone-500">(opcional)</span>
-              <input className="mt-1.5 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-900 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white" type="file" accept="image/jpeg,image/png" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} />
             </label>
           </div>
         )}
