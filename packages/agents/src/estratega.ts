@@ -13,7 +13,7 @@ import { TIPOGRAFIAS_DISPONIBLES } from './tipografias.ts';
 
 /**
  * El modelo de lenguaje queda detrás de esta interfaz: en producción es la API
- * de Claude (supabase/functions/_shared/modelo.ts) y en pruebas y en la demo
+ * de Gemini (packages/agents/src/gemini.ts, vía supabase/functions/_shared/modelo.ts) y en pruebas y en la demo
  * son respuestas grabadas, para no gastar llamadas.
  */
 export interface ClienteModelo {

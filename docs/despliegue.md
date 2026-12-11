@@ -27,8 +27,8 @@ Estado: aplicada al proyecto del portal el 2026-12-11 (versión `20261211102823`
 El nombre del archivo usa esa misma versión para que `supabase db push` la
 reconozca como ya aplicada.
 
-Pendiente de aplicar (pide el sí antes):
-`supabase/migrations/20261211120000_crearticulo_search_path.sql`, que fija el
+También aplicada el 2026-12-11:
+`supabase/migrations/20261211103325_crearticulo_search_path.sql`, que fija el
 `search_path` de las dos funciones de disparador que marcó el asesor de seguridad.
 
 Qué crea:
@@ -52,11 +52,15 @@ Dos funciones, con prefijo para no chocar con las del portal:
 
 Secretos que necesitan (Supabase → Edge Functions → Secrets):
 
-| Secreto | Para qué |
-|---|---|
-| `ANTHROPIC_API_KEY` | Llamar a Claude. Conviene fijar un tope de gasto mensual en la consola de Anthropic antes de la primera prueba. |
-| `MODELO_MARCA` | El modelo para la marca y los textos. |
-| `MODELO_RAPIDO` | El modelo para clasificar (desde la iteración 2). |
+| Secreto | Obligatorio | Para qué |
+|---|---|---|
+| `GEMINI_API_KEY` | Sí | La clave de Gemini de Google AI Studio. Es la misma que ya usan Pathcom y FormalIA (en Vercel del portal se llama igual), pero las funciones de Supabase no leen las variables de Vercel: hay que pegarla también aquí. |
+| `MODELO_MARCA` | No | Modelo para la marca y los textos. Si falta, se usa `gemini-3-flash-preview`, el mismo de Pathcom. |
+| `MODELO_RAPIDO` | No | Modelo para clasificar (desde la iteración 2). Si falta, se usa `gemini-flash-lite-latest`, el mismo de FormalIA. |
+
+Como la clave es compartida, el gasto y los límites de Crearticulo se suman a
+los de Pathcom y FormalIA en el mismo proyecto de Google AI Studio. Conviene
+revisar ahí el límite de uso antes de la primera prueba.
 
 `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `SUPABASE_SERVICE_ROLE_KEY` ya vienen en
 toda función de Supabase.

@@ -11,7 +11,7 @@ import {
 import { aplicarEvento } from '../_shared/coordinacion.ts';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
-import { clienteClaude } from '../_shared/modelo.ts';
+import { clienteModelo } from '../_shared/modelo.ts';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -55,7 +55,7 @@ Deno.serve(async (req) => {
       (productos ?? []).map((p) => ({ nombre: p.nombre, precio: p.precio === null ? null : Number(p.precio) })),
       (marcas ?? []) as Marca[],
     );
-    const { propuesta, llamadas } = await proponerMarca(entrada, clienteClaude('MODELO_MARCA'));
+    const { propuesta, llamadas } = await proponerMarca(entrada, clienteModelo('MODELO_MARCA'));
 
     const { data: marca, error: e4 } = await db
       .from('marcas')
