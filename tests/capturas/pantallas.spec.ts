@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirFicha, abrirPestana, cerrarFicha, esperarPestana } from '../e2e/ayudas.ts';
 
 /**
  * Capturas de las pantallas para registrarlas en las fichas de interfaz del portal.
@@ -105,7 +106,7 @@ test('FIA-8: catálogo en secciones con las fichas para revisar', async ({ page 
   await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');
   await capturar(page, 'FIA-8-01-fichas-por-seccion');
 
-  const pie = page.getByRole('article', { name: 'Ficha de Pie de manzana' });
+  const pie = await abrirFicha(page, 'Pie de manzana');
   await pie.getByRole('button', { name: 'Editar ficha' }).click();
   await capturar(page, 'FIA-8-02-editar-ficha');
 });
@@ -133,6 +134,8 @@ test('FIA-5: revisión de imágenes', async ({ page }) => {
   await expect(torta).toContainText('como pediste');
   await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+  await esperarPestana(page, 'Descargas');
+  await abrirPestana(page, 'Imágenes');
   await expect(page.getByText('Aprobaste las imágenes')).toBeVisible();
   await capturar(page, 'FIA-5-03-imagenes-aprobadas');
 });
@@ -357,3 +360,36 @@ test('El sitio ocupa la pantalla de lado a lado', async ({ page }) => {
   expect(caja!.width).toBeGreaterThan(1700);
   await capturar(page, 'FIA-8-10-panel-a-lo-ancho');
 });
+
+for (const ancho of [360, 430]) {
+  test(`Celular a ${ancho} px: cada pestaña del panel, el mosaico y la ficha completa`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: ancho, height: 860 });
+    await page.goto('/?velocidad=rapida');
+    const foto = await fotoDeProducto(page);
+    await llenarNegocio(page);
+    await page.getByRole('button', { name: 'Quitar la foto torta.png' }).click();
+    await page.getByLabel('Fotos del producto 1').setInputFiles({ name: 'torta-entera.png', mimeType: 'image/png', buffer: foto });
+    await page.getByRole('button', { name: 'Agregar un servicio' }).click();
+    await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
+    await page.getByRole('button', { name: 'Crear mi marca' }).click();
+    await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+    await capturar(page, `CEL-${ancho}-01-marca`);
+    await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+    await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');
+    await capturar(page, `CEL-${ancho}-02-catalogo-en-mosaico`);
+    await abrirFicha(page, 'Torta de chocolate con fudge');
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `capturas/CEL-${ancho}-03-ficha-completa.png` });
+    await cerrarFicha(page);
+    await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+    await expect(page.getByRole('region', { name: 'Imágenes' })).toContainText('Las imágenes están listas para que las revises');
+    await capturar(page, `CEL-${ancho}-04-imagenes`);
+    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+    await capturar(page, `CEL-${ancho}-05-descargas`);
+    await abrirPestana(page, 'Costos');
+    await capturar(page, `CEL-${ancho}-06-costos`);
+  });
+}

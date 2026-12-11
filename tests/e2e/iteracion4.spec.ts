@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
+import { abrirFicha, abrirPestana } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
 const PNG = Buffer.from(
@@ -172,18 +173,24 @@ test('HU10 y US-CRE-16: el Revisor avisa lo que falta confirmar antes de descarg
 test('US-CRE-17: con el catálogo armado, el dueño quita un producto de las descargas y lo vuelve a agregar', async ({ page }) => {
   const descargas = await hastaLasDescargas(page);
   await expect(descargas).toContainText('3 productos y servicios');
+  await abrirPestana(page, 'Catálogo');
   const catalogo = page.getByRole('region', { name: 'Catálogo' });
-  await catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' }).getByRole('button', { name: 'Quitar del catálogo' }).click();
-  await expect(catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' })).toHaveCount(0);
+  await (await abrirFicha(page, 'Pie de manzana')).getByRole('button', { name: 'Quitar del catálogo' }).click();
+  // Al quitarlo se cierra su ficha y sale del mosaico.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(catalogo.getByRole('button', { name: 'Ver la ficha de Pie de manzana' })).toHaveCount(0);
   const quitados = catalogo.getByRole('region', { name: 'Quitaste del catálogo' });
   await expect(quitados).toContainText('Pie de manzana');
+  await abrirPestana(page, 'Descargas');
   await expect(descargas).toContainText('2 productos y servicios');
 
   const { bytes } = await bajar(page, 'Descargar lista en Excel');
   const hoja = strFromU8(unzipSync(new Uint8Array(bytes))['xl/worksheets/sheet1.xml']!);
   expect(hoja).not.toContain('Pie de manzana');
 
+  await abrirPestana(page, 'Catálogo');
   await quitados.getByRole('button', { name: 'Volver a agregar' }).click();
-  await expect(catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' })).toBeVisible();
+  await expect(catalogo.getByRole('button', { name: 'Ver la ficha de Pie de manzana' })).toBeVisible();
+  await abrirPestana(page, 'Descargas');
   await expect(descargas).toContainText('3 productos y servicios');
 });

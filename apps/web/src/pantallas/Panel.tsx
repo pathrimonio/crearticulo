@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ETAPAS, presentacionDe, type Marca } from '@crearticulo/agents';
+import { ETAPAS, presentacionDe, resumirAvance, type Marca } from '@crearticulo/agents';
 import { fondoDePanel, variablesDeMarca } from '@crearticulo/templates';
-import { Avance } from '../componentes/Avance.tsx';
+import { Avance, estadoDeFase, FASES, seccionActual, type Seccion } from '../componentes/Avance.tsx';
 import { Costos } from '../componentes/Costos.tsx';
+import { idDePanel, idDePestana, Pestanas, type Pestana } from '../componentes/Pestanas.tsx';
 import { Girando } from '../componentes/ui.tsx';
 import { useTipografias } from '../plantillas/Marca.tsx';
 import { CabeceraDeMarca, FranjaDePaleta } from '../plantillas/Fichas.tsx';
@@ -40,13 +41,13 @@ function marcaDelPanel(marcas: Marca[]): Marca | null {
 /** La hoja de identidad de la marca aprobada: paleta, tipografías y tono, siempre a la vista. */
 function HojaDeMarca({ marca }: { marca: Marca }) {
   return (
-    <section role="status" aria-label="Tu marca" className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/10">
+    <section aria-label="Tu marca" className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/10">
       <FranjaDePaleta marca={marca} alto="h-2" />
       <div className="grid gap-6 p-6 sm:p-8 md:grid-cols-[minmax(0,1fr)_auto]">
         <div className="space-y-3">
           <p className="text-[0.7rem] font-semibold uppercase tracking-[0.3em] text-stone-500">Tu identidad de marca</p>
           <h2 className="text-3xl font-bold leading-tight sm:text-4xl">Tu marca quedó aprobada</h2>
-          <p className="text-stone-700">Versión {marca.version}: {marca.estilo}. Ahora ordenamos tus productos en secciones y escribimos sus fichas.</p>
+          <p className="text-stone-700">Versión {marca.version}: {marca.estilo}.</p>
           <blockquote className="border-l-4 pl-4 text-stone-700 italic" style={{ borderColor: 'var(--color-acento)' }}>
             {marca.tono_voz}
           </blockquote>
@@ -117,13 +118,52 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   const conCatalogo = etapa !== undefined && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('estructura');
   const conImagenes = etapa !== undefined && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('imagenes');
   const conDescargas = etapa !== undefined && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('exportacion');
-  const atajos = [
-    situacion.marcas.length > 0 && { ancla: 'marca', nombre: 'Marca' },
-    conDescargas && { ancla: 'descargas', nombre: 'Descargas' },
-    conImagenes && { ancla: 'imagenes', nombre: 'Imágenes' },
-    conCatalogo && { ancla: 'catalogo', nombre: 'Catálogo' },
-    situacion.pasos.length > 0 && { ancla: 'costos', nombre: 'Costos' },
-  ].filter((a): a is { ancla: string; nombre: string } => Boolean(a));
+  const conCostos = situacion.pasos.length > 0;
+
+  // Pestañas: se abre sola la fase en curso; si el dueño elige otra, la ve hasta que la fase cambie.
+  const enCurso = seccionActual(situacion);
+  const [elegida, setElegida] = useState<Seccion | null>(null);
+  const faseAnterior = useRef(enCurso);
+  useEffect(() => {
+    if (faseAnterior.current === enCurso) return;
+    faseAnterior.current = enCurso;
+    setElegida(null);
+  }, [enCurso]);
+  const resumen = resumirAvance(situacion.ejecucion, situacion.pasos);
+  const disponible: Record<Seccion, boolean> = {
+    marca: situacion.marcas.length > 0,
+    catalogo: conCatalogo,
+    imagenes: conImagenes,
+    descargas: conDescargas,
+    costos: conCostos,
+  };
+  const pestanas: Pestana[] = [
+    ...FASES.map((fase, i) => {
+      const estado = estadoDeFase(situacion, fase);
+      return {
+        seccion: fase.seccion,
+        nombre: fase.nombre,
+        numero: i + 1,
+        estado,
+        disponible: disponible[fase.seccion],
+        teToca: estado === 'actual' && resumen.esperaAlDueno,
+        fallo: estado === 'actual' && situacion.ejecucion?.estado === 'fallida',
+      };
+    }),
+    { seccion: 'costos' as const, nombre: 'Costos', disponible: conCostos },
+  ];
+  const pedida = elegida ?? enCurso;
+  const visible: Seccion = disponible[pedida] ? pedida : (pestanas.find((p) => p.disponible)?.seccion ?? 'marca');
+  const hayPestanas = pestanas.some((p) => p.disponible);
+  const elegir = (seccion: Seccion) => setElegida(seccion);
+  const panel = (seccion: Seccion) => ({
+    role: 'tabpanel',
+    id: idDePanel(seccion),
+    'aria-labelledby': idDePestana(seccion),
+    hidden: visible !== seccion,
+    tabIndex: 0,
+    className: 'outline-none',
+  });
 
   // La identidad de la marca viste todo el panel: colores, tipografías y, si es claro, su fondo.
   const marca = marcaDelPanel(situacion.marcas);
@@ -147,31 +187,42 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         estilo={marca ? presentacionDe(marca, negocio.rubro).estilo : undefined}
       />
 
-      <div className="w-full space-y-8 pt-6 px-4 sm:px-6 lg:px-10 2xl:px-14">
-        <Avance situacion={situacion} alReintentar={() => void servicio.reintentar(negocio.id)} />
+      <div className="w-full space-y-5 pt-5 px-3 sm:space-y-8 sm:px-6 sm:pt-6 lg:px-10 2xl:px-14">
+        <Avance situacion={situacion} seccionVisible={visible} alReintentar={() => void servicio.reintentar(negocio.id)} alIr={elegir} />
 
-        {atajos.length > 1 && (
-          <nav aria-label="Ir a una parte" className="sticky top-2 z-20 -mx-1 overflow-x-auto rounded-full bg-white/90 p-1 shadow-sm ring-1 ring-black/10 backdrop-blur">
-            <ul className="flex w-max gap-1 text-sm font-medium">
-              {atajos.map((a) => (
-                <li key={a.ancla}>
-                  <a href={`#${a.ancla}`} className="block rounded-full px-3.5 py-1.5 text-stone-700 hover:bg-stone-100 hover:text-stone-900">{a.nombre}</a>
-                </li>
-              ))}
-            </ul>
-          </nav>
+        {hayPestanas && <Pestanas pestanas={pestanas} visible={visible} alElegir={elegir} />}
+
+        {disponible.marca && (
+          <div {...panel('marca')}>
+            {aprobada && etapa !== 'aprobacion_marca' && etapa !== 'marca' ? (
+              <HojaDeMarca marca={aprobada} />
+            ) : (
+              <VistaMarca servicio={servicio} negocio={negocio} situacion={situacion} />
+            )}
+          </div>
         )}
 
-        <div id="marca" className="scroll-mt-20">
-          {aprobada && etapa !== 'aprobacion_marca' && etapa !== 'marca' ? (
-            <HojaDeMarca marca={aprobada} />
-          ) : (
-            situacion.marcas.length > 0 && <VistaMarca servicio={servicio} negocio={negocio} situacion={situacion} />
-          )}
-        </div>
+        {conCatalogo && (
+          <div {...panel('catalogo')} className="space-y-4 outline-none">
+            {aprobada && (etapa === 'estructura' || etapa === 'fichas') && (
+              <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-950 ring-1 ring-emerald-200">
+                <span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[0.7rem] text-white">✓</span>
+                <span className="font-semibold">Tu marca quedó aprobada.</span>
+                <span>Ahora ordenamos tus productos en secciones y escribimos sus fichas.</span>
+              </p>
+            )}
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} />
+          </div>
+        )}
+
+        {conImagenes && (
+          <div {...panel('imagenes')}>
+            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
+          </div>
+        )}
 
         {conDescargas && (
-          <div id="descargas" className="scroll-mt-20">
+          <div {...panel('descargas')}>
             <Suspense fallback={<p className="flex items-center gap-2 rounded-2xl bg-white p-4 text-stone-600 ring-1 ring-black/10"><Girando /> Preparando tus descargas…</p>}>
               <Descargas
                 servicio={servicio}
@@ -183,20 +234,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
           </div>
         )}
 
-        {conImagenes && (
-          <div id="imagenes" className="scroll-mt-20">
-            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
-          </div>
-        )}
-
-        {conCatalogo && (
-          <div id="catalogo" className="scroll-mt-20">
-            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} />
-          </div>
-        )}
-
-        {situacion.pasos.length > 0 && (
-          <div id="costos" className="scroll-mt-20">
+        {conCostos && (
+          <div {...panel('costos')}>
             <Costos servicio={servicio} negocioId={negocio.id} pasosListos={situacion.pasos.filter((p) => p.estado === 'listo').length} />
           </div>
         )}

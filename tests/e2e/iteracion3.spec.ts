@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirPestana, esperarPestana } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
 const PNG = Buffer.from(
@@ -70,6 +71,9 @@ test('HU09: pedir otra con un comentario, aprobar y volver a la foto original', 
   await mesa.getByRole('button', { name: 'Aprobar' }).click();
 
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+  // El panel pasa solo a las descargas; las imágenes siguen a un toque.
+  await esperarPestana(page, 'Descargas');
+  await abrirPestana(page, 'Imágenes');
   await expect(page.getByText('Aprobaste las imágenes')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Imágenes' }).getByRole('button', { name: 'Aprobar' })).toHaveCount(0);
 });
@@ -79,6 +83,9 @@ test('HU09: aprobar de una vez todas las que faltan', async ({ page }) => {
   await page.getByRole('button', { name: 'Aprobar las 3 que faltan' }).click();
   await expect(page.getByRole('region', { name: 'Imágenes' })).toContainText('3 de 3 aprobadas');
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+  // El panel pasa solo a las descargas; las imágenes siguen a un toque.
+  await esperarPestana(page, 'Descargas');
+  await abrirPestana(page, 'Imágenes');
   await expect(page.getByText('Aprobaste las imágenes')).toBeVisible();
 });
 

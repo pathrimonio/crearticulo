@@ -1,5 +1,5 @@
 import { Boton, Girando } from '../componentes/ui.tsx';
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   CARACTERISTICAS_MAXIMAS,
   CARACTERISTICAS_MINIMAS,
@@ -173,13 +173,13 @@ export function FotosDeLaMarca({ producto, imagenes, busqueda, editable, servici
                 </p>
                 {imagen.estado === 'aprobada' && <p className="text-xs font-semibold text-green-800">Usaremos esta foto</p>}
                 {editable && (
-                  <div className="flex gap-1">
+                  <div className="flex flex-col gap-1 sm:flex-row sm:flex-wrap">
                     {imagen.estado !== 'aprobada' && (
-                      <button type="button" disabled={ocupada !== null} onClick={() => void decidir(imagen, 'usar')} className="rounded bg-stone-900 px-2 py-1 text-xs font-semibold text-white">
+                      <button type="button" disabled={ocupada !== null} onClick={() => void decidir(imagen, 'usar')} className="min-h-11 rounded bg-stone-900 px-3 py-2 text-sm font-semibold text-white sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs">
                         Usar esta foto
                       </button>
                     )}
-                    <button type="button" disabled={ocupada !== null} onClick={() => void decidir(imagen, 'descartar')} className="rounded px-2 py-1 text-xs font-semibold ring-1 ring-stone-300">
+                    <button type="button" disabled={ocupada !== null} onClick={() => void decidir(imagen, 'descartar')} className="min-h-11 rounded px-3 py-2 text-sm font-semibold ring-1 ring-stone-300 sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs">
                       Descartar
                     </button>
                   </div>
@@ -297,7 +297,7 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
                   <li key={`${d.dato}-${i}`} className="flex flex-wrap items-center justify-between gap-2">
                     <span><mark className="bg-amber-200 px-1">{d.dato}</mark> <span className="text-amber-900">· {d.motivo}</span></span>
                     {editable && (
-                      <button type="button" onClick={() => void confirmar(i)} className="rounded-md bg-white px-2 py-1 text-xs font-semibold ring-1 ring-amber-400">
+                      <button type="button" onClick={() => void confirmar(i)} className="min-h-11 rounded-md bg-white px-3 py-2 text-sm font-semibold ring-1 ring-amber-400 sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs">
                         Es correcto
                       </button>
                     )}
@@ -380,8 +380,93 @@ function VolverAAgregar({ alVolver }: { alVolver: () => Promise<void> }) {
   );
 }
 
-/** Las fichas ocupan todo el ancho; en pantallas muy anchas van de a 2 para que no se estiren de más. */
-const FICHAS_A_LO_ANCHO = 'grid items-start gap-6 2xl:grid-cols-2';
+/** Las esquinas de las tarjetas siguen las de la marca. */
+const ESQUINAS: Record<Presentacion['esquinas'], string> = { rectas: 'rounded-md', suaves: 'rounded-2xl', redondas: 'rounded-3xl' };
+const ESQUINAS_DE_LA_ETIQUETA: Record<Presentacion['esquinas'], string> = { rectas: 'rounded', suaves: 'rounded-xl', redondas: 'rounded-2xl' };
+
+/**
+ * Una tarjeta alta cada tres, alternando de lado: en dos columnas queda una
+ * alta a la izquierda con dos bajas al lado, y luego al revés.
+ */
+export function esTarjetaAlta(indice: number): boolean {
+  return indice % 6 === 0 || indice % 6 === 4;
+}
+
+/** Un producto o servicio en el mosaico: su foto de lado a lado y el nombre sobre un vidrio esmerilado con los colores de la marca. */
+function TarjetaDelMosaico({ nombre, precio, imagen, alta, unica, esquinas, porConfirmar, alAbrir }: {
+  nombre: string;
+  precio: string;
+  imagen: ReactNode;
+  alta: boolean;
+  unica: boolean;
+  esquinas: Presentacion['esquinas'];
+  porConfirmar: number;
+  alAbrir: () => void;
+}) {
+  return (
+    <li className={unica ? 'col-span-2 row-span-2' : alta ? 'row-span-2' : ''}>
+      <button
+        type="button"
+        onClick={alAbrir}
+        aria-haspopup="dialog"
+        aria-label={`Ver la ficha de ${nombre}`}
+        className={`group relative block h-full w-full overflow-hidden text-left shadow-sm ring-1 ring-black/5 transition-shadow hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${ESQUINAS[esquinas]}`}
+        style={{ background: 'var(--color-secundario)', outlineColor: 'var(--color-primario)' }}
+      >
+        <span className="absolute inset-0 transition-transform duration-500 group-hover:scale-[1.03]">{imagen}</span>
+        {porConfirmar > 0 && (
+          <span className="absolute left-2 top-2 rounded-full bg-amber-300 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-950 shadow-sm">
+            {porConfirmar} por confirmar
+          </span>
+        )}
+        <span
+          className={`absolute inset-x-1.5 bottom-1.5 px-2 py-1.5 text-center shadow-sm ring-1 ring-white/40 backdrop-blur-md sm:inset-x-2 sm:bottom-2 sm:px-3 sm:py-2 ${ESQUINAS_DE_LA_ETIQUETA[esquinas]}`}
+          style={{ background: 'color-mix(in srgb, var(--color-fondo) 68%, transparent)', color: 'var(--color-texto)' }}
+        >
+          <span className="block truncate text-[0.8rem] font-semibold leading-snug sm:text-sm" style={{ fontFamily: 'var(--fuente-titulos)' }}>{nombre}</span>
+          <span className="block truncate text-[0.7rem] leading-snug opacity-75 sm:text-xs">{precio}</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+/** La ficha completa de un producto, en una hoja que sube desde abajo en el celular y en una ventana al centro en pantallas grandes. */
+function HojaDeFicha({ nombre, alCerrar, children }: { nombre: string; alCerrar: () => void; children: ReactNode }) {
+  const hoja = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialogo = hoja.current;
+    // Al desmontarse, el diálogo sale de la página y con él la capa modal: no hace falta cerrarlo a mano.
+    if (dialogo && !dialogo.open) dialogo.showModal?.();
+  }, []);
+  return (
+    <dialog
+      ref={hoja}
+      aria-label={`Ficha completa de ${nombre}`}
+      onClose={alCerrar}
+      // Un toque fuera de la hoja la cierra.
+      onClick={(e) => {
+        if (e.target === e.currentTarget) e.currentTarget.close();
+      }}
+      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl p-0 shadow-2xl backdrop:bg-stone-950/60 backdrop:backdrop-blur-sm sm:m-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-3xl"
+      style={{ background: 'var(--color-fondo)', color: 'var(--color-texto)' }}
+    >
+      <div className="flex max-h-[92dvh] flex-col sm:max-h-[90dvh]">
+        <div className="flex items-center justify-between gap-3 border-b border-black/5 px-4 py-2 sm:px-5">
+          <span aria-hidden="true" className="mx-auto h-1 w-10 rounded-full bg-black/15 sm:hidden" />
+          <button
+            type="button"
+            onClick={() => hoja.current?.close()}
+            className="absolute right-3 top-2 inline-flex min-h-[2.75rem] items-center gap-1 rounded-full px-3 text-sm font-semibold hover:bg-black/5 sm:static sm:ml-auto"
+          >
+            Cerrar <span aria-hidden="true">✕</span>
+          </button>
+        </div>
+        <div className="overflow-y-auto overscroll-contain p-3 pb-6 sm:p-5">{children}</div>
+      </div>
+    </dialog>
+  );
+}
 
 /**
  * HU06 y N1: el catálogo ordenado en secciones, con la ficha de cada producto.
@@ -402,6 +487,8 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
   const sePuedeQuitar = Boolean(alCambiarEstado) && puedeExportar(ejecucion) && negocio.productos.length > 1;
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // El producto cuya ficha completa está abierta.
+  const [abierta, setAbierta] = useState<string | null>(null);
   const editable = fichasEditables(ejecucion);
   const esperaRevision = motivoDeEspera(ejecucion) === 'revisar_fichas';
   const porConfirmar = datosPorConfirmar(catalogo.fichas).reduce((total, f) => total + f.datos.length, 0);
@@ -458,6 +545,28 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
       alQuitar={sePuedeQuitar ? () => alCambiarEstado!(ficha.producto_id, 'retirado') : undefined}
     />
   );
+  const mosaico = (fichas: Ficha[]) => (
+    <ul className="grid grid-flow-row-dense auto-rows-[9.5rem] grid-cols-2 gap-2 min-[400px]:auto-rows-[10.5rem] sm:auto-rows-[12rem] sm:gap-3 md:grid-cols-3 xl:auto-rows-[14rem] xl:grid-cols-4">
+      {fichas.map((ficha, i) => {
+        const producto = productoDe(ficha.producto_id);
+        const pieza = piezaDe(ficha.producto_id);
+        return (
+          <TarjetaDelMosaico
+            key={ficha.producto_id}
+            nombre={ficha.nombre}
+            precio={producto?.precio != null ? formatearPrecio(producto.precio, negocio.moneda) : 'Precio a consultar'}
+            alta={esTarjetaAlta(i)}
+            unica={fichas.length === 1}
+            esquinas={presentacion.esquinas}
+            porConfirmar={ficha.no_confirmados.length}
+            alAbrir={() => setAbierta(ficha.producto_id)}
+            imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} tamanoDeInicial="text-[5rem] sm:text-[7rem]" />}
+          />
+        );
+      })}
+    </ul>
+  );
+  const fichaAbierta = catalogo.fichas.find((f) => f.producto_id === abierta);
   const enOrden = (fichas: Ficha[]) => [...fichas].sort((a, b) => ordenDe(a.producto_id) - ordenDe(b.producto_id));
 
   if (secciones.length === 0 && catalogo.fichas.length === 0) {
@@ -514,14 +623,14 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
         return (
           <section key={seccion.id} aria-label={`Sección ${seccion.nombre}`} className={presentacion.densidad === 'compacta' ? 'space-y-4' : 'space-y-6'}>
             <TituloDeSeccion nombre={seccion.nombre} total={total} numero={indice + 1} presentacion={presentacion} />
-            {propias.length > 0 && <div className={FICHAS_A_LO_ANCHO}>{propias.map(tarjeta)}</div>}
+            {propias.length > 0 && mosaico(propias)}
             {subcategorias.map((sub) => {
               const fichas = enOrden(catalogo.fichas.filter((f) => f.categoria_id === sub.id));
               if (fichas.length === 0) return null;
               return (
                 <div key={sub.id} className="space-y-4">
                   <p className="text-sm font-semibold uppercase tracking-[0.2em] opacity-70">{sub.nombre}</p>
-                  <div className={FICHAS_A_LO_ANCHO}>{fichas.map(tarjeta)}</div>
+                  {mosaico(fichas)}
                 </div>
               );
             })}
@@ -533,7 +642,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
       {sinSeccion.length > 0 && (
         <section aria-label="Sin sección" className="space-y-3">
           <h3 className="border-b border-stone-200 pb-1 text-xl font-semibold">Sin sección</h3>
-          <div className={FICHAS_A_LO_ANCHO}>{enOrden(sinSeccion).map(tarjeta)}</div>
+          {mosaico(enOrden(sinSeccion))}
         </section>
       )}
 
@@ -552,6 +661,12 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
             ))}
           </ul>
         </section>
+      )}
+
+      {fichaAbierta && (
+        <HojaDeFicha key={fichaAbierta.producto_id} nombre={fichaAbierta.nombre} alCerrar={() => setAbierta(null)}>
+          {tarjeta(fichaAbierta)}
+        </HojaDeFicha>
       )}
 
       {sinFicha.length > 0 && (
