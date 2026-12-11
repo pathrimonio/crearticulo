@@ -71,6 +71,9 @@ export function ContactosDelNegocio({ redes, alGuardar }: { redes: RedesSociales
                   placeholder={PISTA[red]}
                   type={red === 'whatsapp' ? 'tel' : 'text'}
                   inputMode={red === 'whatsapp' ? 'tel' : red === 'web' ? 'url' : undefined}
+                  autoComplete={red === 'whatsapp' ? 'tel' : 'off'}
+                  autoCapitalize="none"
+                  spellCheck={false}
                   onChange={(e) => setBorrador({ ...borrador, [red]: e.target.value })}
                 />
               </label>

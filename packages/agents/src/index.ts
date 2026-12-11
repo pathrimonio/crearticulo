@@ -1,5 +1,6 @@
 export * from './avance.ts';
 export * from './contraste.ts';
+export * from './colores.ts';
 export * from './costos.ts';
 export * from './coordinador.ts';
 export * from './errores.ts';
@@ -16,6 +17,7 @@ export * from './taxonomo.ts';
 export * from './disenador.ts';
 export * from './maquetador.ts';
 export * from './buscador.ts';
+export * from './fotos.ts';
 export * from './presentacion.ts';
 export * from './niveles.ts';
 export * from './escenas.ts';

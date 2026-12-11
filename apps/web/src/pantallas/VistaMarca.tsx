@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   describirErrores,
   edicionManualDisponible,
+  edicionOfrecidaTrasRechazos,
   ESTILO_DE_PRESENTACION,
+  paletaConColores,
+  sePuedeQuitarColor,
   ESTILOS_DE_PRESENTACION,
   presentacionDe,
   PropuestaMarca,
@@ -16,6 +19,7 @@ import { FichaEjemplo } from '../plantillas/FichaEjemplo.tsx';
 import { PaginaCatalogo } from '../plantillas/PaginaCatalogo.tsx';
 import type { NegocioGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { Aviso, Boton } from '../componentes/ui.tsx';
+import { coloresDelLogo } from '../plantillas/coloresDelLogo.ts';
 
 const ESTADO_DE_VERSION = { propuesta: 'por revisar', aprobada: 'aprobada', rechazada: 'con cambios pedidos' } as const;
 
@@ -61,15 +65,26 @@ function Muestra({ negocio, marca }: { negocio: NegocioGuardado; marca: Propuest
   );
 }
 
-/** HU05: tras 3 rechazos, el dueño puede ajustar la marca a mano con vista previa en vivo. */
-function EditorManual({ negocio, base, alGuardar }: {
+/**
+ * HU05 y lienzo FIA-2026-6808: el dueño ajusta la marca a mano, desde cualquier
+ * propuesta y antes de aprobarla, con vista previa en vivo.
+ */
+function EditorManual({ negocio, base, alGuardar, alCancelar }: {
   negocio: NegocioGuardado;
   base: PropuestaMarca;
   alGuardar: (m: PropuestaMarca) => Promise<void>;
+  alCancelar: () => void;
 }) {
   const [marca, setMarca] = useState<PropuestaMarca>(base);
   const [errores, setErrores] = useState<string[]>([]);
   const lectura = useMemo(() => PropuestaMarca.safeParse(marca), [marca]);
+  // Los colores del logo, para armar la paleta con ellos en un toque.
+  const [coloresLogo, setColoresLogo] = useState<string[]>([]);
+  useEffect(() => {
+    let vigente = true;
+    void coloresDelLogo(negocio.logo_url).then((c) => { if (vigente) setColoresLogo(c); });
+    return () => { vigente = false; };
+  }, [negocio.logo_url]);
 
   async function guardar() {
     if (!lectura.success) {
@@ -103,9 +118,34 @@ function EditorManual({ negocio, base, alGuardar }: {
             >
               {ROLES_DE_COLOR.map((rol) => <option key={rol} value={rol}>{rol}</option>)}
             </select>
+            {sePuedeQuitarColor(marca.paleta, i) && (
+              <button
+                type="button"
+                className="shrink-0 rounded-lg px-2 py-1 text-stone-400 hover:bg-red-50 hover:text-red-700"
+                aria-label={`Quitar el color ${color.nombre}`}
+                title="Quitar este color"
+                onClick={() => setMarca({ ...marca, paleta: marca.paleta.filter((_, j) => j !== i) })}
+              >
+                ✕
+              </button>
+            )}
           </div>
         ))}
       </div>
+      {coloresLogo.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm ring-1 ring-stone-200">
+          <span className="flex -space-x-1" aria-hidden="true">
+            {coloresLogo.map((c) => <span key={c} className="h-6 w-6 rounded-full ring-2 ring-white" style={{ background: c }} />)}
+          </span>
+          <span className="min-w-0 flex-1 text-stone-700">Los colores de tu logo</span>
+          <Boton variante="secundario" tamano="sm" onClick={() => setMarca(paletaConColores(marca, coloresLogo))}>
+            Usar los colores de mi logo
+          </Boton>
+        </div>
+      )}
+      {marca.paleta.length > 4 && (
+        <p className="ayuda -mt-2">El primario, el fondo y el texto se quedan. Los demás colores los puedes quitar con la ✕.</p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         {(['titulos', 'cuerpo'] as const).map((uso) => (
           <label key={uso} className="etiqueta">{uso === 'titulos' ? 'Tipografía de títulos' : 'Tipografía del texto'}
@@ -141,9 +181,12 @@ function EditorManual({ negocio, base, alGuardar }: {
         </ul>
       )}
       <Muestra negocio={negocio} marca={marca} />
-      <Boton onClick={guardar} disabled={!lectura.success} tamano="lg">
-        Usar mi versión
-      </Boton>
+      <div className="flex flex-wrap gap-3">
+        <Boton onClick={guardar} disabled={!lectura.success} tamano="lg">
+          Usar mi versión
+        </Boton>
+        <Boton variante="secundario" tamano="lg" onClick={alCancelar}>Cancelar</Boton>
+      </div>
     </section>
   );
 }
@@ -165,6 +208,7 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
   const elegida = versiones.find((m) => m.id === elegidaId) ?? pendiente ?? versiones[0];
   const esperaAlDueno = situacion.ejecucion?.estado === 'espera_dueno' && situacion.ejecucion.etapa === 'aprobacion_marca';
   const manual = situacion.ejecucion ? edicionManualDisponible(situacion.ejecucion) : false;
+  const tresRechazos = situacion.ejecucion ? edicionOfrecidaTrasRechazos(situacion.ejecucion) : false;
 
   async function hacer(accion: () => Promise<void>) {
     setOcupado(true);
@@ -209,16 +253,23 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
         {elegida.feedback && <p className="text-sm text-stone-500">Tu comentario: “{elegida.feedback}”</p>}
       </div>
 
-      <Muestra negocio={negocio} marca={propuestaDe(elegida)} />
+      {!editando && <Muestra negocio={negocio} marca={propuestaDe(elegida)} />}
 
-      {esperaAlDueno && pendiente && elegida.id === pendiente.id && !manual && (
+      {esperaAlDueno && pendiente && elegida.id === pendiente.id && !editando && (
         <div className="sticky bottom-3 z-10 space-y-3 rounded-2xl bg-white/95 p-4 shadow-lg ring-1 ring-black/10 backdrop-blur sm:p-5">
           {!pidiendoCambios ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
               <p className="text-sm text-stone-700 sm:mr-auto"><span className="font-semibold text-stone-900">¿Te representa?</span> Al aprobarla, escribimos tus fichas con esta identidad.</p>
-              <Boton variante="secundario" disabled={ocupado} onClick={() => setPidiendoCambios(true)}>
-                Pedir cambios
-              </Boton>
+              {manual && (
+                <Boton variante="secundario" disabled={ocupado} onClick={() => setEditando(true)}>
+                  Ajustar a mano
+                </Boton>
+              )}
+              {!tresRechazos && (
+                <Boton variante="secundario" disabled={ocupado} onClick={() => setPidiendoCambios(true)}>
+                  Pedir cambios
+                </Boton>
+              )}
               <Boton cargando={ocupado} onClick={() => hacer(() => servicio.aprobarMarca(negocio.id, pendiente.id))}>
                 Aprobar esta marca
               </Boton>
@@ -244,7 +295,7 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
         </div>
       )}
 
-      {manual && esperaAlDueno && !pendiente && !editando && (
+      {tresRechazos && esperaAlDueno && !pendiente && !editando && (
         <div className="space-y-3 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200 sm:p-5">
           <p>Ya van 3 versiones. ¿Prefieres ajustarla tú? Partes de la versión que más te guste y ves el resultado al instante.</p>
           <div className="flex flex-wrap gap-3">
@@ -255,15 +306,12 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
       )}
 
       {editando && (
-        <EditorManual negocio={negocio} base={propuestaDe(elegida)} alGuardar={(m) => hacer(() => servicio.guardarMarcaManual(negocio.id, m))} />
-      )}
-
-      {manual && esperaAlDueno && pendiente && elegida.id === pendiente.id && (
-        <div className="flex gap-3">
-          <Boton cargando={ocupado} onClick={() => hacer(() => servicio.aprobarMarca(negocio.id, pendiente.id))}>
-            Aprobar esta marca
-          </Boton>
-        </div>
+        <EditorManual
+          negocio={negocio}
+          base={propuestaDe(elegida)}
+          alGuardar={(m) => hacer(() => servicio.guardarMarcaManual(negocio.id, m))}
+          alCancelar={() => setEditando(false)}
+        />
       )}
 
       {error && <Aviso tono="error" role="alert">{error}</Aviso>}

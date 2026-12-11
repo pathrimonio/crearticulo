@@ -52,6 +52,7 @@ export function PiezaProducto({ producto, composicion, moneda, marca, recorteUrl
         aria-label={`Imagen de ${producto.nombre}`}
       >
         <ProductoRecortado url={recorte.url} nombre={producto.nombre} fondo={recorte.fondo} marca={marca} filtro={estiloDeFoto(composicion).filter} posicion={recorte.posicion} alMover={alMoverRecorte} />
+        {producto.foto_ilustrativa && <span className="absolute bottom-[25.5%] right-[8.5%] rounded-full bg-black/60 px-2 py-0.5 text-[0.6rem] font-semibold text-white">Imagen ilustrativa</span>}
         <figcaption className="absolute inset-x-[7%] bottom-[5%] flex items-end justify-between gap-2" style={{ color: diseno.textoDeAbajo }}>
           <span className="line-clamp-2 text-sm font-semibold leading-tight" style={{ fontFamily: 'var(--fuente-titulos)' }}>
             {producto.nombre}
@@ -94,6 +95,7 @@ export function PiezaProducto({ producto, composicion, moneda, marca, recorteUrl
           </div>
         )}
       </div>
+      {conFoto && producto.foto_ilustrativa && <span className="absolute bottom-[25.5%] right-[8.5%] rounded-full bg-black/60 px-2 py-0.5 text-[0.6rem] font-semibold text-white">Imagen ilustrativa</span>}
       <figcaption className="absolute inset-x-[7%] bottom-[5%] flex items-end justify-between gap-2">
         <span className="line-clamp-2 text-sm font-semibold leading-tight" style={{ fontFamily: 'var(--fuente-titulos)' }}>
           {producto.nombre}

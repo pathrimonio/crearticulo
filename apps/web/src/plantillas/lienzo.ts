@@ -118,6 +118,27 @@ function pintarRecorte(ctx: CanvasRenderingContext2D, lado: number, imagen: HTML
   ctx.restore();
 }
 
+/** El aviso de que la foto no es del dueño, en la esquina de abajo a la derecha de la foto. */
+export const TEXTO_ILUSTRATIVA = 'Imagen ilustrativa';
+
+function avisoDeIlustrativa(ctx: CanvasRenderingContext2D, lado: number, marca: Pick<PropuestaMarca, 'tipografias'>) {
+  const tamano = Math.round(lado * 0.02);
+  ctx.save();
+  ctx.font = `600 ${tamano}px "${marca.tipografias.cuerpo}", system-ui, sans-serif`;
+  const ancho = ctx.measureText(TEXTO_ILUSTRATIVA).width + tamano * 1.2;
+  const alto = tamano * 1.8;
+  const [derecha, abajo] = [lado * 0.93 - lado * 0.015, lado * 0.76 - lado * 0.015];
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+  ctx.beginPath();
+  ctx.roundRect(derecha - ancho, abajo - alto, ancho, alto, alto / 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(TEXTO_ILUSTRATIVA, derecha - ancho / 2, abajo - alto / 2);
+  ctx.restore();
+}
+
 /** La escena con IA a sangre, con una sombra abajo para que el nombre y el precio se lean. Igual que en PiezaProducto. */
 function pintarEscena(ctx: CanvasRenderingContext2D, lado: number, imagen: HTMLImageElement) {
   const escala = Math.max(lado / imagen.naturalWidth, lado / imagen.naturalHeight);
@@ -161,6 +182,7 @@ function dibujar(
       etiqueta: recorte.fondo === 'color' ? color('color-primario', '#000000') : color('color-acento', '#000000'),
       sobreEtiqueta: recorte.fondo === 'color' ? color('color-sobre-primario', '#FFFFFF') : color('color-sobre-acento', '#FFFFFF'),
     });
+    if (producto.foto_ilustrativa) avisoDeIlustrativa(ctx, lado, marca);
     return;
   }
   ctx.fillStyle = color(`color-${composicion.fondo}`, color('color-fondo', '#FFFFFF'));
@@ -177,6 +199,7 @@ function dibujar(
     ctx.filter = estiloDeFoto(composicion).filter;
     ctx.drawImage(foto, r.x, r.y, r.ancho, r.alto, caja.x, caja.y, caja.ancho, caja.alto);
     ctx.filter = 'none';
+    if (producto.foto_ilustrativa) avisoDeIlustrativa(ctx, lado, marca);
   } else {
     ctx.fillStyle = color('color-secundario', '#EEEEEE');
     ctx.fillRect(caja.x, caja.y, caja.ancho, caja.alto);
@@ -271,19 +294,23 @@ export async function dibujarPieza(
 }
 
 /**
- * El logo del negocio en PNG, para el sello del PDF. Pasar por un lienzo lo
- * deja en un formato que el PDF lee, venga como venga, y lo achica si es muy
- * grande. Si no se puede leer, null: el sello lleva las iniciales.
+ * El logo del negocio en PNG cuadrado, para el sello del PDF. Pasar por un
+ * lienzo lo deja en un formato que el PDF lee, venga como venga, y lo achica
+ * si es muy grande. Si no se puede leer, null: el sello lleva las iniciales.
  */
 export async function logoEnPng(url: string | null | undefined, ladoMaximo = 512): Promise<Uint8Array | null> {
   if (!url) return null;
   try {
     const imagen = await cargarFoto(url);
-    const escala = Math.min(1, ladoMaximo / Math.max(imagen.naturalWidth, imagen.naturalHeight));
+    // Cuadrado, tomado del centro: el PDF lo recorta en círculo como una máscara.
+    const corte = Math.min(imagen.naturalWidth, imagen.naturalHeight);
+    const lado = Math.max(1, Math.round(Math.min(corte, ladoMaximo)));
     const lienzo = document.createElement('canvas');
-    lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * escala));
-    lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * escala));
-    lienzo.getContext('2d')!.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+    lienzo.width = lado;
+    lienzo.height = lado;
+    lienzo.getContext('2d')!.drawImage(
+      imagen, (imagen.naturalWidth - corte) / 2, (imagen.naturalHeight - corte) / 2, corte, corte, 0, 0, lado, lado,
+    );
     const blob = await new Promise<Blob | null>((resolver) => lienzo.toBlob(resolver, 'image/png'));
     return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
   } catch {

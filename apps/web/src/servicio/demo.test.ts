@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AltaNegocio, edicionManualDisponible } from '@crearticulo/agents';
+import { AltaNegocio, edicionManualDisponible, edicionOfrecidaTrasRechazos } from '@crearticulo/agents';
 import negocioDemo from '../../../../fixtures/demo/negocio.json';
 import { crearServicioDemo } from './demo.ts';
 import { SITUACION_VACIA, type FotosPorProducto, type Servicio, type Situacion } from './tipos.ts';
@@ -58,10 +58,11 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
       [2, 'rechazada', 'Más alegre'],
       [3, 'propuesta', null],
     ]);
-    expect(edicionManualDisponible(s.ejecucion!)).toBe(false);
+    expect(edicionOfrecidaTrasRechazos(s.ejecucion!)).toBe(false);
 
     await servicio.rechazarMarca(negocio.id, propuesta(s).id, 'Tampoco');
     s = await esperarA((x) => x.ejecucion?.rechazos_marca === 3);
+    expect(edicionOfrecidaTrasRechazos(s.ejecucion!)).toBe(true);
     expect(edicionManualDisponible(s.ejecucion!)).toBe(true);
     expect(s.marcas).toHaveLength(3);
 
@@ -99,6 +100,22 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
     const redes = await servicio.guardarRedes(negocio.id, { whatsapp: ' 999 888 777 ', tiktok: '@dulcevalle', instagram: undefined });
     expect(redes).toEqual({ whatsapp: '999 888 777', tiktok: '@dulcevalle' });
     expect((await servicio.negocioActual())?.redes).toEqual(redes);
+  });
+
+  it('US-CRE-17: el dueño quita un producto del catálogo y lo vuelve a agregar, sin perderlo', async () => {
+    const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo: 'no' });
+    const negocio = await servicio.crearNegocio(AltaNegocio.parse(negocioDemo), {});
+    const [primero, segundo] = negocio.productos;
+    await servicio.cambiarEstadoDeProducto(negocio.id, segundo!.id, 'retirado');
+    const sinElSegundo = await servicio.negocioActual();
+    expect(sinElSegundo?.productos.map((p) => p.id)).not.toContain(segundo!.id);
+    expect(sinElSegundo?.productos[0]?.id).toBe(primero!.id);
+    expect(sinElSegundo?.retirados?.map((p) => p.id)).toEqual([segundo!.id]);
+    await servicio.cambiarEstadoDeProducto(negocio.id, segundo!.id, 'activo');
+    const otraVez = await servicio.negocioActual();
+    expect(otraVez?.productos).toHaveLength(negocio.productos.length);
+    expect(otraVez?.retirados).toEqual([]);
+    await expect(servicio.cambiarEstadoDeProducto(negocio.id, 'no-existe', 'retirado')).rejects.toThrow(/producto/);
   });
 
   it('no deja aprobar dos veces la misma versión ni rechazar sin comentario', async () => {
@@ -467,5 +484,52 @@ describe('Nivel de detalle y escenas con IA en modo demo', () => {
     await servicio.usarEscena(negocio.id, piezaDe(s).id, null);
     s = await esperarA((x) => !piezaDe(x).composicion.escena);
     expect(piezaDe(s).escena_url).toBeUndefined();
+  });
+});
+
+describe('Productos guardados sin imagen en modo demo: buscar o subir una foto', () => {
+  it('en la revisión, el dueño busca fotos, elige una y el Diseñador prepara la imagen con ella', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    let s = await esperarA(imagenesListas);
+    const producto = negocio.productos[9]!;
+    const piezaDe = (x: Situacion) => x.piezas.find((p) => p.producto_id === producto.id)!;
+    expect(piezaDe(s).composicion.origen).toBe('sin_foto');
+
+    const busqueda = await servicio.buscarFotos(negocio.id, producto.id, 'evento con mesas decoradas');
+    expect(busqueda).toEqual({ encontradas: 3, restantes: 2 });
+    s = await esperarA((x) => x.imagenes_encontradas.filter((i) => i.producto_id === producto.id).length === 3);
+    expect(s.busquedas_de_fotos?.[producto.id]).toBe(1);
+    const costos = await servicio.costos(negocio.id);
+    expect(costos.filter((c) => c.agente === 'fotos' && c.servicio === 'tavily')).toHaveLength(1);
+
+    const elegida = s.imagenes_encontradas.find((i) => i.producto_id === producto.id)!;
+    expect(await servicio.usarFotoEncontrada(negocio.id, elegida.id)).toBe('rehaciendo');
+    s = await esperarA((x) => piezaDe(x).composicion.origen !== 'sin_foto' && x.ejecucion?.estado === 'espera_dueno');
+    expect(piezaDe(s).aprobada).toBeNull();
+    expect(s.fotos_de_la_marca[producto.id]).toBe(elegida.imagen_url);
+  });
+
+  it('tope de 3 búsquedas por producto', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    await esperarA(imagenesListas);
+    const producto = negocio.productos[9]!;
+    for (let i = 0; i < 3; i += 1) await servicio.buscarFotos(negocio.id, producto.id);
+    await expect(servicio.buscarFotos(negocio.id, producto.id)).rejects.toThrow(/Ya buscaste 3 veces/);
+  });
+
+  it('con el catálogo terminado, la foto que sube el dueño entra lista con la plantilla de su marca', async () => {
+    const { servicio, negocio, esperarA } = await hastaElCatalogo();
+    let s = await esperarA(terminado);
+    const producto = negocio.productos[9]!;
+    const piezaDe = (x: Situacion) => x.piezas.find((p) => p.producto_id === producto.id)!;
+
+    await expect(servicio.subirFotoDeProducto(negocio.id, producto.id, new File(['x'], 'foto.gif', { type: 'image/gif' })))
+      .rejects.toThrow(/JPG, PNG o WEBP/);
+    const foto = new File(['foto'], 'evento.jpg', { type: 'image/jpeg' });
+    expect(await servicio.subirFotoDeProducto(negocio.id, producto.id, foto)).toBe('lista');
+    s = await esperarA((x) => piezaDe(x).composicion.origen === 'original');
+    expect(piezaDe(s).aprobada).toBe(true);
+    expect(s.fotos_subidas?.[producto.id]).toBeTruthy();
+    expect(s.ejecucion).toMatchObject({ etapa: 'terminada', estado: 'completada' });
   });
 });

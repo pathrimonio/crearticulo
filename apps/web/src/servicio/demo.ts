@@ -3,6 +3,12 @@ import {
   NIVEL_POR_DEFECTO,
   NIVELES,
   quedanEscenas,
+  consultaDeFotos,
+  problemaDeFotoSubida,
+  quedanBusquedas,
+  queHacerConFotoNueva,
+  COMENTARIO_DE_FOTO_NUEVA,
+  type ResultadoDeFoto,
   type EscenaGuardada,
   AltaNegocio,
   RedesSociales,
@@ -110,16 +116,20 @@ interface EstadoDemo {
   imagenes_encontradas: ImagenEncontrada[];
   /** US-CRE-21: lo que dejó cada paso del Buscador (paso_id → salida). */
   salidas: Record<string, SalidaBuscador>;
+  /** US-CRE-17: productos que el dueño quitó del catálogo. */
+  retirados: string[];
   /** Costos de ejemplo de cada llamada: en la demo no se llama a ninguna API. */
   costos?: CostoDeLlamada[];
   /** Escenas de ejemplo: en la demo no se llama a Gemini ni se cobra nada. */
   escenas: EscenaGuardada[];
+  /** Productos guardados sin imagen: producto_id → búsquedas de fotos de ejemplo. */
+  busquedas_de_fotos?: Record<string, number>;
 }
 
 const vacio = (): EstadoDemo => ({
   alta: null, negocio: null, ejecucion: null, pasos: [], marcas: [], aprobaciones: [], fallos_simulados: 0,
   reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {}, piezas: [], pies: null, exportaciones: [],
-  imagenes_encontradas: [], salidas: {}, escenas: [],
+  imagenes_encontradas: [], salidas: {}, retirados: [], escenas: [],
 });
 
 /** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
@@ -220,6 +230,8 @@ export function crearServicioDemo(
   const oyentes = new Set<(s: Situacion) => void>();
   // Los recortes viven en la memoria de la página, como las fotos del modo demo.
   const recortes = new Map<string, string>();
+  // Las fotos que el dueño sube después, también solo en la memoria de la página.
+  const fotosSubidas = new Map<string, string>();
   const { pausa, simularFallo } = ajustes;
   const enCurso = new Set<string>();
   const acceso = crearAccesoDemo(almacen, ajustes.ingreso ?? null);
@@ -264,7 +276,26 @@ export function crearServicioDemo(
       ),
       busquedas: resultadosDeBusqueda(estado.pasos.map((p) => ({ ...p, salida: estado.salidas[p.id] }))),
       escenas: escenasPorProducto(),
+      busquedas_de_fotos: { ...(estado.busquedas_de_fotos ?? {}) },
+      fotos_subidas: Object.fromEntries(fotosSubidas),
     };
+  }
+
+  /** Con la foto nueva de un producto, la imagen de catálogo según la etapa (como crearticulo-fotos). */
+  function armarConFotoNueva(productoId: string): ResultadoDeFoto {
+    const resultado = queHacerConFotoNueva(estado.ejecucion) ?? 'la_usara_el_disenador';
+    if (resultado === 'rehaciendo') {
+      aplicar({ tipo: 'pieza_rehacer', producto_id: productoId, comentario: COMENTARIO_DE_FOTO_NUEVA });
+    } else {
+      if (resultado === 'lista') {
+        estado.piezas.push({
+          id: nuevoId(), producto_id: productoId, aprobada: true, created_at: ahora(),
+          composicion: composicionOriginal('original', 'Agregaste esta foto después de revisar las imágenes.'),
+        });
+      }
+      emitir();
+    }
+    return resultado;
   }
 
   function escenasPorProducto() {
@@ -557,7 +588,7 @@ export function crearServicioDemo(
       ? (esElNegocioDeEjemplo(alta) ? disenadorGrabado.rehecha : composicionDeRespaldo(feedback))
       : (esElNegocioDeEjemplo(alta) ? disenadorGrabado.piezas[indice] : composicionDeRespaldo(undefined));
     // En la demo la foto no viaja al modelo: la respuesta ya está grabada.
-    const tieneFoto = Boolean(producto.foto_url) || estado.imagenes_encontradas.some((i) => i.producto_id === producto.id && i.estado === 'aprobada') || piezasVigentes(estado.piezas).some((p) => p.producto_id === producto.id && p.composicion.origen !== 'sin_foto');
+    const tieneFoto = Boolean(producto.foto_url) || fotosSubidas.has(producto.id) || estado.imagenes_encontradas.some((i) => i.producto_id === producto.id && i.estado === 'aprobada') || piezasVigentes(estado.piezas).some((p) => p.producto_id === producto.id && p.composicion.origen !== 'sin_foto');
     const falla = simularFallo === 'imagen' && indice === 0 && !feedback;
     const cliente = falla
       ? { async completar(): Promise<string> { throw new Error('el servicio de imágenes no respondió'); } }
@@ -700,7 +731,14 @@ export function crearServicioDemo(
       emitir();
     },
     async negocioActual() {
-      return estado.negocio;
+      if (!estado.negocio) return null;
+      // US-CRE-17: la lista interna no cambia (los pasos de la demo van por posición); solo se reparte al leerla.
+      const fuera = new Set(estado.retirados);
+      return {
+        ...estado.negocio,
+        productos: estado.negocio.productos.filter((p) => !fuera.has(p.id)),
+        retirados: estado.negocio.productos.filter((p) => fuera.has(p.id)),
+      };
     },
     async costos() {
       return (estado.costos ?? []).map((c) => ({ ...c }));
@@ -747,6 +785,13 @@ export function crearServicioDemo(
       emitir();
       return url;
     },
+    async cambiarEstadoDeProducto(_negocioId, productoId, nuevo) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('No encontré ese producto');
+      estado.retirados = nuevo === 'retirado'
+        ? [...new Set([...estado.retirados, productoId])]
+        : estado.retirados.filter((id) => id !== productoId);
+      emitir();
+    },
     async guardarRedes(_negocioId, redes) {
       if (!estado.negocio) throw new Error('Todavía no hay negocio');
       const limpias = RedesSociales.parse(redes);
@@ -786,7 +831,7 @@ export function crearServicioDemo(
     },
     async guardarMarcaManual(_negocioId, propuesta) {
       if (!estado.ejecucion || !edicionManualDisponible(estado.ejecucion)) {
-        throw new Error('La edición a mano se ofrece después de 3 rechazos');
+        throw new Error('La marca se ajusta a mano mientras espera tu aprobación');
       }
       transicion(estado.ejecucion, { tipo: 'marca_manual' });
       const marca = agregarMarca(propuesta, 'manual');
@@ -910,6 +955,54 @@ export function crearServicioDemo(
         pieza.composicion.escena = { id: escena.id, ruta: escena.ruta };
       }
       emitir();
+    },
+    async buscarFotos(_negocioId, productoId, consulta) {
+      const producto = estado.negocio?.productos.find((p) => p.id === productoId);
+      if (!producto || !estado.negocio) throw new Error('Ese producto no es de tu negocio');
+      const hechas = estado.busquedas_de_fotos?.[productoId] ?? 0;
+      if (quedanBusquedas(hechas) === 0) {
+        throw new Error('Ya buscaste 3 veces fotos de este producto. Elige una de las encontradas o sube la tuya.');
+      }
+      await esperar(pausa);
+      // En la demo no se busca en internet: fotos de ejemplo con lo que se buscó.
+      const texto = consultaDeFotos(producto, estado.negocio.rubro, consulta);
+      const vistas: [string, string][] = [['opción 1', '#0f766e'], ['opción 2', '#b45309'], ['opción 3', '#6d28d9']];
+      for (const [vista, color] of vistas) {
+        const imagen_url = fotoDeEjemplo(`${texto} ${hechas + 1}`, vista, color);
+        estado.imagenes_encontradas.push({
+          id: nuevoId(), producto_id: productoId, imagen_url, pagina_url: 'https://www.ejemplo.com/fotos', pagina_titulo: texto,
+          dominio: 'www.ejemplo.com', origen: 'buscador_web', de_la_marca: false, estado: 'propuesta', created_at: ahora(),
+        });
+      }
+      anotarCosto({
+        agente: 'fotos', servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic',
+        costo_usd: costoDeTavily(CREDITOS_POR_BUSQUEDA), created_at: ahora(),
+      });
+      (estado.busquedas_de_fotos ??= {})[productoId] = hechas + 1;
+      emitir();
+      return { encontradas: vistas.length, restantes: quedanBusquedas(hechas + 1) };
+    },
+    async usarFotoEncontrada(_negocioId, imagenId) {
+      const imagen = estado.imagenes_encontradas.find((i) => i.id === imagenId);
+      if (!imagen) throw new Error('No encontré esa foto');
+      for (const otra of estado.imagenes_encontradas) {
+        if (otra.producto_id === imagen.producto_id && otra.estado === 'aprobada') otra.estado = 'propuesta';
+      }
+      imagen.estado = 'aprobada';
+      registrar(imagen.id, 'aprobada', null, 'imagen_encontrada');
+      return armarConFotoNueva(imagen.producto_id);
+    },
+    async subirFotoDeProducto(_negocioId, productoId, archivo) {
+      const producto = estado.negocio?.productos.find((p) => p.id === productoId);
+      if (!producto) throw new Error('Ese producto no es de tu negocio');
+      const problema = problemaDeFotoSubida(archivo);
+      if (problema) throw new Error(problema);
+      // Como las fotos del alta: una dirección del navegador que no sobrevive a una recarga.
+      fotosSubidas.set(productoId, typeof URL.createObjectURL === 'function' ? URL.createObjectURL(archivo) : fotoDeEjemplo(producto.nombre, 'tu foto', '#44403c'));
+      for (const otra of estado.imagenes_encontradas) {
+        if (otra.producto_id === productoId && otra.estado === 'aprobada') otra.estado = 'propuesta';
+      }
+      return armarConFotoNueva(productoId);
     },
   };
 }

@@ -12,6 +12,7 @@ import {
   descargarImagen,
   describirErrores,
   edicionManualDisponible,
+  edicionOfrecidaTrasRechazos,
   ErrorDeTransicion,
   FichaContenido,
   fichasEditables,
@@ -352,7 +353,7 @@ Deno.serve(async (req) => {
           .eq('id', marca.id);
         if (e2) throw e2;
         const estado = await aplicarEvento(db, negocio.id, evento);
-        return json({ estado, edicion_manual: edicionManualDisponible(estado) });
+        return json({ estado, edicion_manual: edicionOfrecidaTrasRechazos(estado) });
       }
 
       case 'pedir_otra_propuesta': {
@@ -364,7 +365,7 @@ Deno.serve(async (req) => {
       case 'marca_manual': {
         const ejecucion = await ultimaEjecucion(db, negocio.id);
         if (!ejecucion || !edicionManualDisponible(ejecucion)) {
-          return error('La edición a mano se ofrece después de 3 rechazos', 409);
+          return error('La marca se ajusta a mano mientras espera tu aprobación', 409);
         }
         transicion(ejecucion, { tipo: 'marca_manual' });
         const { data: marcas } = await db.from('marcas').select('version').eq('negocio_id', negocio.id);

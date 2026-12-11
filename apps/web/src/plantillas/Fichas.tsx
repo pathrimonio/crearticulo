@@ -15,8 +15,8 @@ import { ProductoRecortado } from './Recortado.tsx';
 const v = (nombre: string) => `var(--${nombre})`;
 
 /**
- * El sello del negocio: su logo, el que subió al iniciar, sobre un fondo claro
- * para que se lea con sus propios colores. Sin logo (o si no se puede cargar),
+ * El sello del negocio: su logo, el que subió al iniciar, recortado en círculo
+ * (la imagen llena el círculo, sobre blanco por si tiene partes transparentes). Sin logo (o si no se puede cargar),
  * sus iniciales en la tipografía de títulos, sobre el color de acento; y si
  * se le pasa alElegirLogo, encima un botón para subir el logo ahí mismo.
  */
@@ -40,8 +40,8 @@ export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl', alEle
         className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-white ring-2 ring-offset-2 ${tamano}`}
         style={anillo}
       >
-        {/* El logo ocupa el 72 % del sello, para que entre entero también en el círculo. */}
-        <img src={logoUrl!} alt={`Logo de ${nombre}`} className="h-[72%] w-[72%] object-contain" onError={() => setLogoRoto(logoUrl!)} />
+        {/* El logo llena el sello y el círculo lo recorta, como una máscara. */}
+        <img src={logoUrl!} alt={`Logo de ${nombre}`} className="h-full w-full object-cover" onError={() => setLogoRoto(logoUrl!)} />
       </span>
     );
   }
@@ -310,7 +310,7 @@ function FichaEditorial({ ficha, imagen, invertida, children, presentacion }: Pr
           style={{ background: v('color-acento'), color: v('color-sobre-acento') }}
         >
           <span className="text-[0.6rem] font-semibold uppercase tracking-[0.25em] opacity-80">{ficha.servicio ? 'Servicio' : 'Precio'}</span>
-          <span className="text-xl font-bold leading-tight sm:text-2xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
+          <span className="text-xl font-bold leading-tight tabular-nums sm:text-2xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
         </span>
       </div>
 
@@ -380,7 +380,7 @@ function FichaVitrina({ ficha, imagen, children, presentacion }: PropsDeFicha & 
         </div>
         <div className="flex items-center justify-between gap-3 px-5 py-3 sm:px-8" style={{ background: v('color-acento'), color: v('color-sobre-acento') }}>
           <span className="text-xs font-semibold uppercase tracking-widest opacity-80">{ficha.servicio ? 'Desde' : 'Precio'}</span>
-          <span className="text-2xl font-extrabold sm:text-3xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
+          <span className="text-2xl font-extrabold tabular-nums sm:text-3xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
         </div>
       </div>
     </div>
@@ -429,7 +429,7 @@ function FichaTecnica({ ficha, imagen, invertida, children, presentacion }: Prop
           )}
           <div className="mt-auto flex items-center justify-between gap-3 border-t-2 pt-3" style={{ borderColor: v('color-acento') }}>
             <span className="text-xs font-bold uppercase tracking-[0.2em] opacity-70">{ficha.servicio ? 'Tarifa' : 'Precio'}</span>
-            <span className="text-xl font-bold sm:text-2xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
+            <span className="text-xl font-bold tabular-nums sm:text-2xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
           </div>
           {children}
         </div>
@@ -464,7 +464,7 @@ function FichaCercana({ ficha, imagen, children, presentacion }: PropsDeFicha & 
             ))}
           </ul>
         )}
-        <p className="self-start rounded-full px-4 py-1.5 text-lg font-bold" style={{ background: v('color-primario'), color: v('color-sobre-primario'), fontFamily: v('fuente-titulos') }}>
+        <p className="self-start rounded-full px-4 py-1.5 text-lg font-bold tabular-nums" style={{ background: v('color-primario'), color: v('color-sobre-primario'), fontFamily: v('fuente-titulos') }}>
           {ficha.precio}
         </p>
         {children}

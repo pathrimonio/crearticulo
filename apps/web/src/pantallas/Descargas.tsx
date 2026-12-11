@@ -1,5 +1,5 @@
 import { Aviso, BarraDeAvance, Boton } from '../componentes/ui.tsx';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
 import {
   composicionOriginal,
@@ -12,17 +12,23 @@ import {
 import {
   armarCatalogoExportable,
   construirPdf,
+  archivoDePublicacion,
   construirXlsx,
+  hojaDelPlan,
   hojasDelCatalogo,
   nombreDeArchivo,
+  revisarCatalogo,
   todosLosProductos,
   type CatalogoExportable,
+  type PublicacionPlaneada,
 } from '@crearticulo/templates/descargas';
 import type { RedesSociales } from '@crearticulo/agents';
 import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
 import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/formatos.ts';
 import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
+import { PlanDeDifusion } from './PlanDeDifusion.tsx';
+import { RevisionDelCatalogo } from './Revision.tsx';
 
 const LADO_EN_PDF = 720;
 
@@ -33,8 +39,8 @@ const MIME: Record<TipoDeExportacion, string> = {
   zip: 'application/zip',
 };
 
-function guardar(bytes: Uint8Array | Blob, archivo: string, tipo: TipoDeExportacion) {
-  const blob = bytes instanceof Blob ? bytes : new Blob([bytes as BlobPart], { type: MIME[tipo] });
+function guardar(bytes: Uint8Array | Blob, archivo: string, tipo?: TipoDeExportacion) {
+  const blob = bytes instanceof Blob ? bytes : new Blob([bytes as BlobPart], { type: tipo ? MIME[tipo] : 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const enlace = document.createElement('a');
   enlace.href = url;
@@ -89,6 +95,13 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // El aviso de una descarga se va solo, para no tapar la página.
+  useEffect(() => {
+    if (!aviso) return;
+    const reloj = setTimeout(() => setAviso(null), 7000);
+    return () => clearTimeout(reloj);
+  }, [aviso]);
+
   const exportable = useMemo<CatalogoExportable | null>(() => {
     if (!aprobada || !puedeExportar(ejecucion)) return null;
     return armarCatalogoExportable({
@@ -122,7 +135,11 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   const composicionDe = (producto: ProductoGuardado): Composicion =>
     piezas.find((p) => p.producto_id === producto.id)?.composicion
       ?? (producto.foto_url ? composicionOriginal('original') : composicionSinFoto());
-  const porConfirmar = datosPorConfirmar(catalogo.fichas).reduce((total, f) => total + f.datos.length, 0);
+  // US-CRE-16: lo que el Revisor le pide mirar al dueño antes de compartir.
+  const observaciones = revisarCatalogo(exportable, {
+    porConfirmar: Object.fromEntries(datosPorConfirmar(catalogo.fichas).map((f) => [f.producto_id, f.datos.length])),
+    ilustrativas: negocio.productos.filter((p) => p.foto_ilustrativa).map((p) => p.id),
+  });
   const productos = todosLosProductos(exportable);
 
   async function imagenDe(id: string, lado?: number) {
@@ -209,6 +226,37 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
     });
   };
 
+  /** US-CRE-14: las imágenes del plan, numeradas por día, con la hoja y los textos. */
+  const imagenesDelPlan = (plan: PublicacionPlaneada[]) => descargar('plan-imagenes', 'zip', nombreDeArchivo(negocio.nombre, 'zip', 'plan de difusion'), async () => {
+    const archivos: Record<string, Uint8Array> = {};
+    const hechas = new Map<string, Uint8Array>();
+    let sinFoto = 0;
+    for (const p of plan) {
+      const clave = `${p.producto_id}-${p.formato}`;
+      if (!hechas.has(clave)) {
+        const { blob, sin_foto } = await piezaDe(p.producto_id, p.formato);
+        hechas.set(clave, new Uint8Array(await blob.arrayBuffer()));
+        if (sin_foto) sinFoto += 1;
+      }
+      archivos[archivoDePublicacion(p)] = hechas.get(clave)!;
+    }
+    archivos['plan-de-difusion.xlsx'] = construirXlsx([hojaDelPlan(plan)]);
+    archivos['textos-del-plan.txt'] = strToU8(plan.map((p) =>
+      `${p.numero}. ${p.dia_semana} ${p.fecha}, ${p.hora} · ${p.titulo}\n${p.texto}\n${p.hashtags.join(' ')}`).join('\n\n---\n\n'));
+    return { bytes: zipSync(archivos, { level: 0 }), sinFoto };
+  });
+
+  const hojaDelPlanDeDifusion = (plan: PublicacionPlaneada[]) => descargar('plan-hoja', 'xlsx', nombreDeArchivo(negocio.nombre, 'xlsx', 'plan de difusion'), async () => ({
+    bytes: construirXlsx([hojaDelPlan(plan)]), sinFoto: 0,
+  }));
+
+  function calendario(ics: string) {
+    const archivo = nombreDeArchivo(negocio.nombre, 'ics', 'plan de difusion');
+    guardar(new Blob([ics], { type: 'text/calendar;charset=utf-8' }), archivo);
+    setError(null);
+    setAviso(`Descargaste ${archivo}. Ábrelo en tu celular para agregar los recordatorios a tu calendario.`);
+  }
+
   const formatos = [
     { clave: 'pdf', icono: '▤', titulo: 'Catálogo en PDF', detalle: 'Portada, secciones y una ficha por producto, listo para enviar por WhatsApp o imprimir.', accion: pdf, texto: 'Descargar catálogo en PDF', armando: 'Armando el PDF…', principal: true },
     { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Un post y una historia por producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: zip, texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
@@ -226,12 +274,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         </p>
       </header>
 
-      {porConfirmar > 0 && (
-        <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:p-4">
-          Quedan {porConfirmar} {porConfirmar === 1 ? 'dato' : 'datos'} que escribimos por nuestra cuenta y no confirmaste.
-          Salen en las descargas tal como están; puedes corregirlos en las fichas, más abajo, y descargar de nuevo.
-        </p>
-      )}
+      <RevisionDelCatalogo observaciones={observaciones} />
 
       <ul className="grid gap-3 md:grid-cols-3">
         {formatos.map((f) => (
@@ -253,8 +296,23 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           </li>
         ))}
       </ul>
-      {aviso && <p role="status" className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-950 ring-1 ring-emerald-200 sm:p-4">{aviso}</p>}
-      {error && <Aviso tono="error" role="alert">{error}</Aviso>}
+      {/* Las descargas están en varias partes de la página: el aviso flota abajo para que se vea desde cualquiera. */}
+      {(aviso || error) && (
+        <div className="fixed inset-x-3 bottom-3 z-30 sm:left-auto sm:right-6 sm:w-[28rem]">
+          {aviso && (
+            <div role="status" className="flex items-start gap-3 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-950 shadow-lg ring-1 ring-emerald-200 sm:p-4">
+              <p className="flex-1">{aviso}</p>
+              <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso(null)} className="rounded-md px-1.5 text-lg leading-none text-emerald-900 hover:bg-emerald-100">×</button>
+            </div>
+          )}
+          {error && (
+            <div className="relative">
+              <Aviso tono="error" role="alert" className="pr-10 shadow-lg">{error}</Aviso>
+              <button type="button" aria-label="Cerrar aviso" onClick={() => setError(null)} className="absolute right-2 top-2 rounded-md px-1.5 text-lg leading-none text-red-900 hover:bg-red-100">×</button>
+            </div>
+          )}
+        </div>
+      )}
 
       <ContactosDelNegocio redes={negocio.redes} alGuardar={alGuardarRedes} />
 
@@ -265,6 +323,15 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         ocupado={ocupado}
         alDescargar={(p, formato) => void jpg(p.id, p.nombre, formato, `pieza-${p.id}-${formato}`)}
         Pie={PieDePublicacion}
+      />
+
+      <PlanDeDifusion
+        catalogo={exportable}
+        negocio={negocio.nombre}
+        ocupado={ocupado}
+        alDescargarHoja={(plan) => void hojaDelPlanDeDifusion(plan)}
+        alDescargarImagenes={(plan) => void imagenesDelPlan(plan)}
+        alDescargarCalendario={calendario}
       />
 
       <div className="space-y-3 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">

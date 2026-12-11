@@ -1,5 +1,5 @@
 import type { Acceso } from './acceso.ts';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -10,6 +10,8 @@ export interface ProductoGuardado {
   /** US-CRE-21: lo fabrica otra empresa; el Buscador trae fotos y datos de su marca. */
   es_comercial?: boolean;
   marca_modelo?: string | null;
+  /** US-CRE-16: la foto no la tomó el dueño (es la de la marca): las piezas dicen "Imagen ilustrativa". */
+  foto_ilustrativa?: boolean;
 }
 
 export interface NegocioGuardado {
@@ -25,6 +27,8 @@ export interface NegocioGuardado {
   /** US-CRE-15: WhatsApp, Instagram, TikTok, Facebook y web, como los dejó el dueño. Van en las piezas y en el PDF. */
   redes?: RedesSociales | null;
   productos: ProductoGuardado[];
+  /** US-CRE-17: los que el dueño quitó del catálogo. No salen en las descargas y se pueden volver a agregar. */
+  retirados?: ProductoGuardado[];
 }
 
 /** Una sección del catálogo (padre_id nulo) o una subcategoría dentro de ella. */
@@ -87,6 +91,10 @@ export interface Situacion {
   busquedas: Record<string, ResultadoDeBusqueda>;
   /** producto_id → sus escenas con IA, de la más antigua a la más nueva. */
   escenas?: Record<string, EscenaConUrl[]>;
+  /** Productos guardados sin imagen: producto_id → la foto que el dueño subió después. */
+  fotos_subidas?: Record<string, string>;
+  /** Productos guardados sin imagen: producto_id → cuántas veces buscó fotos en internet. */
+  busquedas_de_fotos?: Record<string, number>;
 }
 
 export const SITUACION_VACIA: Situacion = {
@@ -96,10 +104,15 @@ export const SITUACION_VACIA: Situacion = {
 
 /** US-CRE-21: el negocio con la foto de la marca en lugar de la del dueño, donde el dueño la aprobó. */
 export function conFotosDeLaMarca(negocio: NegocioGuardado, situacion: Situacion): NegocioGuardado {
-  if (Object.keys(situacion.fotos_de_la_marca).length === 0) return negocio;
+  const subidas = situacion.fotos_subidas ?? {};
+  if (Object.keys(situacion.fotos_de_la_marca).length === 0 && Object.keys(subidas).length === 0) return negocio;
   return {
     ...negocio,
-    productos: negocio.productos.map((p) => ({ ...p, foto_url: situacion.fotos_de_la_marca[p.id] ?? p.foto_url })),
+    productos: negocio.productos.map((p) => {
+      const deLaMarca = situacion.fotos_de_la_marca[p.id];
+      if (deLaMarca) return { ...p, foto_url: deLaMarca, foto_ilustrativa: true };
+      return p.foto_url || !subidas[p.id] ? p : { ...p, foto_url: subidas[p.id]! };
+    }),
   };
 }
 
@@ -125,6 +138,8 @@ export interface Servicio extends Acceso {
   subirLogo(negocioId: string, logo: File): Promise<string | null>;
   /** US-CRE-15: el dueño corrige su WhatsApp y sus redes. Devuelve cómo quedaron. */
   guardarRedes(negocioId: string, redes: RedesSociales): Promise<RedesSociales>;
+  /** US-CRE-17: quita un producto del catálogo ('retirado') o lo vuelve a agregar ('activo'). No borra su ficha ni sus imágenes. */
+  cambiarEstadoDeProducto(negocioId: string, productoId: string, estado: 'activo' | 'retirado'): Promise<void>;
   /** US-CRE-12: avisa cada vez que cambia el avance o llega una marca. Devuelve cómo dejar de escuchar. */
   observar(negocioId: string, alCambiar: (situacion: Situacion) => void): () => void;
   /** Intenta de nuevo lo que falló, sin empezar desde cero. */
@@ -161,4 +176,10 @@ export interface Servicio extends Acceso {
   generarEscena(negocioId: string, productoId: string, idea?: string): Promise<void>;
   /** Usa una escena como imagen del producto en el catálogo, o vuelve a la imagen de antes (null). */
   usarEscena(negocioId: string, piezaId: string, escenaId: string | null): Promise<void>;
+  /** Producto guardado sin imagen: busca fotos en internet (se cobra; tope de 3 por producto). */
+  buscarFotos(negocioId: string, productoId: string, consulta?: string): Promise<{ encontradas: number; restantes: number }>;
+  /** Usa una de las fotos encontradas para la imagen de catálogo. */
+  usarFotoEncontrada(negocioId: string, imagenId: string): Promise<ResultadoDeFoto>;
+  /** Sube una foto del dueño para un producto que no tenía y la usa para la imagen de catálogo. */
+  subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
 }

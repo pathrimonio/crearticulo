@@ -116,10 +116,54 @@ test('HU05: pedir cambios da otra versión, se conservan las anteriores y tras 3
   await expect(page.getByRole('status')).toContainText('Tu marca quedó aprobada');
 });
 
+test('La primera propuesta se ajusta a mano antes de aprobarla, sin pedir cambios', async ({ page }) => {
+  await crearNegocio(page);
+  await expect(page.getByRole('tab', { name: /Versión 1 · por revisar/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Ajustar a mano' }).click();
+  const editor = page.getByRole('region', { name: 'Editar la marca a mano' });
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(editor).toBeHidden();
+
+  await page.getByRole('button', { name: 'Ajustar a mano' }).click();
+  await editor.getByLabel('Tono de voz').fill('Cercano y alegre, como hablo con mis clientas.');
+  await editor.getByRole('button', { name: 'Usar mi versión' }).click();
+  await expect(page.getByRole('tab', { name: /Versión 2 \(tuya\) · por revisar/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Versión 1 · / })).toBeVisible();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await expect(page.getByRole('status')).toContainText('Tu marca quedó aprobada');
+});
+
 test('US-CRE-12: si el agente falla, el dueño lo ve y puede intentar de nuevo', async ({ page }) => {
   await crearNegocio(page, 'velocidad=rapida&simular_fallo=siempre');
   const avance = page.getByRole('region', { name: 'Avance' });
   await expect(avance).toContainText('Algo no salió bien');
   await expect(avance).toContainText('Estratega de marca: no pudo terminar (el servicio no respondió a tiempo)');
   await expect(avance.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
+});
+
+// Un logo PNG de 8x8: arriba rojo (#C0392B), abajo azul (#1F4E79).
+const LOGO = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAGElEQVR4nGM4YKmNFTHQQ0LerxIrIl0CALs9QzFEAUINAAAAAElFTkSuQmCC',
+  'base64',
+);
+
+test('Lienzo FIA-2026-6808: la primera marca sale con los colores del logo, y el dueño quita los que no quiere', async ({ page }) => {
+  await page.goto('/?velocidad=rapida');
+  await llenarNegocio(page);
+  await page.getByLabel('Sí, quiero que la marca los respete').check();
+  await page.getByLabel('Logo (opcional)').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: LOGO });
+
+  await expect(page.getByText('Los colores de tu logo')).toBeVisible();
+  await expect(page.getByText('#C0392B')).toBeVisible();
+  await expect(page.getByText('#1F4E79')).toBeVisible();
+
+  // Quita el azul: ya no son todos los del logo, y puede volver a usarlos en un toque.
+  await page.getByRole('button', { name: 'Quitar color 2' }).click();
+  await expect(page.getByText('#1F4E79')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Usar los colores de mi logo' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByText('primario · #C0392B').first()).toBeVisible();
 });
