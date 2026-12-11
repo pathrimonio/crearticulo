@@ -121,11 +121,49 @@ el cuerpo `{"prueba": true}`. La respuesta trae `ok`, el modelo usado y cuántos
 colores propuso. Si falla, trae el error de Gemini (por ejemplo, una clave
 inválida o una cuota agotada).
 
-## 4. Auth: enlace mágico
+## 4. Auth: Google, contraseña y enlace por correo
 
-En **Authentication → URL Configuration → Redirect URLs**, agregar la dirección
-de la web de Crearticulo en Vercel (y `http://localhost:5173` para desarrollo).
-La Site URL del portal se deja como está.
+La pantalla de ingreso ofrece tres caminos, todos con las cuentas del portal:
+
+- **Continuar con Google.** El botón aparece solo cuando el proveedor Google está
+  activo en Supabase: la web lee los ajustes públicos de Auth
+  (`/auth/v1/settings`) al abrir. No hace falta volver a publicar la web al
+  activarlo.
+- **Correo y contraseña**: entrar, crear cuenta (8 caracteres como mínimo) y
+  recuperar la contraseña. El portal ya usa este proveedor, así que funciona sin
+  cambios. Quien antes entraba con enlace puede elegir una contraseña desde
+  "¿Olvidaste tu contraseña?". Si "Confirm email" está activo, al crear la cuenta
+  llega un correo para confirmarla.
+- **Enlace por correo**, como respaldo.
+
+Los correos de confirmación y de recuperación usan las plantillas del proyecto
+del portal (Authentication → Emails).
+
+### Pasos en el panel (los hace el dueño del proyecto)
+
+1. **Redirect URLs.** En Supabase, **Authentication → URL Configuration →
+   Redirect URLs**, agregar `https://crearticulo.vercel.app/**` (y
+   `http://localhost:5173/**` para desarrollo). La Site URL del portal se deja
+   como está. Sin esto, Google, la recuperación y el enlace devuelven al portal.
+2. **Credenciales de Google.** En Google Cloud Console:
+   1. **APIs & Services → OAuth consent screen**: tipo External, nombre
+      Crearticulo, correo de soporte. Alcances: `openid`, `email`, `profile`
+      (no piden verificación). Al terminar, **Publish app** para que entre
+      cualquier cuenta y no solo las de prueba.
+   2. **Credentials → Create credentials → OAuth client ID**, tipo Web
+      application.
+      - Authorized JavaScript origins: `https://crearticulo.vercel.app`
+      - Authorized redirect URIs:
+        `https://bdwaxgeahswmaylyxjon.supabase.co/auth/v1/callback`
+   3. Copiar el Client ID y el Client secret.
+3. **Proveedor Google en Supabase.** **Authentication → Sign In / Providers →
+   Google**: activarlo y pegar el Client ID y el Client secret. Guardar.
+4. Abrir `https://crearticulo.vercel.app`: el botón "Continuar con Google" ya
+   aparece. El portal no cambia: no tiene botón de Google.
+
+Mientras tanto, para probar la pantalla sin Supabase: `/?ingreso` en modo demo
+(`?ingreso=confirmar` simula la confirmación de correo y `?ingreso=nueva` el
+enlace para cambiar la contraseña).
 
 ## 5. Vercel (proyecto gratuito)
 
