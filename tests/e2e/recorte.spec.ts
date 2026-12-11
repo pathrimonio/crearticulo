@@ -90,6 +90,7 @@ test('el dueño agranda y mueve el producto recortado, y queda así al volver', 
   await expect(producto).toHaveAttribute('data-posicion', '0.05,-0.05,1.3');
 
   // Arrastrar el producto lo corre hacia la izquierda.
+  await producto.scrollIntoViewIfNeeded();
   const caja = (await producto.boundingBox())!;
   await page.mouse.move(caja.x + caja.width / 2, caja.y + caja.height / 2);
   await page.mouse.down();
