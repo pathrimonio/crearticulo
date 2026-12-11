@@ -76,8 +76,10 @@ function HojaDeMarca({ marca }: { marca: Marca }) {
 /** Lo que ve el dueño después de cargar su negocio: el avance en vivo, su marca y su catálogo. */
 export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; negocio: NegocioGuardado }) {
   const [situacion, setSituacion] = useState<Situacion>(SITUACION_VACIA);
+  // El dueño puede subir su logo desde la cabecera si no lo subió al iniciar.
+  const [logoUrl, setLogoUrl] = useState(guardado.logo_url ?? null);
   // US-CRE-21: donde el dueño aprobó una foto de la marca, se diseña y se exporta con ella.
-  const negocio = useMemo(() => conFotosDeLaMarca(guardado, situacion), [guardado, situacion]);
+  const negocio = useMemo(() => ({ ...conFotosDeLaMarca(guardado, situacion), logo_url: logoUrl }), [guardado, situacion, logoUrl]);
   useEffect(() => servicio.observar(negocio.id, setSituacion), [servicio, negocio.id]);
 
   // Un paso que quedó en cola mucho tiempo se vuelve a lanzar, una vez por carga de la página.
@@ -118,6 +120,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       <CabeceraDeMarca
         nombre={negocio.nombre}
         logoUrl={negocio.logo_url}
+        alSubirLogo={async (logo) => setLogoUrl(await servicio.subirLogo(negocio.id, logo))}
         rubro={negocio.rubro}
         frase={negocio.frase}
         marca={marca}
@@ -125,7 +128,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         estilo={marca ? presentacionDe(marca, negocio.rubro).estilo : undefined}
       />
 
-      <div className="mx-auto max-w-5xl space-y-8 px-4 pt-6 sm:px-6">
+      <div className="w-full space-y-8 pt-6 px-4 sm:px-6 lg:px-10 2xl:px-14">
         <Avance situacion={situacion} alReintentar={() => void servicio.reintentar(negocio.id)} />
 
         {atajos.length > 1 && (

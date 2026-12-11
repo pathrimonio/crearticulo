@@ -228,7 +228,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       )}
 
       <ConMarca marca={aprobada}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {negocio.productos.map((producto) => (
             <TarjetaDePieza
               key={producto.id}

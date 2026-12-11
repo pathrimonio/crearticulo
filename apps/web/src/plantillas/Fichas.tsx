@@ -1,6 +1,7 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { Composicion, EstiloDePresentacion, Presentacion, PropuestaMarca } from '@crearticulo/agents';
 import { estiloDeFoto, monograma, numeroDeRevista } from '@crearticulo/templates';
+import { Girando } from '../componentes/ui.tsx';
 import { ProductoRecortado } from './Recortado.tsx';
 
 /**
@@ -16,9 +17,17 @@ const v = (nombre: string) => `var(--${nombre})`;
 /**
  * El sello del negocio: su logo, el que subió al iniciar, sobre un fondo claro
  * para que se lea con sus propios colores. Sin logo (o si no se puede cargar),
- * sus iniciales en la tipografía de títulos, sobre el color de acento.
+ * sus iniciales en la tipografía de títulos, sobre el color de acento; y si
+ * se le pasa alElegirLogo, encima un botón para subir el logo ahí mismo.
  */
-export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl' }: { nombre: string; logoUrl?: string | null; tamano?: string }) {
+export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl', alElegirLogo, subiendo = false }: {
+  nombre: string;
+  logoUrl?: string | null;
+  tamano?: string;
+  alElegirLogo?: (logo: File) => void;
+  subiendo?: boolean;
+}) {
+  const entrada = useRef<HTMLInputElement>(null);
   const [logoRoto, setLogoRoto] = useState<string | null>(null);
   const conLogo = Boolean(logoUrl) && logoRoto !== logoUrl;
   const anillo = {
@@ -36,7 +45,7 @@ export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl' }: { n
       </span>
     );
   }
-  return (
+  const siglas = (
     <span
       aria-hidden="true"
       className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-bold tracking-tight ring-2 ring-offset-2 ${tamano}`}
@@ -45,6 +54,51 @@ export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl' }: { n
       {monograma(nombre)}
     </span>
   );
+  if (!alElegirLogo) return siglas;
+  return (
+    <span className="relative inline-flex shrink-0">
+      {siglas}
+      <button
+        type="button"
+        aria-label="Subir el logo de tu marca"
+        title="Subir el logo de tu marca"
+        disabled={subiendo}
+        onClick={() => entrada.current?.click()}
+        className="absolute -bottom-1.5 -right-1.5 inline-flex h-9 w-9 items-center justify-center rounded-full bg-white text-stone-900 shadow-md ring-2 ring-black/10 transition hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait sm:h-10 sm:w-10"
+      >
+        {subiendo ? (
+          <Girando className="h-4 w-4" />
+        ) : (
+          <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="3" />
+            <circle cx="9" cy="9" r="1.6" />
+            <path d="M21 15.5 16 11l-7 7" />
+            <path d="M17.5 3v5M15 5.5h5" />
+          </svg>
+        )}
+      </button>
+      <input
+        ref={entrada}
+        type="file"
+        accept="image/jpeg,image/png"
+        aria-label="Logo de tu marca"
+        className="sr-only"
+        tabIndex={-1}
+        onChange={(e) => {
+          const archivo = e.target.files?.[0];
+          e.target.value = '';
+          if (archivo) alElegirLogo(archivo);
+        }}
+      />
+    </span>
+  );
+}
+
+/** El logo que se puede subir desde la cabecera: JPG o PNG de hasta 5 MB. */
+export function problemaDelLogo(logo: Pick<File, 'type' | 'size'>): string | null {
+  if (!['image/jpeg', 'image/png'].includes(logo.type)) return 'El logo tiene que ser una imagen JPG o PNG.';
+  if (logo.size > 5 * 1024 * 1024) return 'El logo pesa más de 5 MB. Prueba con uno más liviano.';
+  return null;
 }
 
 /** Las franjas de la paleta, de borde a borde: la firma de color de la marca. */
@@ -64,10 +118,12 @@ export function FranjaDePaleta({ marca, alto = 'h-2' }: { marca: Pick<PropuestaM
  * tipografía de la marca y su frase. Sin marca todavía, sale en tonos neutros
  * con el mismo diseño.
  */
-export function CabeceraDeMarca({ nombre, logoUrl, rubro, frase, marca, detalle, estilo = 'editorial' }: {
+export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, marca, detalle, estilo = 'editorial' }: {
   nombre: string;
   /** El logo que el dueño subió al iniciar. Sin él, la cabecera usa sus iniciales. */
   logoUrl?: string | null;
+  /** Sin logo, un botón sobre las iniciales deja subirlo desde aquí. */
+  alSubirLogo?: (logo: File) => Promise<void>;
   rubro: string;
   frase: string;
   marca: Pick<PropuestaMarca, 'paleta'> | null;
@@ -76,6 +132,22 @@ export function CabeceraDeMarca({ nombre, logoUrl, rubro, frase, marca, detalle,
   /** Una línea pequeña al pie, por ejemplo "Marca versión 2 · Artesanal y cálido". */
   detalle?: string;
 }) {
+  const [subiendo, setSubiendo] = useState(false);
+  const [errorDelLogo, setErrorDelLogo] = useState<string | null>(null);
+  async function elegirLogo(logo: File) {
+    if (!alSubirLogo) return;
+    const problema = problemaDelLogo(logo);
+    setErrorDelLogo(problema);
+    if (problema) return;
+    setSubiendo(true);
+    try {
+      await alSubirLogo(logo);
+    } catch (e) {
+      setErrorDelLogo(`No se pudo subir el logo: ${(e as Error).message}`);
+    } finally {
+      setSubiendo(false);
+    }
+  }
   return (
     <header
       aria-label="Cabecera de tu marca"
@@ -92,10 +164,12 @@ export function CabeceraDeMarca({ nombre, logoUrl, rubro, frase, marca, detalle,
           {monograma(nombre).charAt(0)}
         </span>
       )}
-      <div className="relative mx-auto flex max-w-5xl flex-col gap-5 px-6 pb-8 pt-8 sm:flex-row sm:items-end sm:gap-8 sm:pb-10 sm:pt-12">
+      <div className="relative flex w-full flex-col gap-5 pb-8 pt-8 sm:flex-row sm:items-end sm:gap-8 sm:pb-10 sm:pt-12 px-4 sm:px-6 lg:px-10 2xl:px-14">
         <Monograma
           nombre={nombre}
           logoUrl={logoUrl}
+          alElegirLogo={alSubirLogo ? (logo) => void elegirLogo(logo) : undefined}
+          subiendo={subiendo}
           tamano={`h-16 w-16 text-2xl sm:h-24 sm:w-24 sm:text-4xl ${estilo === 'tecnico' ? '!rounded-none' : estilo === 'cercano' ? '!rounded-3xl' : ''}`}
         />
         <div className="min-w-0 space-y-2">
@@ -108,6 +182,9 @@ export function CabeceraDeMarca({ nombre, logoUrl, rubro, frase, marca, detalle,
           </h1>
           {frase && <p className="max-w-2xl text-lg italic opacity-90 sm:text-xl">{frase}</p>}
           {detalle && <p className="pt-1 text-xs uppercase tracking-[0.2em] opacity-70">{detalle}</p>}
+          {errorDelLogo && (
+            <p role="alert" className="inline-block rounded-md bg-white px-2.5 py-1 text-sm font-medium text-red-800">{errorDelLogo}</p>
+          )}
         </div>
       </div>
       <div className="relative h-1.5 w-full" style={{ background: v('color-acento') }} aria-hidden="true" />
