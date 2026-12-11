@@ -6,8 +6,10 @@ import {
   NegocioEntrada,
   PropuestaMarca,
   ROLES_DE_COLOR,
+  TIPOS_DE_OFERTA,
   type Marca,
   type ProductoEntrada,
+  type TipoDeOferta,
 } from './esquemas.ts';
 import { TIPOGRAFIAS_DISPONIBLES } from './tipografias.ts';
 
@@ -33,7 +35,9 @@ export const VersionAnterior = z.object({
 
 export const EntradaEstratega = z.object({
   negocio: NegocioEntrada.pick({ nombre: true, frase: true, rubro: true, publico: true, moneda: true }),
-  productos: z.array(z.object({ nombre: z.string(), precio: z.number().nullable().optional() })).max(50),
+  productos: z
+    .array(z.object({ tipo: z.enum(TIPOS_DE_OFERTA).default('producto'), nombre: z.string(), precio: z.number().nullable().optional() }))
+    .max(50),
   branding_previo: BrandingPrevio.optional(),
   versiones_anteriores: z.array(VersionAnterior).default([]),
 });
@@ -51,7 +55,7 @@ export function resumirMarca(marca: Pick<Marca, 'paleta' | 'tipografias' | 'tono
  */
 export function construirEntradaEstratega(
   negocio: NegocioEntrada,
-  productos: Pick<ProductoEntrada, 'nombre' | 'precio'>[],
+  productos: (Pick<ProductoEntrada, 'nombre' | 'precio'> & { tipo?: TipoDeOferta | null })[],
   marcasAnteriores: Pick<Marca, 'version' | 'paleta' | 'tipografias' | 'tono_voz' | 'estilo' | 'feedback' | 'origen'>[] = [],
 ): EntradaEstratega {
   return EntradaEstratega.parse({
@@ -62,7 +66,7 @@ export function construirEntradaEstratega(
       publico: negocio.publico,
       moneda: negocio.moneda,
     },
-    productos: productos.map((p) => ({ nombre: p.nombre, precio: p.precio ?? null })),
+    productos: productos.map((p) => ({ tipo: p.tipo ?? 'producto', nombre: p.nombre, precio: p.precio ?? null })),
     branding_previo: negocio.branding_previo,
     versiones_anteriores: [...marcasAnteriores]
       .sort((a, b) => a.version - b.version)
@@ -74,7 +78,7 @@ export function construirEntradaEstratega(
 // Prompt
 // ---------------------------------------------------------------------------
 
-export const SISTEMA_ESTRATEGA = `Eres el Estratega de marca de Crearticulo. Diseñas la identidad visual de pequeños negocios de Perú y Latinoamérica para su catálogo y sus redes sociales.
+export const SISTEMA_ESTRATEGA = `Eres el Estratega de marca de Crearticulo. Diseñas la identidad visual de pequeños negocios de Perú y Latinoamérica para su catálogo y sus redes sociales. Un negocio puede vender productos, servicios o ambos.
 
 Respondes solo con un objeto JSON, sin texto antes ni después, con esta forma:
 {
@@ -91,11 +95,12 @@ Reglas:
 - Las 2 tipografías son distintas y salen solo de esta lista: ${TIPOGRAFIAS_DISPONIBLES.join(', ')}.
 - Si el negocio trae branding previo (colores, tipografías o notas), respétalo: conserva sus colores como base y ajusta solo lo necesario para que se lea bien.
 - Si hay versiones anteriores con comentarios del dueño, la nueva versión debe atender cada comentario de forma visible y no repetir lo que rechazó.
+- Cada elemento de "productos" dice si es un producto o un servicio (campo "tipo"). Si el negocio vende sobre todo servicios, la marca debe transmitir la experiencia y la confianza en quien atiende, no solo el objeto.
 - Escribe en español neutro, cálido y claro. No inventes datos del negocio.`;
 
 export function mensajeEstratega(entrada: EntradaEstratega): string {
   const partes = [
-    'Datos del negocio y sus productos:',
+    'Datos del negocio y lo que vende (productos o servicios):',
     JSON.stringify({ negocio: entrada.negocio, productos: entrada.productos }, null, 2),
   ];
   if (entrada.branding_previo) {

@@ -68,14 +68,14 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { data: negocio } = await db.from('negocios').select('id, nombre, frase, rubro, moneda')
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (!negocio) return null;
-      const { data: productos } = await db.from('productos').select('id, nombre, precio, fotos(ruta, tipo)')
+      const { data: productos } = await db.from('productos').select('id, tipo, nombre, precio, fotos(ruta, tipo)')
         .eq('negocio_id', negocio.id).eq('estado', 'activo').order('orden');
       const conFotos = await Promise.all((productos ?? []).map(async (p) => {
         const original = (p.fotos as { ruta: string; tipo: string }[]).find((f) => f.tipo === 'original');
         const firmada = original
           ? (await db.storage.from(BUCKET).createSignedUrl(original.ruta, 60 * 60)).data?.signedUrl ?? null
           : null;
-        return { id: p.id, nombre: p.nombre, precio: p.precio === null ? null : Number(p.precio), foto_url: firmada };
+        return { id: p.id, tipo: p.tipo === 'servicio' ? 'servicio' : 'producto', nombre: p.nombre, precio: p.precio === null ? null : Number(p.precio), foto_url: firmada };
       }));
       return { ...negocio, productos: conFotos } as NegocioGuardado;
     },
@@ -103,7 +103,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
 
       const { data: productos, error: e2 } = await db.from('productos')
         .insert(datos.productos.map((p, orden) => ({
-          negocio_id: negocio.id, nombre: p.nombre, precio: p.precio ?? null, notas_dueno: p.notas_dueno ?? null, orden,
+          negocio_id: negocio.id, tipo: p.tipo, nombre: p.nombre, precio: p.precio ?? null, notas_dueno: p.notas_dueno ?? null, orden,
         })))
         .select('id, orden');
       if (e2) throw e2;

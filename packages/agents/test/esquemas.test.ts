@@ -23,7 +23,7 @@ describe('HU01: alta de negocio y productos', () => {
   it('pide al menos 1 producto con nombre, y el precio es opcional', () => {
     const sinProductos = AltaNegocio.safeParse({ negocio: demo.negocio, productos: [] });
     expect(sinProductos.success).toBe(false);
-    expect(sinProductos.error!.issues[0]!.message).toBe('Agrega al menos un producto');
+    expect(sinProductos.error!.issues[0]!.message).toBe('Agrega al menos un producto o servicio');
 
     const sinPrecio = AltaNegocio.safeParse({ negocio: demo.negocio, productos: [{ nombre: 'Torta' }] });
     expect(sinPrecio.success).toBe(true);

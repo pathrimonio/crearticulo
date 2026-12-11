@@ -31,6 +31,7 @@ export function PaginaCatalogo({ negocio }: { negocio: NegocioGuardado }) {
           <article key={producto.id} className="overflow-hidden rounded-md" style={{ background: 'var(--color-apoyo, var(--color-fondo))' }}>
             <FotoDeProducto producto={producto} />
             <div className="p-3" style={{ color: 'var(--color-sobre-apoyo, var(--color-texto))' }}>
+              {producto.tipo === 'servicio' && <p className="text-xs uppercase tracking-wide opacity-80">Servicio</p>}
               <h3 className="font-semibold leading-tight">{producto.nombre}</h3>
               <p className="mt-1 text-sm font-semibold">
                 <span className="rounded px-2 py-0.5" style={{ background: 'var(--color-acento)', color: 'var(--color-sobre-acento)' }}>

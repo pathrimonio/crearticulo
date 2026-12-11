@@ -4,8 +4,10 @@ import {
   construirEntradaEstratega,
   ErrorDeAgente,
   extraerJson,
+  mensajeEstratega,
   NegocioEntrada,
   proponerMarca,
+  SISTEMA_ESTRATEGA,
   type Marca,
 } from '../src/index.ts';
 import { demo, respuestas, texto } from './datos.ts';
@@ -87,5 +89,22 @@ describe('Estratega: contrato y respuesta grabada', () => {
   it('lee el JSON aunque venga entre cercas de código o con texto alrededor', () => {
     expect(extraerJson('Aquí va:\n```json\n{"a": 1}\n```\nListo')).toEqual({ a: 1 });
     expect(() => extraerJson('sin json')).toThrow(ErrorDeAgente);
+  });
+});
+
+describe('Estratega: productos y servicios', () => {
+  it('le dice al modelo qué filas son servicios', () => {
+    const entrada = construirEntradaEstratega(
+      NegocioEntrada.parse({ nombre: 'Uñas Carla', frase: 'Manicure a domicilio en Lima', rubro: 'Belleza' }),
+      [
+        { tipo: 'servicio', nombre: 'Manicure a domicilio', precio: 50 },
+        { nombre: 'Esmalte en gel', precio: 30 },
+      ],
+    );
+    expect(entrada.productos.map((p) => p.tipo)).toEqual(['servicio', 'producto']);
+    const mensaje = mensajeEstratega(entrada);
+    expect(mensaje).toContain('productos o servicios');
+    expect(mensaje).toContain('"tipo": "servicio"');
+    expect(SISTEMA_ESTRATEGA).toContain('productos, servicios o ambos');
   });
 });

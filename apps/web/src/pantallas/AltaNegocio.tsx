@@ -1,17 +1,19 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AltaNegocio as EsquemaAlta, describirErrores, validarFoto } from '@crearticulo/agents';
+import { AltaNegocio as EsquemaAlta, describirErroresDelAlta, validarFoto } from '@crearticulo/agents';
 import {
   borradorAAlta,
   borrarBorrador,
+  filaVacia,
   guardarBorrador,
   leerBorrador,
   type BorradorAlta,
+  type TipoDeFila,
 } from '../borrador.ts';
 import type { FotosPorProducto, NegocioGuardado, Servicio } from '../servicio/tipos.ts';
 
 const campo = 'mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 focus:border-stone-500 focus:outline-none';
 
-/** HU01: el dueño ingresa su negocio, sus productos con foto y, si tiene, su branding previo. */
+/** HU01: el dueño ingresa su negocio, lo que vende (productos o servicios, con foto) y, si tiene, su branding previo. */
 export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear: (n: NegocioGuardado) => void }) {
   const [borrador, setBorrador] = useState<BorradorAlta>(() => leerBorrador(localStorage));
   const [fotos, setFotos] = useState<FotosPorProducto>({});
@@ -52,7 +54,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     const alta = borradorAAlta(borrador);
     const lectura = EsquemaAlta.safeParse(alta);
     if (!lectura.success) {
-      setErrores(describirErrores(lectura.error).map((e) => e.replace(/^[\w.]+: /, '')));
+      setErrores(describirErroresDelAlta(lectura.error, alta.productos));
       return;
     }
     // Las fotos se indexan por la fila del formulario; al quitar filas vacías se reordenan.
@@ -115,16 +117,26 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
       </fieldset>
 
       <fieldset className="space-y-3">
-        <legend className="text-lg font-semibold">Tus productos</legend>
-        {borrador.productos.map((producto, i) => (
+        <legend className="text-lg font-semibold">Lo que vendes</legend>
+        <p className="text-sm text-stone-600">Pueden ser productos, servicios o ambos. El precio es opcional.</p>
+        {borrador.productos.map((producto, i) => {
+          const clase = producto.tipo === 'servicio' ? 'servicio' : 'producto';
+          const Clase = clase === 'servicio' ? 'Servicio' : 'Producto';
+          return (
           <div key={i} className="grid grid-cols-12 items-end gap-3 rounded-md bg-white p-3 ring-1 ring-stone-200">
-            <label className="col-span-5 block text-sm">Producto {i + 1}
+            <label className="col-span-12 block text-sm sm:col-span-2">Tipo {i + 1}
+              <select className={campo} value={clase} onChange={(e) => cambiarProducto(i, { tipo: e.target.value as TipoDeFila })}>
+                <option value="producto">Producto</option>
+                <option value="servicio">Servicio</option>
+              </select>
+            </label>
+            <label className="col-span-12 block text-sm sm:col-span-4">{Clase} {i + 1}
               <input className={campo} value={producto.nombre} onChange={(e) => cambiarProducto(i, { nombre: e.target.value })} />
             </label>
-            <label className="col-span-2 block text-sm">Precio
-              <input className={campo} inputMode="decimal" value={producto.precio} onChange={(e) => cambiarProducto(i, { precio: e.target.value })} />
+            <label className="col-span-5 block text-sm sm:col-span-2">Precio
+              <input className={campo} inputMode="decimal" placeholder="Opcional" value={producto.precio} onChange={(e) => cambiarProducto(i, { precio: e.target.value })} />
             </label>
-            <label className="col-span-4 block text-sm">Fotos del producto {i + 1}
+            <label className="col-span-6 block text-sm sm:col-span-3">Fotos del {clase} {i + 1}
               <input
                 className="mt-1 block w-full text-sm"
                 type="file"
@@ -133,14 +145,20 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
                 onChange={(e) => elegirFotos(i, e.target.files)}
               />
             </label>
-            <button type="button" className="col-span-1 pb-2 text-stone-500 hover:text-red-700" aria-label={`Quitar producto ${i + 1}`} onClick={() => quitarProducto(i)} disabled={borrador.productos.length === 1}>
+            <button type="button" className="col-span-1 pb-2 text-stone-500 hover:text-red-700" aria-label={`Quitar ${clase} ${i + 1}`} onClick={() => quitarProducto(i)} disabled={borrador.productos.length === 1}>
               ✕
             </button>
           </div>
-        ))}
-        <button type="button" className="text-sm font-semibold text-stone-700 underline" onClick={() => cambiar({ productos: [...borrador.productos, { nombre: '', precio: '' }] })}>
-          Agregar otro producto
-        </button>
+          );
+        })}
+        <div className="flex flex-wrap gap-4">
+          <button type="button" className="text-sm font-semibold text-stone-700 underline" onClick={() => cambiar({ productos: [...borrador.productos, filaVacia('producto')] })}>
+            Agregar otro producto
+          </button>
+          <button type="button" className="text-sm font-semibold text-stone-700 underline" onClick={() => cambiar({ productos: [...borrador.productos, filaVacia('servicio')] })}>
+            Agregar un servicio
+          </button>
+        </div>
         <p className="text-xs text-stone-500">Fotos JPG, PNG o HEIC de hasta 10 MB. Si recargas la página, el texto se conserva pero las fotos hay que volver a elegirlas.</p>
       </fieldset>
 

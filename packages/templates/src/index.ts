@@ -54,6 +54,8 @@ export function formatearPrecio(precio: number | null | undefined, moneda = 'PEN
 
 /** Datos que pinta una plantilla: el texto entra como dato, no como píxeles. */
 export interface ProductoDePlantilla {
+  /** Un servicio se muestra con su etiqueta; sin tipo es un producto. */
+  tipo?: 'producto' | 'servicio';
   nombre: string;
   precio?: number | null;
   foto_url?: string | null;
