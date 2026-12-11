@@ -81,7 +81,7 @@ export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl', alEle
         ref={entrada}
         type="file"
         accept="image/jpeg,image/png"
-        aria-label="Logo de tu marca"
+        aria-hidden="true"
         className="sr-only"
         tabIndex={-1}
         onChange={(e) => {

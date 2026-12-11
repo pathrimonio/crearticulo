@@ -322,7 +322,8 @@ test('FIA-8: sin logo, el dueño lo sube desde el ícono sobre las siglas', asyn
   const cabecera = page.getByLabel('Cabecera de tu marca');
   await expect(cabecera.getByRole('button', { name: 'Subir el logo de tu marca' })).toBeVisible();
   await capturar(page, 'FIA-8-08-cabecera-sin-logo-a-lo-ancho');
-  await cabecera.getByLabel('Logo de tu marca').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
+  // El ícono abre el selector de archivos; la prueba le entrega el archivo directo.
+  await cabecera.locator('input[type="file"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
   await expect(cabecera.getByRole('img', { name: 'Logo de Dulce Pacha' })).toBeVisible();
   await expect(cabecera.getByRole('button', { name: 'Subir el logo de tu marca' })).toHaveCount(0);
   await page.waitForTimeout(300);
