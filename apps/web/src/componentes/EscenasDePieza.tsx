@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { IDEA_MAXIMA, montoEnDolares, NIVELES, quedanEscenas, TOPE_DE_ESCENAS, type NivelDeDetalle } from '@crearticulo/agents';
 import type { EscenaConUrl } from '../servicio/tipos.ts';
 import { Aviso, Boton } from './ui.tsx';
 import { VisorDeImagen } from './VisorDeImagen.tsx';
+import { guardarIdea, leerIdea } from './ideaGuardada.ts';
 
 /**
  * Escenas con IA de un producto: Gemini lo pone en un ambiente de la marca y
  * el rubro, con su foto como referencia. Cada escena se cobra a la cuenta de
  * Google del dueño, por eso el botón dice cuánto cuesta y hay un tope de 3.
  */
-export function EscenasDePieza({ nombre, escenas, nivel, enUso, sinFoto, alCrear, alUsar }: {
+export function EscenasDePieza({ productoId, nombre, escenas, nivel, enUso, sinFoto, alCrear, alUsar }: {
+  /** Para recordar la última idea que escribió para este producto. */
+  productoId?: string;
   nombre: string;
   escenas: EscenaConUrl[];
   nivel: NivelDeDetalle;
@@ -19,8 +22,14 @@ export function EscenasDePieza({ nombre, escenas, nivel, enUso, sinFoto, alCrear
   alCrear: (idea?: string) => Promise<void>;
   alUsar: (escenaId: string | null) => Promise<void>;
 }) {
+  const campoDeIdea = useId();
   const [abierto, setAbierto] = useState(false);
-  const [idea, setIdea] = useState('');
+  // La última idea que escribió (o la de su escena más reciente) queda en el campo.
+  const [idea, setIdeaEnPantalla] = useState(() => (productoId ? leerIdea(productoId, escenas) : ''));
+  const setIdea = (nueva: string) => {
+    setIdeaEnPantalla(nueva);
+    if (productoId) guardarIdea(productoId, nueva);
+  };
   const [creando, setCreando] = useState(false);
   const [usando, setUsando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,8 +44,8 @@ export function EscenasDePieza({ nombre, escenas, nivel, enUso, sinFoto, alCrear
     setError(null);
     try {
       await alCrear(idea.trim() || undefined);
+      // La idea se queda en el campo para la próxima escena: puede editarla o borrarla.
       setAbierto(false);
-      setIdea('');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -100,17 +109,32 @@ export function EscenasDePieza({ nombre, escenas, nivel, enUso, sinFoto, alCrear
           aria-label={`Crear una escena de ${nombre}`}
           onSubmit={(e) => { e.preventDefault(); void crear(); }}
         >
-          <label className="etiqueta">
+          <label className="etiqueta" htmlFor={campoDeIdea}>
             ¿Qué ambiente imaginas? <span className="font-normal text-stone-500">(opcional)</span>
+          </label>
+          <div className="relative">
             <textarea
-              className="campo"
+              className="campo pr-10"
               rows={2}
               maxLength={IDEA_MAXIMA}
               value={idea}
               onChange={(e) => setIdea(e.target.value)}
+              id={campoDeIdea}
               placeholder="Por ejemplo: sobre una mesa de madera con café, luz de mañana"
             />
-          </label>
+            {idea && (
+              <button
+                type="button"
+                onClick={() => setIdea('')}
+                aria-label="Borrar la idea"
+                title="Borrar la idea"
+                className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full text-stone-500 hover:bg-stone-100 hover:text-stone-900"
+              >
+                <span aria-hidden="true">✕</span>
+              </button>
+            )}
+          </div>
+          {idea && <p className="text-xs text-stone-500">Es tu última idea: edítala o escribe otra encima.</p>}
           <p className="text-xs text-stone-500">Usa los colores y el estilo de tu marca. Cuesta {costo}, que Google cobra a tu cuenta de facturación.</p>
           <div className="flex flex-wrap gap-2">
             <Boton type="submit" tamano="sm">Crear escena por {costo}</Boton>
@@ -118,7 +142,7 @@ export function EscenasDePieza({ nombre, escenas, nivel, enUso, sinFoto, alCrear
           </div>
         </form>
       ) : (
-        <Boton tamano="sm" variante="secundario" onClick={() => setAbierto(true)} icono={<span aria-hidden="true">✦</span>}>
+        <Boton tamano="sm" variante="secundario" onClick={() => { if (!idea && productoId) setIdeaEnPantalla(leerIdea(productoId, escenas)); setAbierto(true); }} icono={<span aria-hidden="true">✦</span>} title={idea ? `Tu última idea: ${idea}` : undefined}>
           Crear escena
         </Boton>
       )}

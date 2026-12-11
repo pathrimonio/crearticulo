@@ -111,6 +111,7 @@ function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, de
       )}
       {!rehaciendo && !vista && (
         <EscenasDePieza
+          productoId={producto.id}
           nombre={producto.nombre}
           escenas={escenas}
           nivel={nivel}
