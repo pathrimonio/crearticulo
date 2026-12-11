@@ -31,11 +31,10 @@ También aplicada el 2026-12-11:
 `supabase/migrations/20261211103325_crearticulo_search_path.sql`, que fija el
 `search_path` de las dos funciones de disparador que marcó el asesor de seguridad.
 
-Pendiente: `supabase/migrations/20261211120000_crearticulo_servicios.sql`, que
-agrega `productos.tipo` (`producto` o `servicio`, por defecto `producto`). Las
-filas que ya existen quedan como producto. Hay que aplicarla **antes** de volver
-a desplegar `crearticulo-estratega` y antes de publicar la web nueva, porque
-las dos ya leen y escriben esa columna.
+También aplicada el 2026-12-11 (versión `20261211120127`):
+`supabase/migrations/20261211120127_crearticulo_servicios.sql`, que agrega
+`productos.tipo` (`producto` o `servicio`, por defecto `producto`). Las filas que
+ya existían quedaron como producto.
 
 Qué crea:
 - El schema `crearticulo` con 16 tablas, todas con RLS.
