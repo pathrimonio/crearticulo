@@ -5,5 +5,6 @@ export * from './errores.ts';
 export * from './esquemas.ts';
 export * from './estratega.ts';
 export * from './gemini.ts';
+export * from './llamada.ts';
 export * from './grabado.ts';
 export * from './tipografias.ts';

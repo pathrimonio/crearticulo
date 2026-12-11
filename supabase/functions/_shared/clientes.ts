@@ -1,3 +1,4 @@
+import { tienePermisoDeServicio } from '@crearticulo/agents';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { variable } from './http.ts';
 
@@ -21,8 +22,12 @@ export function supabaseDelUsuario(req: Request): SupabaseClient<any, any, any> 
   });
 }
 
-/** Las funciones de agente solo aceptan llamadas internas con la clave de servicio. */
+/**
+ * Las funciones de agente solo aceptan llamadas con permisos de servicio: la
+ * clave de servicio exacta o un JWT con rol service_role ya verificado por la
+ * pasarela (verify_jwt = true). Una sesión de usuario o la clave pública no
+ * pasan.
+ */
 export function esLlamadaInterna(req: Request): boolean {
-  const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
-  return token.length > 0 && token === Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  return tienePermisoDeServicio(req.headers.get('Authorization'), Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'));
 }
