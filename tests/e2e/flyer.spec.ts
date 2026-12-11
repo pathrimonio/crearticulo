@@ -54,7 +54,7 @@ test('el flyer lleva la dirección del negocio, quita el fondo y la varita sugie
   // La dirección se agrega con los contactos y llega al flyer.
   await page.getByRole('button', { name: /Agregar contactos|Cambiar contactos/ }).click();
   await page.getByRole('textbox', { name: 'WhatsApp', exact: true }).fill('924 215 320');
-  await page.getByLabel('Dirección del local').fill('Jr. Alfonso Ugarte 493');
+  await page.getByLabel('Dirección del local', { exact: true }).fill('Jr. Alfonso Ugarte 493');
   await page.getByRole('button', { name: 'Guardar contactos' }).click();
   await expect(page.getByRole('list', { name: 'Contactos que salen en las piezas' })).toContainText('Jr. Alfonso Ugarte 493');
 

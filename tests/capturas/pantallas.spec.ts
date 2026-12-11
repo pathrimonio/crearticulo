@@ -372,7 +372,7 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
 
     await page.getByRole('button', { name: /Agregar contactos|Cambiar contactos/ }).click();
     await page.getByRole('textbox', { name: 'WhatsApp', exact: true }).fill('999 888 777');
-    await page.getByLabel('Dirección del local').fill('Calle Mercaderes 210, Arequipa');
+    await page.getByLabel('Dirección del local', { exact: true }).fill('Calle Mercaderes 210, Arequipa');
     await page.getByRole('button', { name: 'Guardar contactos' }).click();
 
     const editor = page.getByRole('region', { name: 'Editor de flyers' });

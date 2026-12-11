@@ -18,8 +18,8 @@ begin
   if has_table_privilege('service_role', 'public.portal_sentinela', 'insert') then
     raise exception 'FALLA: la migración dio permisos nuevos sobre tablas del portal';
   end if;
-  if (select count(*) from pg_tables where schemaname = 'crearticulo') <> 20 then
-    raise exception 'FALLA: se esperaban 20 tablas en crearticulo';
+  if (select count(*) from pg_tables where schemaname = 'crearticulo') <> 21 then
+    raise exception 'FALLA: se esperaban 21 tablas en crearticulo';
   end if;
   if exists (select 1 from pg_tables where schemaname = 'crearticulo' and not rowsecurity) then
     raise exception 'FALLA: hay tablas de crearticulo sin RLS';
