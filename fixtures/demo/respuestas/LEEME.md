@@ -1,0 +1,10 @@
+# Respuestas del Estratega para pruebas y demo
+
+Respuestas de ejemplo con el formato exacto que devuelve el Estratega. Las usan
+las pruebas y el modo demo para no llamar al modelo. Se escribieron a mano para
+el negocio de `negocio.json`; cuando el proyecto de Supabase y la clave del
+modelo estén listos, se reemplazan por respuestas grabadas de llamadas reales.
+
+- `estratega-v1.json`: primera propuesta.
+- `estratega-v2.json`: tras el comentario "Quiero algo menos marrón, más fresco".
+- `estratega-v3.json`: tras el comentario "Más alegre, para cumpleaños".

@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.marca {
+  font-family: var(--fuente-cuerpo);
+  background: var(--color-fondo);
+  color: var(--color-texto);
+}
+.marca h1,
+.marca h2,
+.marca h3 {
+  font-family: var(--fuente-titulos);
+}

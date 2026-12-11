@@ -1,0 +1,14 @@
+{
+  "paleta": [
+    { "hex": "#B23A48", "rol": "primario", "nombre": "Fresa" },
+    { "hex": "#2E5E4E", "rol": "secundario", "nombre": "Hoja de lúcuma" },
+    { "hex": "#F2C14E", "rol": "acento", "nombre": "Maracuyá" },
+    { "hex": "#FFFBF5", "rol": "fondo", "nombre": "Nata" },
+    { "hex": "#2A1E22", "rol": "texto", "nombre": "Chocolate amargo" },
+    { "hex": "#F3E1D6", "rol": "apoyo", "nombre": "Harina" }
+  ],
+  "tipografias": { "titulos": "DM Serif Display", "cuerpo": "DM Sans" },
+  "tono_voz": "Alegre y festivo, para celebrar. Invita a pedir con confianza y cuenta de dónde viene cada sabor.",
+  "estilo": "Festivo, colorido y ordenado",
+  "justificacion": "Atiende el pedido de algo más alegre para cumpleaños: el rojo fresa como color principal da energía de celebración, y el verde y el maracuyá mantienen la fruta. DM Serif Display da carácter a los títulos y DM Sans es muy legible."
+}
