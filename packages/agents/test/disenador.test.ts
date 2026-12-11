@@ -203,3 +203,21 @@ describe('HU09: piezas vigentes y por decidir', () => {
     expect(piezasPorDecidir([pieza('a', 'p1', '2026-12-11T10:00:00Z', false)])).toBe(1);
   });
 });
+
+describe('Posición y tamaño del producto recortado', () => {
+  it('acota lo que llega y redondea', async () => {
+    const { acotarPosicionDeRecorte } = await import('../src/index.ts');
+    expect(acotarPosicionDeRecorte({ x: 2, y: -2, escala: 9 })).toEqual({ x: 0.5, y: -0.5, escala: 1.6 });
+    expect(acotarPosicionDeRecorte({ x: 0.12345, y: Number.NaN, escala: 0.1 })).toEqual({ x: 0.123, y: 0, escala: 0.4 });
+    expect(acotarPosicionDeRecorte({ x: 0, y: 0, escala: Number.NaN }).escala).toBe(1);
+  });
+
+  it('no guarda la posición inicial y compara sin posición como centrado', async () => {
+    const { posicionAGuardar, mismaPosicionDeRecorte } = await import('../src/index.ts');
+    expect(posicionAGuardar(undefined)).toBeUndefined();
+    expect(posicionAGuardar({ x: 0, y: 0, escala: 1 })).toBeUndefined();
+    expect(posicionAGuardar({ x: 0.2, y: 0, escala: 1 })).toEqual({ x: 0.2, y: 0, escala: 1 });
+    expect(mismaPosicionDeRecorte(undefined, { x: 0, y: 0, escala: 1 })).toBe(true);
+    expect(mismaPosicionDeRecorte({ x: 0.1, y: 0, escala: 1 }, undefined)).toBe(false);
+  });
+});

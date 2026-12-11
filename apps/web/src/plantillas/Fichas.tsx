@@ -213,6 +213,7 @@ export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, marca }:
         url={recorteUrl}
         nombre={nombre}
         fondo={composicion.recorte.fondo}
+        posicion={composicion.recorte.posicion}
         marca={marca}
         filtro={estiloDeFoto(composicion).filter}
         caja={{ x: 0.08, y: 0.08, ancho: 0.84, alto: 0.8 }}

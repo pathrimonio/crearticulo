@@ -9,7 +9,7 @@ import { ProductoRecortado } from './Recortado.tsx';
  * el color se aplican con CSS. El nombre y el precio van como texto encima
  * del fondo de la marca, nunca dentro de la imagen.
  */
-export function PiezaProducto({ producto, composicion, moneda, marca, recorteUrl }: {
+export function PiezaProducto({ producto, composicion, moneda, marca, recorteUrl, alMoverRecorte }: {
   producto: ProductoGuardado;
   composicion: Composicion;
   moneda: string;
@@ -17,6 +17,8 @@ export function PiezaProducto({ producto, composicion, moneda, marca, recorteUrl
   marca?: Pick<PropuestaMarca, 'paleta'>;
   /** El PNG recortado (o uno de prueba, mientras el dueño elige el fondo). */
   recorteUrl?: string | null;
+  /** Mientras el dueño acomoda el recorte, lo puede arrastrar sobre el fondo. */
+  alMoverRecorte?: (dx: number, dy: number) => void;
 }) {
   const conFoto = composicion.origen !== 'sin_foto' && producto.foto_url;
   const recorte = conFoto && composicion.recorte && recorteUrl && marca ? { ...composicion.recorte, url: recorteUrl } : null;
@@ -27,7 +29,7 @@ export function PiezaProducto({ producto, composicion, moneda, marca, recorteUrl
         className="relative aspect-square w-full overflow-hidden rounded-md ring-1 ring-black/10"
         aria-label={`Imagen de ${producto.nombre}`}
       >
-        <ProductoRecortado url={recorte.url} nombre={producto.nombre} fondo={recorte.fondo} marca={marca} filtro={estiloDeFoto(composicion).filter} />
+        <ProductoRecortado url={recorte.url} nombre={producto.nombre} fondo={recorte.fondo} marca={marca} filtro={estiloDeFoto(composicion).filter} posicion={recorte.posicion} alMover={alMoverRecorte} />
         <figcaption className="absolute inset-x-[7%] bottom-[5%] flex items-end justify-between gap-2" style={{ color: diseno.textoDeAbajo }}>
           <span className="line-clamp-2 text-sm font-semibold leading-tight" style={{ fontFamily: 'var(--fuente-titulos)' }}>
             {producto.nombre}

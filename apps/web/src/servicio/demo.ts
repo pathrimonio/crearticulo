@@ -1,4 +1,5 @@
 import {
+  posicionAGuardar,
   AltaNegocio,
   aplanarClasificacion,
   clasificarCatalogo,
@@ -735,7 +736,8 @@ export function crearServicioDemo(
           metodo = cambio.metodo ?? 'rapido';
         }
         if (!ruta) throw new Error('Primero recorta la foto del producto.');
-        pieza.composicion.recorte = { ruta, fondo: cambio.fondo, metodo };
+        const posicion = posicionAGuardar(cambio.posicion ?? (cambio.png ? undefined : pieza.composicion.recorte?.posicion));
+        pieza.composicion.recorte = { ruta, fondo: cambio.fondo, metodo, ...(posicion ? { posicion } : {}) };
       }
       emitir();
     },

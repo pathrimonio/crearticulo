@@ -68,12 +68,14 @@ function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, de
         : { texto: 'Por revisar', tono: 'atencion' as const };
   const fotoUrl = composicion.origen !== 'sin_foto' ? producto.foto_url : null;
   // Mientras se prueba un fondo, la imagen grande lo muestra.
-  const composicionVista = vista ? { ...composicion, recorte: { ruta: 'vista-previa', fondo: vista.fondo, metodo: composicion.recorte?.metodo ?? 'rapido' as const } } : composicion;
+  const composicionVista = vista
+    ? { ...composicion, recorte: { ruta: 'vista-previa', fondo: vista.fondo, metodo: composicion.recorte?.metodo ?? 'rapido' as const, posicion: vista.posicion } }
+    : composicion;
   const recorteVista = vista ? vista.url : pieza.recorte_url;
 
   return (
     <article aria-label={producto.nombre} className={`space-y-3 rounded-2xl bg-white p-3 text-stone-900 shadow-sm ring-1 transition ${pieza.aprobada === null && decidible ? 'ring-amber-300' : 'ring-black/10'}`}>
-      <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} />
+      <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} alMoverRecorte={vista?.alMover} />
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-semibold leading-tight">{producto.nombre}</h3>
         <Insignia tono={estado.tono}>{estado.texto}</Insignia>

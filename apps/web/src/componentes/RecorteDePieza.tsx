@@ -1,5 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { FONDOS_DE_RECORTE, NOMBRE_DE_FONDO, type FondoDeRecorte, type Marca } from '@crearticulo/agents';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  acotarPosicionDeRecorte,
+  DESPLAZAMIENTO_MAXIMO_DEL_RECORTE,
+  ESCALA_MAXIMA_DEL_RECORTE,
+  ESCALA_MINIMA_DEL_RECORTE,
+  FONDOS_DE_RECORTE,
+  mismaPosicionDeRecorte,
+  NOMBRE_DE_FONDO,
+  POSICION_INICIAL_DEL_RECORTE,
+  type FondoDeRecorte,
+  type Marca,
+  type PosicionDeRecorte,
+} from '@crearticulo/agents';
 import { disenoDeRecorte } from '@crearticulo/templates';
 import { recortarProducto, type AvanceDelRecorte, type MetodoDeRecorte } from '../recorte/recortar.ts';
 import type { CambioDeRecorte, PiezaGuardada } from '../servicio/tipos.ts';
@@ -9,7 +21,13 @@ import { Aviso, BarraDeAvance, Boton } from './ui.tsx';
 export interface VistaDeRecorte {
   url: string;
   fondo: FondoDeRecorte;
+  posicion: PosicionDeRecorte;
+  /** Corre el producto en fracciones de su cuadro, al arrastrarlo en la imagen grande. */
+  alMover: (dx: number, dy: number) => void;
 }
+
+/** Cuánto corre el producto cada flecha de los botones: un vigésimo de su cuadro. */
+const PASO = 0.05;
 
 type Fase =
   | { tipo: 'cerrado' }
@@ -33,6 +51,11 @@ export function RecorteDePieza({ pieza, fotoUrl, marca, metodo, nombre, alGuarda
   const guardado = pieza.composicion.recorte ?? null;
   const [fase, setFase] = useState<Fase>({ tipo: 'cerrado' });
   const [fondo, setFondo] = useState<FondoDeRecorte>(guardado?.fondo ?? 'estudio');
+  const [posicion, setPosicion] = useState<PosicionDeRecorte>(guardado?.posicion ?? POSICION_INICIAL_DEL_RECORTE);
+  const mover = useCallback((dx: number, dy: number) => {
+    setPosicion((p) => acotarPosicionDeRecorte({ ...p, x: p.x + dx, y: p.y + dy }));
+  }, []);
+  const ajustar = (cambio: Partial<PosicionDeRecorte>) => setPosicion((p) => acotarPosicionDeRecorte({ ...p, ...cambio }));
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const urlTemporal = useRef<string | null>(null);
@@ -45,8 +68,8 @@ export function RecorteDePieza({ pieza, fotoUrl, marca, metodo, nombre, alGuarda
 
   // La tarjeta muestra en grande el fondo que se está probando.
   useEffect(() => {
-    alVerPrevia(fase.tipo === 'eligiendo' ? { url: fase.url, fondo } : null);
-  }, [fase, fondo, alVerPrevia]);
+    alVerPrevia(fase.tipo === 'eligiendo' ? { url: fase.url, fondo, posicion, alMover: mover } : null);
+  }, [fase, fondo, posicion, mover, alVerPrevia]);
 
   async function recortar() {
     setError(null);
@@ -58,6 +81,7 @@ export function RecorteDePieza({ pieza, fotoUrl, marca, metodo, nombre, alGuarda
       });
       soltarUrlTemporal();
       urlTemporal.current = URL.createObjectURL(resultado.png);
+      setPosicion(POSICION_INICIAL_DEL_RECORTE);
       setFase({ tipo: 'eligiendo', png: resultado.png, metodo: resultado.metodo, url: urlTemporal.current, aviso: resultado.aviso });
     } catch (e) {
       setFase({ tipo: 'cerrado' });
@@ -69,6 +93,7 @@ export function RecorteDePieza({ pieza, fotoUrl, marca, metodo, nombre, alGuarda
     if (!pieza.recorte_url || !guardado) return;
     setError(null);
     setFondo(guardado.fondo);
+    setPosicion(guardado.posicion ?? POSICION_INICIAL_DEL_RECORTE);
     setFase({ tipo: 'eligiendo', png: null, metodo: guardado.metodo, url: pieza.recorte_url });
   }
 
@@ -97,7 +122,8 @@ export function RecorteDePieza({ pieza, fotoUrl, marca, metodo, nombre, alGuarda
   }
 
   if (fase.tipo === 'eligiendo') {
-    const sinCambios = fase.png === null && guardado?.fondo === fondo;
+    const sinCambios = fase.png === null && guardado?.fondo === fondo && mismaPosicionDeRecorte(guardado?.posicion, posicion);
+    const porcentaje = Math.round(posicion.escala * 100);
     return (
       <div className="space-y-3 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
         <p className="text-sm font-semibold">Elige el fondo de tu marca</p>
@@ -120,15 +146,66 @@ export function RecorteDePieza({ pieza, fotoUrl, marca, metodo, nombre, alGuarda
             );
           })}
         </div>
+        <fieldset className="space-y-2 border-t border-stone-200 pt-3">
+          <legend className="text-sm font-semibold">Posición y tamaño</legend>
+          <p className="text-xs text-stone-500">Arrastra el producto en la imagen o usa estos controles.</p>
+          <label className="flex items-center gap-3 text-sm">
+            <span className="w-16 shrink-0">Tamaño</span>
+            <input
+              type="range"
+              className="min-w-0 flex-1"
+              min={ESCALA_MINIMA_DEL_RECORTE * 100}
+              max={ESCALA_MAXIMA_DEL_RECORTE * 100}
+              step={5}
+              value={porcentaje}
+              aria-valuetext={`${porcentaje} %`}
+              onChange={(e) => ajustar({ escala: Number(e.target.value) / 100 })}
+            />
+            <span className="w-12 shrink-0 text-right tabular-nums text-stone-600" aria-hidden="true">{porcentaje} %</span>
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-sm">Mover</span>
+            {([
+              ['Mover a la izquierda', '←', -PASO, 0],
+              ['Mover a la derecha', '→', PASO, 0],
+              ['Mover arriba', '↑', 0, -PASO],
+              ['Mover abajo', '↓', 0, PASO],
+            ] as const).map(([nombre, flecha, dx, dy]) => (
+              <button
+                key={nombre}
+                type="button"
+                aria-label={nombre}
+                onClick={() => mover(dx, dy)}
+                disabled={
+                  (dx < 0 && posicion.x <= -DESPLAZAMIENTO_MAXIMO_DEL_RECORTE)
+                  || (dx > 0 && posicion.x >= DESPLAZAMIENTO_MAXIMO_DEL_RECORTE)
+                  || (dy < 0 && posicion.y <= -DESPLAZAMIENTO_MAXIMO_DEL_RECORTE)
+                  || (dy > 0 && posicion.y >= DESPLAZAMIENTO_MAXIMO_DEL_RECORTE)
+                }
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-white text-base ring-1 ring-stone-300 hover:ring-stone-500 disabled:opacity-40"
+              >
+                <span aria-hidden="true">{flecha}</span>
+              </button>
+            ))}
+            <Boton
+              tamano="sm"
+              variante="fantasma"
+              disabled={mismaPosicionDeRecorte(posicion, POSICION_INICIAL_DEL_RECORTE)}
+              onClick={() => setPosicion(POSICION_INICIAL_DEL_RECORTE)}
+            >
+              Centrar
+            </Boton>
+          </div>
+        </fieldset>
         {fase.aviso && <Aviso tono="atencion">{fase.aviso}</Aviso>}
         <div className="flex flex-wrap gap-2">
           <Boton
             tamano="sm"
             cargando={ocupado}
             disabled={sinCambios}
-            onClick={() => void guardar(fase.png ? { png: fase.png, metodo: fase.metodo, fondo } : { fondo })}
+            onClick={() => void guardar(fase.png ? { png: fase.png, metodo: fase.metodo, fondo, posicion } : { fondo, posicion })}
           >
-            Guardar este fondo
+            Guardar
           </Boton>
           <Boton tamano="sm" variante="fantasma" disabled={ocupado} onClick={() => { soltarUrlTemporal(); setFase({ tipo: 'cerrado' }); }}>
             Cancelar
@@ -145,7 +222,7 @@ export function RecorteDePieza({ pieza, fotoUrl, marca, metodo, nombre, alGuarda
         {guardado && pieza.recorte_url ? (
           <>
             <Boton tamano="sm" variante="secundario" onClick={cambiarFondo} icono={<span aria-hidden="true">◐</span>}>
-              Cambiar fondo
+              Ajustar fondo y tamaño
             </Boton>
             <Boton tamano="sm" variante="fantasma" cargando={ocupado} onClick={() => void guardar(null)}>
               Quitar recorte
