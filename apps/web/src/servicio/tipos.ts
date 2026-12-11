@@ -93,6 +93,8 @@ export interface Situacion {
   escenas?: Record<string, EscenaConUrl[]>;
   /** Productos guardados sin imagen: producto_id → la foto que el dueño subió después. */
   fotos_subidas?: Record<string, string>;
+  /** Productos guardados sin imagen: producto_id → la imagen creada con IA que eligió como foto. */
+  fotos_con_ia?: Record<string, string>;
   /** Productos guardados sin imagen: producto_id → cuántas veces buscó fotos en internet. */
   busquedas_de_fotos?: Record<string, number>;
 }
@@ -105,11 +107,13 @@ export const SITUACION_VACIA: Situacion = {
 /** US-CRE-21: el negocio con la foto de la marca en lugar de la del dueño, donde el dueño la aprobó. */
 export function conFotosDeLaMarca(negocio: NegocioGuardado, situacion: Situacion): NegocioGuardado {
   const subidas = situacion.fotos_subidas ?? {};
-  if (Object.keys(situacion.fotos_de_la_marca).length === 0 && Object.keys(subidas).length === 0) return negocio;
+  const conIa = situacion.fotos_con_ia ?? {};
+  if ([situacion.fotos_de_la_marca, subidas, conIa].every((f) => Object.keys(f).length === 0)) return negocio;
   return {
     ...negocio,
     productos: negocio.productos.map((p) => {
-      const deLaMarca = situacion.fotos_de_la_marca[p.id];
+      // La de internet o la creada con IA se muestran como imagen ilustrativa.
+      const deLaMarca = situacion.fotos_de_la_marca[p.id] ?? conIa[p.id];
       if (deLaMarca) return { ...p, foto_url: deLaMarca, foto_ilustrativa: true };
       return p.foto_url || !subidas[p.id] ? p : { ...p, foto_url: subidas[p.id]! };
     }),
@@ -182,4 +186,6 @@ export interface Servicio extends Acceso {
   usarFotoEncontrada(negocioId: string, imagenId: string): Promise<ResultadoDeFoto>;
   /** Sube una foto del dueño para un producto que no tenía y la usa para la imagen de catálogo. */
   subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
+  /** Usa como foto del producto una imagen que creó con IA (para un producto sin foto). */
+  usarEscenaComoFoto(negocioId: string, escenaId: string): Promise<ResultadoDeFoto>;
 }

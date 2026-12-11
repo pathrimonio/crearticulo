@@ -631,7 +631,8 @@ export interface FotoDelProducto {
  */
 export function fotoParaDisenar<T extends FotoDelProducto>(fotos: T[]): T | null {
   const porFecha = [...fotos].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  const deLaMarca = porFecha.filter((f) => f.tipo === 'ilustrativa' && f.procedencia === 'internet' && f.aprobada === true).at(-1);
+  // La de internet o la creada con IA que el dueño eligió (la más reciente) gana a la suya.
+  const deLaMarca = porFecha.filter((f) => f.tipo === 'ilustrativa' && (f.procedencia === 'internet' || f.procedencia === 'ia') && f.aprobada === true).at(-1);
   return deLaMarca ?? porFecha.find((f) => f.tipo === 'original') ?? null;
 }
 

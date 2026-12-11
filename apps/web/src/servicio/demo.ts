@@ -232,6 +232,7 @@ export function crearServicioDemo(
   const recortes = new Map<string, string>();
   // Las fotos que el dueño sube después, también solo en la memoria de la página.
   const fotosSubidas = new Map<string, string>();
+  const fotosConIa = new Map<string, string>();
   const { pausa, simularFallo } = ajustes;
   const enCurso = new Set<string>();
   const acceso = crearAccesoDemo(almacen, ajustes.ingreso ?? null);
@@ -278,6 +279,7 @@ export function crearServicioDemo(
       escenas: escenasPorProducto(),
       busquedas_de_fotos: { ...(estado.busquedas_de_fotos ?? {}) },
       fotos_subidas: Object.fromEntries(fotosSubidas),
+      fotos_con_ia: Object.fromEntries(fotosConIa),
     };
   }
 
@@ -588,7 +590,7 @@ export function crearServicioDemo(
       ? (esElNegocioDeEjemplo(alta) ? disenadorGrabado.rehecha : composicionDeRespaldo(feedback))
       : (esElNegocioDeEjemplo(alta) ? disenadorGrabado.piezas[indice] : composicionDeRespaldo(undefined));
     // En la demo la foto no viaja al modelo: la respuesta ya está grabada.
-    const tieneFoto = Boolean(producto.foto_url) || fotosSubidas.has(producto.id) || estado.imagenes_encontradas.some((i) => i.producto_id === producto.id && i.estado === 'aprobada') || piezasVigentes(estado.piezas).some((p) => p.producto_id === producto.id && p.composicion.origen !== 'sin_foto');
+    const tieneFoto = Boolean(producto.foto_url) || fotosSubidas.has(producto.id) || fotosConIa.has(producto.id) || estado.imagenes_encontradas.some((i) => i.producto_id === producto.id && i.estado === 'aprobada') || piezasVigentes(estado.piezas).some((p) => p.producto_id === producto.id && p.composicion.origen !== 'sin_foto');
     const falla = simularFallo === 'imagen' && indice === 0 && !feedback;
     const cliente = falla
       ? { async completar(): Promise<string> { throw new Error('el servicio de imágenes no respondió'); } }
@@ -990,6 +992,7 @@ export function crearServicioDemo(
       }
       imagen.estado = 'aprobada';
       registrar(imagen.id, 'aprobada', null, 'imagen_encontrada');
+      fotosConIa.delete(imagen.producto_id);
       return armarConFotoNueva(imagen.producto_id);
     },
     async subirFotoDeProducto(_negocioId, productoId, archivo) {
@@ -1002,7 +1005,17 @@ export function crearServicioDemo(
       for (const otra of estado.imagenes_encontradas) {
         if (otra.producto_id === productoId && otra.estado === 'aprobada') otra.estado = 'propuesta';
       }
+      fotosConIa.delete(productoId);
       return armarConFotoNueva(productoId);
+    },
+    async usarEscenaComoFoto(_negocioId, escenaId) {
+      const escena = estado.escenas.find((e) => e.id === escenaId);
+      if (!escena || escena.estado !== 'lista' || !escena.ruta) throw new Error('Esa imagen todavía no está lista.');
+      for (const otra of estado.imagenes_encontradas) {
+        if (otra.producto_id === escena.producto_id && otra.estado === 'aprobada') otra.estado = 'propuesta';
+      }
+      fotosConIa.set(escena.producto_id, escenaDeEjemplo(escena));
+      return armarConFotoNueva(escena.producto_id);
     },
   };
 }

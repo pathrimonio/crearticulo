@@ -509,6 +509,19 @@ describe('Productos guardados sin imagen en modo demo: buscar o subir una foto',
     expect(s.fotos_de_la_marca[producto.id]).toBe(elegida.imagen_url);
   });
 
+  it('en la revisión, el dueño crea una imagen con IA y la usa como foto del producto', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    let s = await esperarA(imagenesListas);
+    const producto = negocio.productos[9]!;
+    const piezaDe = (x: Situacion) => x.piezas.find((p) => p.producto_id === producto.id)!;
+    await servicio.generarEscena(negocio.id, producto.id, 'mesas decoradas para un cumpleaños');
+    s = await esperarA((x) => (x.escenas?.[producto.id]?.length ?? 0) === 1);
+    const creada = s.escenas![producto.id]![0]!;
+    expect(await servicio.usarEscenaComoFoto(negocio.id, creada.id)).toBe('rehaciendo');
+    s = await esperarA((x) => piezaDe(x).composicion.origen !== 'sin_foto' && x.ejecucion?.estado === 'espera_dueno');
+    expect(s.fotos_con_ia?.[producto.id]).toMatch(/^data:image/);
+  });
+
   it('tope de 3 búsquedas por producto', async () => {
     const { servicio, negocio, esperarA } = await hastaLasImagenes();
     await esperarA(imagenesListas);

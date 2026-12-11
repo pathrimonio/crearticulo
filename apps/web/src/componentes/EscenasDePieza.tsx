@@ -10,7 +10,7 @@ import { guardarIdea, leerIdea } from './ideaGuardada.ts';
  * el rubro, con su foto como referencia. Cada escena se cobra a la cuenta de
  * Google del dueño, por eso el botón dice cuánto cuesta y hay un tope de 3.
  */
-export function EscenasDePieza({ productoId, nombre, escenas, nivel, enUso, sinFoto, alCrear, alUsar }: {
+export function EscenasDePieza({ productoId, nombre, escenas, nivel, enUso, sinFoto, alCrear, alUsar, alAdjuntar }: {
   /** Para recordar la última idea que escribió para este producto. */
   productoId?: string;
   nombre: string;
@@ -21,6 +21,8 @@ export function EscenasDePieza({ productoId, nombre, escenas, nivel, enUso, sinF
   sinFoto: boolean;
   alCrear: (idea?: string) => Promise<void>;
   alUsar: (escenaId: string | null) => Promise<void>;
+  /** Producto sin foto: abre "Adjuntar imagen" en la misma tarjeta. */
+  alAdjuntar?: () => void;
 }) {
   const campoDeIdea = useId();
   const [abierto, setAbierto] = useState(false);
@@ -63,6 +65,21 @@ export function EscenasDePieza({ productoId, nombre, escenas, nivel, enUso, sinF
     } finally {
       setUsando(false);
     }
+  }
+
+  if (sinFoto && alAdjuntar) {
+    return (
+      <section aria-label={`Escenas con IA de ${nombre}`} className="space-y-2 border-t border-stone-100 pt-3">
+        <div className="flex items-baseline justify-between gap-2">
+          <h4 className="text-sm font-semibold">Escenas con IA</h4>
+          <span className="text-xs text-stone-500">Quedan {quedan} de {TOPE_DE_ESCENAS}</span>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-stone-500">Adjunta una imagen del producto para crear escenas.</p>
+          <Boton tamano="sm" variante="secundario" onClick={alAdjuntar}>Adjuntar imagen</Boton>
+        </div>
+      </section>
+    );
   }
 
   return (

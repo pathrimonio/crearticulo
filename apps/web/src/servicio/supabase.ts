@@ -74,15 +74,19 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
    * Productos guardados sin imagen: la última foto que subió el dueño de cada
    * producto, y cuántas veces buscó fotos en internet (cada búsqueda queda en costos_api).
    */
-  async function fotosAgregadas(negocioId: string): Promise<Pick<Situacion, 'fotos_subidas' | 'busquedas_de_fotos'>> {
+  async function fotosAgregadas(negocioId: string): Promise<Pick<Situacion, 'fotos_subidas' | 'fotos_con_ia' | 'busquedas_de_fotos'>> {
     const [{ data: fotos }, { data: busquedas }] = await Promise.all([
-      db.from('fotos').select('producto_id, ruta, created_at, productos!inner(negocio_id)')
-        .eq('productos.negocio_id', negocioId).eq('tipo', 'original').order('created_at'),
+      db.from('fotos').select('producto_id, ruta, tipo, procedencia, aprobada, created_at, productos!inner(negocio_id)')
+        .eq('productos.negocio_id', negocioId).in('tipo', ['original', 'ilustrativa']).order('created_at'),
       db.from('costos_api').select('producto_id').eq('negocio_id', negocioId).eq('agente', 'fotos').eq('servicio', 'tavily'),
     ]);
     const ultima = new Map<string, string>();
-    for (const foto of fotos ?? []) ultima.set(foto.producto_id as string, foto.ruta as string);
-    const rutas = [...ultima.values()];
+    const conIa = new Map<string, string>();
+    for (const foto of fotos ?? []) {
+      if (foto.tipo === 'original') ultima.set(foto.producto_id as string, foto.ruta as string);
+      else if (foto.procedencia === 'ia' && foto.aprobada === true) conIa.set(foto.producto_id as string, foto.ruta as string);
+    }
+    const rutas = [...ultima.values(), ...conIa.values()];
     const { data: firmadas } = rutas.length
       ? await db.storage.from(BUCKET).createSignedUrls(rutas, 60 * 60)
       : { data: [] as { path: string | null; signedUrl: string }[] };
@@ -92,11 +96,16 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const url = urlDe.get(ruta);
       if (url) fotos_subidas[productoId] = url;
     }
+    const fotos_con_ia: Record<string, string> = {};
+    for (const [productoId, ruta] of conIa) {
+      const url = urlDe.get(ruta);
+      if (url) fotos_con_ia[productoId] = url;
+    }
     const busquedas_de_fotos: Record<string, number> = {};
     for (const fila of busquedas ?? []) {
       if (fila.producto_id) busquedas_de_fotos[fila.producto_id] = (busquedas_de_fotos[fila.producto_id] ?? 0) + 1;
     }
-    return { fotos_subidas, busquedas_de_fotos };
+    return { fotos_subidas, fotos_con_ia, busquedas_de_fotos };
   }
 
   async function fotosFn<T = unknown>(cuerpo: Record<string, unknown>): Promise<T> {
@@ -518,6 +527,11 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       });
       for (const refrescar of refrescos) refrescar();
       return respuesta;
+    },
+    async usarEscenaComoFoto(negocioId, escenaId) {
+      const { resultado } = await fotosFn<{ resultado: ResultadoDeFoto }>({ accion: 'usar_escena', negocio_id: negocioId, escena_id: escenaId });
+      for (const refrescar of refrescos) refrescar();
+      return resultado;
     },
     async usarFotoEncontrada(negocioId, imagenId) {
       const { resultado } = await fotosFn<{ resultado: ResultadoDeFoto }>({ accion: 'usar', negocio_id: negocioId, imagen_id: imagenId });

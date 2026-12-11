@@ -65,4 +65,12 @@ describe('Instrucciones de la escena', () => {
     const textos = [0, 1, 2].map((anteriores) => instruccionesDeEscena({ ...transporte, anteriores }));
     expect(new Set(textos).size).toBe(3);
   });
+
+  it('sin foto del producto, la imagen sale del nombre, fiel al modelo y sin pedir una referencia', () => {
+    const texto = instruccionesDeEscena({ ...transporte, sinReferencia: true });
+    expect(texto).toMatch(/No hay foto de este producto/);
+    expect(texto).toMatch(/sin inventar logos/);
+    expect(texto).not.toMatch(/imagen adjunta/);
+    expect(instruccionesDeEscena(transporte)).toMatch(/imagen adjunta como referencia exacta/);
+  });
 });

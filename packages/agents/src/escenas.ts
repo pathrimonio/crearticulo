@@ -231,6 +231,8 @@ export interface DatosDeEscena {
   idea?: string | null;
   /** Cuántas escenas tiene ya el producto: elige el ambiente. */
   anteriores: number;
+  /** El producto no tiene foto: la imagen sale solo del nombre. */
+  sinReferencia?: boolean;
 }
 
 /** Las instrucciones para el modelo de imagen. La foto del producto va como referencia junto a ellas. */
@@ -244,7 +246,9 @@ export function instruccionesDeEscena(datos: DatosDeEscena): string {
   const frase = datos.negocio.frase?.trim();
   return [
     `Crea una fotografía publicitaria cuadrada y realista de "${datos.producto.nombre}", de ${datos.negocio.nombre}, un negocio de ${datos.negocio.rubro}.${frase ? ` El negocio se presenta así: "${frase}".` : ''}`,
-    `Usa la imagen adjunta como referencia exacta del ${datos.producto.tipo}: mantén su forma, colores, proporciones, etiquetas y detalles tal como son. No lo cambies, no lo dupliques y no inventes otro.`,
+    datos.sinReferencia
+      ? `No hay foto de este ${datos.producto.tipo}: muéstralo fiel y realista, como se ve en la vida real. Si el nombre trae una marca y un modelo, muéstralo como es ese modelo, sin inventar logos, letras ni detalles. Que se vea uno solo, completo y como protagonista.`
+      : `Usa la imagen adjunta como referencia exacta del ${datos.producto.tipo}: mantén su forma, colores, proporciones, etiquetas y detalles tal como son. No lo cambies, no lo dupliques y no inventes otro.`,
     guia
       ? `Diséñala ${guia.estilo}.`
       : `Diséñala como anuncian este mismo producto o servicio las empresas más reconocidas del rubro ${datos.negocio.rubro}.`,

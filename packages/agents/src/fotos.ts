@@ -2,9 +2,9 @@ import { z } from 'zod';
 import { consultaDeBusqueda } from './buscador.ts';
 
 /**
- * Fotos para productos guardados sin imagen. El dueño busca fotos en internet
- * (Tavily, como el Buscador) o sube la suya. Con la elegida se arma la imagen
- * de catálogo con la marca del negocio.
+ * Fotos para productos guardados sin imagen. El dueño adjunta una imagen:
+ * sube la suya, busca en internet (Tavily, como el Buscador) o la crea con IA.
+ * Con la elegida se arma la imagen de catálogo con la marca del negocio.
  */
 
 /** Búsquedas por producto: cada una gasta un crédito de Tavily. */
@@ -24,6 +24,8 @@ export const PedidoDeFotos = z.discriminatedUnion('accion', [
   }),
   z.object({ accion: z.literal('usar'), negocio_id: Id, imagen_id: Id }),
   z.object({ accion: z.literal('foto_lista'), negocio_id: Id, producto_id: Id }),
+  /** Usar como foto del producto una imagen que creó con IA. */
+  z.object({ accion: z.literal('usar_escena'), negocio_id: Id, escena_id: Id }),
 ]);
 export type PedidoDeFotos = z.infer<typeof PedidoDeFotos>;
 

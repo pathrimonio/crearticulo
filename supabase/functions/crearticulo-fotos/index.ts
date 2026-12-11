@@ -1,8 +1,9 @@
 // Fotos para productos guardados sin imagen. Lo llama la web del dueño con su
 // sesión desde la pantalla de imágenes. Dos caminos:
 //  - buscar: fotos en internet con Tavily (como el Buscador), para elegir una.
-//  - usar / foto_lista: la foto elegida, o la que el dueño subió, se usa para
-//    la imagen de catálogo con los colores y el diseño de su marca.
+//  - usar / foto_lista / usar_escena: la foto elegida en internet, la que el
+//    dueño subió o la que creó con IA se usa para la imagen de catálogo con
+//    los colores y el diseño de su marca.
 // Tope de búsquedas por producto; cada una queda anotada en costos_api.
 import {
   buscarEnTavily,
@@ -30,6 +31,24 @@ const PLANTILLA = 'catalogo-producto';
 const AGENTE = 'fotos';
 
 type Db = ReturnType<typeof supabaseServicio>;
+
+/** Deja de usar las imágenes creadas con IA que el producto tenía como foto. */
+async function soltarFotosConIa(db: Db, productoId: string, salvo?: string): Promise<void> {
+  let consulta = db.from('fotos').update({ aprobada: false })
+    .eq('producto_id', productoId).eq('tipo', 'ilustrativa').eq('procedencia', 'ia').eq('aprobada', true);
+  if (salvo) consulta = consulta.neq('id', salvo);
+  const { error: e } = await consulta;
+  if (e) throw e;
+}
+
+/** Deja de usar la foto de internet que el producto tenía en uso. */
+async function soltarFotosDeInternet(db: Db, productoId: string): Promise<void> {
+  const { data: enUso, error: e } = await db.from('imagenes_encontradas').update({ estado: 'propuesta' })
+    .eq('producto_id', productoId).eq('estado', 'aprobada').select('foto_id');
+  if (e) throw e;
+  const fotos = (enUso ?? []).map((a) => a.foto_id).filter((id): id is string => Boolean(id));
+  if (fotos.length > 0) await db.from('fotos').update({ aprobada: false }).in('id', fotos);
+}
 
 async function busquedasHechas(db: Db, productoId: string): Promise<number> {
   const { count, error: e } = await db.from('costos_api').select('id', { count: 'exact', head: true })
@@ -122,6 +141,7 @@ async function usar(
     const fotosAnteriores = (anteriores ?? []).map((a) => a.foto_id).filter((id): id is string => Boolean(id));
     if (fotosAnteriores.length > 0) await db.from('fotos').update({ aprobada: false }).in('id', fotosAnteriores);
 
+    await soltarFotosConIa(db, imagen.producto_id as string);
     const { error: e3 } = await db.from('imagenes_encontradas').update({ estado: 'aprobada', foto_id: foto.id }).eq('id', imagen.id);
     if (e3) throw e3;
     const { error: e4 } = await usuario.from('aprobaciones').insert({
@@ -145,14 +165,39 @@ async function fotoLista(db: Db, negocioId: string, productoId: string): Promise
   const foto = fotos?.[0];
   if (!foto) return error('No llegó la foto. Intenta subirla de nuevo.', 409);
 
-  // Si había una foto de internet en uso, la del dueño pasa adelante.
-  const { data: enUso, error: e2 } = await db.from('imagenes_encontradas').update({ estado: 'propuesta' })
-    .eq('producto_id', productoId).eq('estado', 'aprobada').select('foto_id');
-  if (e2) throw e2;
-  const fotosDeInternet = (enUso ?? []).map((a) => a.foto_id).filter((id): id is string => Boolean(id));
-  if (fotosDeInternet.length > 0) await db.from('fotos').update({ aprobada: false }).in('id', fotosDeInternet);
+  // Si había una foto de internet o creada con IA en uso, la del dueño pasa adelante.
+  await soltarFotosDeInternet(db, productoId);
+  await soltarFotosConIa(db, productoId);
 
   return json({ resultado: await armarImagen(db, negocioId, productoId, foto.id) });
+}
+
+/** Una imagen que el dueño creó con IA pasa a ser la foto del producto (como una de internet, marcada como ilustrativa). */
+async function usarEscena(db: Db, negocioId: string, escenaId: string): Promise<Response> {
+  const { data: escena, error: e0 } = await db.from('escenas').select('id, producto_id, estado, ruta')
+    .eq('id', escenaId).eq('negocio_id', negocioId).maybeSingle();
+  if (e0) throw e0;
+  if (!escena) return error('No encontré esa imagen', 404);
+  if (escena.estado !== 'lista' || !escena.ruta) return error('Esa imagen todavía no está lista.', 409);
+  const productoId = escena.producto_id as string;
+
+  const { data: existente, error: e1 } = await db.from('fotos').select('id')
+    .eq('producto_id', productoId).eq('ruta', escena.ruta).eq('procedencia', 'ia').limit(1);
+  if (e1) throw e1;
+  let fotoId = existente?.[0]?.id as string | undefined;
+  if (fotoId) {
+    const { error: e2 } = await db.from('fotos').update({ aprobada: true }).eq('id', fotoId);
+    if (e2) throw e2;
+  } else {
+    const { data: foto, error: e2 } = await db.from('fotos').insert({
+      producto_id: productoId, tipo: 'ilustrativa', ruta: escena.ruta, procedencia: 'ia', aprobada: true,
+    }).select('id').single();
+    if (e2) throw e2;
+    fotoId = foto.id as string;
+  }
+  await soltarFotosDeInternet(db, productoId);
+  await soltarFotosConIa(db, productoId, fotoId);
+  return json({ resultado: await armarImagen(db, negocioId, productoId, fotoId) });
 }
 
 /**
@@ -206,6 +251,8 @@ Deno.serve(async (req) => {
         return await usar(db, usuario, negocio.id, pedido.imagen_id);
       case 'foto_lista':
         return await fotoLista(db, negocio.id, pedido.producto_id);
+      case 'usar_escena':
+        return await usarEscena(db, negocio.id, pedido.escena_id);
     }
   } catch (e) {
     console.error('crearticulo-fotos', e);
