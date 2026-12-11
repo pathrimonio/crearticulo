@@ -18,6 +18,7 @@ import {
 } from '@crearticulo/agents';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
+import { costosDelPaso } from '../_shared/costos.ts';
 import { clienteModelo } from '../_shared/modelo.ts';
 import { fallarPaso, terminarPaso, tomarPaso } from '../_shared/pasos.ts';
 
@@ -103,7 +104,7 @@ Deno.serve(async (req) => {
     let llamadas = 0;
     let aviso: string | undefined;
     if (!foto) {
-      ({ composicion, llamadas } = await disenarPieza(entrada, null, clienteModelo('MODELO_RAPIDO')));
+      ({ composicion, llamadas } = await disenarPieza(entrada, null, clienteModelo('MODELO_RAPIDO', costosDelPaso(db, paso, 'disenador'))));
     } else {
       const mime = tipoDeImagen(foto.ruta);
       let imagen: ImagenParaModelo | null = null;
@@ -115,7 +116,7 @@ Deno.serve(async (req) => {
         }
       }
       if (imagen) {
-        const resultado = await disenarPieza(entrada, imagen, clienteModelo('MODELO_RAPIDO'));
+        const resultado = await disenarPieza(entrada, imagen, clienteModelo('MODELO_RAPIDO', costosDelPaso(db, paso, 'disenador')));
         ({ composicion, llamadas } = resultado);
         aviso = resultado.error;
       } else {

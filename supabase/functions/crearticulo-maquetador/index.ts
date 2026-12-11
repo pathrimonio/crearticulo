@@ -11,6 +11,7 @@ import {
 } from '@crearticulo/agents';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
+import { costosDelPaso } from '../_shared/costos.ts';
 import { clienteModelo } from '../_shared/modelo.ts';
 import { fallarPaso, terminarPaso, tomarPaso } from '../_shared/pasos.ts';
 
@@ -64,7 +65,7 @@ Deno.serve(async (req) => {
       productos: (productos ?? []).map((p) => ({ ...p, precio: p.precio === null ? null : Number(p.precio) })),
       tags: tagsDe,
     });
-    const { pies, llamadas, error: aviso } = await escribirPies(entrada, clienteModelo('MODELO_MARCA'));
+    const { pies, llamadas, error: aviso } = await escribirPies(entrada, clienteModelo('MODELO_MARCA', costosDelPaso(db, paso, 'maquetador')));
 
     // El pie de cada producto queda con su imagen vigente.
     for (const pieza of piezasVigentes((piezas ?? []) as { id: string; producto_id: string; created_at: string }[])) {

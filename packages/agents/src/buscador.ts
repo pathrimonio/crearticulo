@@ -17,9 +17,11 @@ import { pedirJsonValido } from './respuesta.ts';
  * De dónde sale la página:
  * 1. El enlace que pegó el dueño en el alta (no cuesta nada más que la
  *    llamada al modelo que resume la página).
- * 2. Si no pegó ninguno, un buscador web con API propia (Brave Search), solo
- *    si existe su clave. Sin clave, el Buscador no busca y el Redactor sigue
- *    con lo que sabe del modelo, marcado para confirmar.
+ * 2. Si no pegó ninguno, el buscador web Tavily con la marca y el modelo,
+ *    solo si existe su clave (TAVILY_API_KEY). Trae páginas y las fotos de
+ *    cada página, así cada foto llega con su fuente. Sin clave, el Buscador
+ *    no busca y el Redactor sigue con lo que sabe del modelo, marcado para
+ *    confirmar.
  *
  * No se usa la búsqueda de Google integrada en Gemini: sus condiciones no
  * dejan guardar lo encontrado ni seguir sus enlaces para leer las páginas.
@@ -315,7 +317,7 @@ export async function descargarImagen(url: string, pedir?: typeof fetch): Promis
 }
 
 // ---------------------------------------------------------------------------
-// Buscador web (opcional): Brave Search, solo con su clave
+// Buscador web (opcional): Tavily, solo con su clave
 // ---------------------------------------------------------------------------
 
 export interface ResultadoWeb {
@@ -337,55 +339,92 @@ export interface ImagenCandidata {
   de_la_marca: boolean;
 }
 
-const RespuestaWebBrave = z.object({
-  web: z.object({
-    results: z.array(z.object({ url: z.string(), title: z.string().default('') }).passthrough()).default([]),
-  }).optional(),
-}).passthrough();
+const ImagenDeTavily = z.union([
+  z.string(),
+  z.object({ url: z.string(), description: z.string().optional() }).passthrough(),
+]);
 
-const RespuestaImagenesBrave = z.object({
+const RespuestaTavily = z.object({
   results: z.array(z.object({
-    url: z.string().optional(),
-    title: z.string().default(''),
-    properties: z.object({ url: z.string().optional() }).passthrough().optional(),
+    url: z.string(),
+    title: z.string().nullish(),
+    images: z.array(ImagenDeTavily).nullish(),
   }).passthrough()).default([]),
+  usage: z.object({ credits: z.number().nonnegative() }).passthrough().nullish(),
 }).passthrough();
 
-export function resultadosWebDeBrave(json: unknown): ResultadoWeb[] {
-  const lectura = RespuestaWebBrave.safeParse(json);
-  if (!lectura.success) return [];
-  return (lectura.data.web?.results ?? [])
-    .filter((r) => esUrlPublica(r.url))
-    .map((r) => ({ url: r.url, titulo: r.title.slice(0, 200), dominio: dominioDe(r.url) }));
+export interface ImagenDeBusqueda {
+  imagen_url: string;
+  pagina_url: string;
+  pagina_titulo: string;
+  dominio: string;
 }
 
-export function imagenesDeBrave(json: unknown): { imagen_url: string; pagina_url: string; pagina_titulo: string; dominio: string }[] {
-  const lectura = RespuestaImagenesBrave.safeParse(json);
-  if (!lectura.success) return [];
-  return lectura.data.results.flatMap((r) => {
-    const imagen = r.properties?.url;
-    if (!imagen || !r.url || !esUrlPublica(imagen) || !esUrlPublica(r.url) || !pareceFotoDeProducto(imagen)) return [];
-    return [{ imagen_url: imagen, pagina_url: r.url, pagina_titulo: r.title.slice(0, 200), dominio: dominioDe(r.url) }];
-  });
+export interface ResultadoDeTavily {
+  paginas: ResultadoWeb[];
+  /** Solo las fotos que Tavily trae dentro de un resultado: así cada una tiene su página de origen. */
+  imagenes: ImagenDeBusqueda[];
+  /** Los créditos que cobró Tavily por el pedido. */
+  creditos: number;
 }
 
-/** Dos pedidos por producto: uno para encontrar su página y otro para sus fotos. */
-export const PEDIDOS_DE_BUSQUEDA_POR_PRODUCTO = 2;
+/**
+ * Lee la respuesta de Tavily. Las fotos sueltas (las de "images" arriba, sin
+ * página) no se usan: el dueño tiene que ver de dónde sale cada foto.
+ */
+export function leerRespuestaTavily(json: unknown): ResultadoDeTavily {
+  const lectura = RespuestaTavily.safeParse(json);
+  if (!lectura.success) return { paginas: [], imagenes: [], creditos: CREDITOS_POR_BUSQUEDA };
+  const paginas: ResultadoWeb[] = [];
+  const imagenes: ImagenDeBusqueda[] = [];
+  for (const r of lectura.data.results) {
+    if (!esUrlPublica(r.url)) continue;
+    const titulo = (r.title ?? '').slice(0, 200);
+    const dominio = dominioDe(r.url);
+    paginas.push({ url: r.url, titulo, dominio });
+    for (const imagen of r.images ?? []) {
+      const url = typeof imagen === 'string' ? imagen : imagen.url;
+      if (!esUrlPublica(url) || !pareceFotoDeProducto(url)) continue;
+      imagenes.push({ imagen_url: url, pagina_url: r.url, pagina_titulo: titulo, dominio });
+    }
+  }
+  return { paginas, imagenes, creditos: lectura.data.usage?.credits ?? CREDITOS_POR_BUSQUEDA };
+}
 
-export async function buscarEnBrave(
+/** Un pedido por producto: la búsqueda básica de Tavily cuesta 1 crédito y trae páginas y fotos. */
+export const PEDIDOS_DE_BUSQUEDA_POR_PRODUCTO = 1;
+export const CREDITOS_POR_BUSQUEDA = 1;
+export const URL_TAVILY = 'https://api.tavily.com/search';
+
+export async function buscarEnTavily(
   consulta: string,
   opciones: { clave: string; fetch?: typeof fetch },
-): Promise<{ paginas: ResultadoWeb[]; imagenes: ReturnType<typeof imagenesDeBrave> }> {
+): Promise<ResultadoDeTavily> {
   const pedir = opciones.fetch ?? fetch;
-  const cabeceras = { accept: 'application/json', 'x-subscription-token': opciones.clave };
-  const q = encodeURIComponent(consulta);
-  const [web, imagenes] = await Promise.all([
-    pedir(`https://api.search.brave.com/res/v1/web/search?q=${q}&count=8&safesearch=strict`, { headers: cabeceras }),
-    pedir(`https://api.search.brave.com/res/v1/images/search?q=${q}&count=12&safesearch=strict`, { headers: cabeceras }),
-  ]);
-  if (!web.ok) throw new Error(`El buscador web respondió ${web.status}`);
-  if (!imagenes.ok) throw new Error(`El buscador de imágenes respondió ${imagenes.status}`);
-  return { paginas: resultadosWebDeBrave(await web.json()), imagenes: imagenesDeBrave(await imagenes.json()) };
+  const respuesta = await pedir(URL_TAVILY, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${opciones.clave}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      query: consulta,
+      search_depth: 'basic',
+      topic: 'general',
+      max_results: 8,
+      include_images: true,
+      include_usage: true,
+      auto_parameters: false,
+    }),
+  });
+  if (!respuesta.ok) {
+    const motivo = respuesta.status === 401
+      ? 'la clave de Tavily no es válida'
+      : respuesta.status === 432 || respuesta.status === 433
+        ? 'se acabaron los créditos de Tavily'
+        : respuesta.status === 429
+          ? 'Tavily recibió demasiados pedidos seguidos'
+          : `Tavily respondió ${respuesta.status}`;
+    throw new Error(motivo);
+  }
+  return leerRespuestaTavily(await respuesta.json());
 }
 
 // ---------------------------------------------------------------------------

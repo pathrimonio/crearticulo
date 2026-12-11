@@ -1,6 +1,7 @@
 export * from './avance.ts';
 export * from './contraste.ts';
 export * from './colores.ts';
+export * from './costos.ts';
 export * from './coordinador.ts';
 export * from './errores.ts';
 export * from './errores-es.ts';

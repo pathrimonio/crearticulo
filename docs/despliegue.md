@@ -46,7 +46,7 @@ entidades de `aprobaciones` y deja que el bucket acepte WEBP. La descripción de
 cada producto usa la columna `notas_dueno`, que ya existía.
 
 Qué crea:
-- El schema `crearticulo` con 18 tablas, todas con RLS (incluye `imagenes_encontradas`).
+- El schema `crearticulo` con 20 tablas, todas con RLS (incluye `imagenes_encontradas`, `escenas` y `costos_api`). `costos_api` guarda una fila por llamada a Gemini (textos, escenas) o Tavily con su costo en dólares; el dueño solo lee lo suyo y escriben los agentes.
 - Funciones auxiliares solo dentro de `crearticulo`.
 - El bucket privado `crearticulo-fotos` (JPG, PNG y HEIC de hasta 10 MB) y dos
   políticas en `storage.objects` que solo miran ese bucket.
@@ -74,7 +74,7 @@ Funciones, con prefijo para no chocar con las del portal:
 - `crearticulo-taxonomo` (iteración 2): ordena el catálogo en secciones y tags. Solo la llama el coordinador. Usa `MODELO_RAPIDO`.
 - `crearticulo-redactor` (iteración 2): escribe la ficha de cada producto, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_MARCA`.
 - `crearticulo-disenador` (iteración 3): mira la foto original de cada producto y decide el encuadre, la luz, el color y el fondo de la marca, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_RAPIDO`, que ve imágenes.
-- `crearticulo-buscador` (US-CRE-21): para cada producto marcado como de marca comercial, lee la página del producto en el sitio de la marca (la que pegó el dueño o, si existe la clave de Brave, la que encuentra el buscador), propone sus fotos con la fuente y pasa sus datos al Redactor, que los marca por confirmar. Corre junto al Taxónomo; las fichas esperan a los dos. Solo la llama el coordinador. Usa `MODELO_RAPIDO`. Solo pide direcciones https públicas, sigue 3 redirecciones como mucho y no baja páginas de más de 2 MB ni fotos de más de 10 MB.
+- `crearticulo-buscador` (US-CRE-21): para cada producto marcado como de marca comercial, lee la página del producto en el sitio de la marca (la que pegó el dueño o, si existe la clave de Tavily, la que encuentra con la marca y el modelo), propone sus fotos con la fuente (las de la página y las que Tavily trae de cada resultado, siempre con su página de origen) y pasa sus datos al Redactor, que los marca por confirmar. Corre junto al Taxónomo; las fichas esperan a los dos. Solo la llama el coordinador. Usa `MODELO_RAPIDO`. Solo pide direcciones https públicas, sigue 3 redirecciones como mucho y no baja páginas de más de 2 MB ni fotos de más de 10 MB.
 - `crearticulo-maquetador` (iteración 4): escribe los pies de publicación de la portada, de cada sección y de cada producto, en una sola llamada. Si el modelo no responde, los arma con una plantilla. Solo la llama el coordinador. Usa `MODELO_MARCA`.
 
 La iteración 2 no cambia la base de datos: las tablas de categorías, tags y
@@ -125,7 +125,7 @@ Secretos que necesitan (Supabase → Edge Functions → Secrets):
 | `GEMINI_API_KEY` | Sí | La clave de Gemini de Google AI Studio. Es la misma que ya usan Pathcom y FormalIA (en Vercel del portal se llama igual), pero las funciones de Supabase no leen las variables de Vercel: hay que pegarla también aquí. |
 | `MODELO_MARCA` | No | Modelo para la marca y los textos. Si falta, se usa `gemini-3-flash-preview`, el mismo de Pathcom. |
 | `MODELO_RAPIDO` | No | Modelo para clasificar (desde la iteración 2). Si falta, se usa `gemini-flash-lite-latest`, el mismo de FormalIA. |
-| `BRAVE_SEARCH_API_KEY` | No | Solo si se contrata Brave Search API (US-CRE-21): busca la página y las fotos de un producto de marca cuando el dueño no pegó el enlace. Usa 2 pedidos por producto. Sin esta clave, el Buscador solo lee el enlace que pegó el dueño. |
+| `TAVILY_API_KEY` | No | Clave de Tavily (US-CRE-21): con la marca y el modelo busca la página y las fotos de un producto de marca cuando el dueño no pegó el enlace. Un pedido básico por producto (1 crédito, US$ 0.008; Tavily regala 1000 créditos al mes). Sin esta clave, el Buscador solo lee el enlace que pegó el dueño. |
 
 Como la clave es compartida, el gasto y los límites de Crearticulo se suman a
 los de Pathcom y FormalIA en el mismo proyecto de Google AI Studio. Conviene

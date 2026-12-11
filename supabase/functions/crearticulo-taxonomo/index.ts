@@ -4,6 +4,7 @@
 import { aplanarClasificacion, clasificarCatalogo, construirEntradaTaxonomo } from '@crearticulo/agents';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
+import { costosDelPaso } from '../_shared/costos.ts';
 import { clienteModelo } from '../_shared/modelo.ts';
 import { fallarPaso, terminarPaso, tomarPaso } from '../_shared/pasos.ts';
 
@@ -35,7 +36,7 @@ Deno.serve(async (req) => {
       lista.map((p) => ({ ...p, precio: p.precio === null ? null : Number(p.precio) })),
       marca?.tono_voz ?? null,
     );
-    const { clasificacion, llamadas } = await clasificarCatalogo(entrada, clienteModelo('MODELO_RAPIDO'));
+    const { clasificacion, llamadas } = await clasificarCatalogo(entrada, clienteModelo('MODELO_RAPIDO', costosDelPaso(db, paso, 'taxonomo')));
     const { categorias, categoriaDe, tagsDe } = aplanarClasificacion(clasificacion);
 
     // Si es un reintento, se reemplaza lo que haya dejado el intento anterior.
