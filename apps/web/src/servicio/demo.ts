@@ -622,6 +622,7 @@ export function crearServicioDemo(
         frase: datos.negocio.frase,
         rubro: datos.negocio.rubro,
         moneda: datos.negocio.moneda,
+        logo_url: logo && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(logo) : null,
         productos: datos.productos.map((p, i) => {
           const foto = fotos[i]?.[0];
           return {

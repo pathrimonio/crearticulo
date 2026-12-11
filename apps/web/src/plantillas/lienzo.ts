@@ -230,3 +230,24 @@ export async function dibujarPieza(
     return { blob: await enLienzo(null), sin_foto: debiaTenerFoto };
   }
 }
+
+/**
+ * El logo del negocio en PNG, para el sello del PDF. Pasar por un lienzo lo
+ * deja en un formato que el PDF lee, venga como venga, y lo achica si es muy
+ * grande. Si no se puede leer, null: el sello lleva las iniciales.
+ */
+export async function logoEnPng(url: string | null | undefined, ladoMaximo = 512): Promise<Uint8Array | null> {
+  if (!url) return null;
+  try {
+    const imagen = await cargarFoto(url);
+    const escala = Math.min(1, ladoMaximo / Math.max(imagen.naturalWidth, imagen.naturalHeight));
+    const lienzo = document.createElement('canvas');
+    lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * escala));
+    lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * escala));
+    lienzo.getContext('2d')!.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+    const blob = await new Promise<Blob | null>((resolver) => lienzo.toBlob(resolver, 'image/png'));
+    return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+  } catch {
+    return null;
+  }
+}

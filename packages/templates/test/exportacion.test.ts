@@ -1,5 +1,5 @@
 import { strFromU8, unzipSync } from 'fflate';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { escribirPies, clienteGrabado } from '@crearticulo/agents';
 import {
@@ -103,6 +103,26 @@ describe('HU10 c1: el PDF tiene portada, índice y una sección por categoría',
     const conImagen = await construirPdf(catalogo, { imagenes: { p0: jpeg, p1: new Uint8Array([1, 2, 3]) } });
     const sinImagen = await construirPdf(catalogo);
     expect(conImagen.length).toBeGreaterThan(sinImagen.length);
+  });
+
+  it('el sello lleva el logo del negocio y, si no se puede leer, sus iniciales', async () => {
+    const catalogo = await catalogoConPies();
+    // Un PNG de 1x1 píxel.
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const imagenesDeLaPortada = async (bytes: Uint8Array) => {
+      const pdf = await PDFDocument.load(bytes);
+      const recursos = pdf.getPage(0).node.Resources();
+      return recursos?.lookupMaybe(PDFName.of('XObject'), PDFDict)?.keys().length ?? 0;
+    };
+    for (const estilo of ['editorial', 'tecnico', 'cercano'] as const) {
+      const conEstilo = { ...catalogo, marca: { ...catalogo.marca, presentacion: { ...catalogo.marca.presentacion!, estilo } } };
+      const conLogo = await construirPdf(conEstilo, { logo: png });
+      const sinLogo = await construirPdf(conEstilo);
+      const logoDanado = await construirPdf(conEstilo, { logo: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2]) });
+      expect(await imagenesDeLaPortada(conLogo), estilo).toBeGreaterThan(0);
+      expect(await imagenesDeLaPortada(sinLogo), estilo).toBe(0);
+      expect(await imagenesDeLaPortada(logoDanado), estilo).toBe(0);
+    }
   });
 
   it('el texto se adapta a las fuentes del PDF sin perder las letras del español', () => {

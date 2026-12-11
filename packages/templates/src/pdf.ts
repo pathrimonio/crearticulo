@@ -126,6 +126,8 @@ interface Lienzo {
   fuentes: Fuentes;
   paleta: Paleta;
   estilo: EstiloDePresentacion;
+  /** El logo del negocio, si lo subió al iniciar. Es el sello de la marca; sin él, sus iniciales. */
+  logo?: PDFImage;
 }
 
 function escribir(pagina: PDFPage, lineas: string[], x: number, y: number, fuente: PDFFont, tamano: number, tinta: RGB, interlinea = 1.3): number {
@@ -175,8 +177,24 @@ function fondo(pagina: PDFPage, tinta: RGB) {
   pagina.drawRectangle({ x: 0, y: 0, width: ANCHO, height: ALTO, color: tinta });
 }
 
-/** El sello del negocio: sus iniciales sobre el acento, en círculo o cuadrado. */
+/**
+ * El sello del negocio, en círculo o cuadrado: su logo sobre blanco, para que
+ * se lea con sus propios colores, o sin logo sus iniciales sobre el acento.
+ */
 function sello(pagina: PDFPage, l: Lienzo, cx: number, cy: number, radio: number, cuadrado = false) {
+  if (l.logo) {
+    const blanco = rgb(1, 1, 1);
+    if (cuadrado) {
+      pagina.drawRectangle({ x: cx - radio, y: cy - radio, width: 2 * radio, height: 2 * radio, color: blanco });
+    } else {
+      pagina.drawCircle({ x: cx, y: cy, size: radio, color: blanco });
+    }
+    // El logo entra entero en el cuadrado inscrito del círculo, con aire alrededor.
+    const caja = radio * (cuadrado ? 1.6 : 1.3);
+    const { width, height } = l.logo.scaleToFit(caja, caja);
+    pagina.drawImage(l.logo, { x: cx - width / 2, y: cy - height / 2, width, height });
+    return;
+  }
   if (cuadrado) {
     pagina.drawRectangle({ x: cx - radio, y: cy - radio, width: 2 * radio, height: 2 * radio, color: l.paleta.acento });
   } else {
@@ -501,6 +519,19 @@ export interface OpcionesDePdf {
   imagenes?: Record<string, Uint8Array>;
   /** Para la portada; por defecto, la fecha de hoy. */
   fecha?: string;
+  /** El logo del negocio en PNG o JPEG. Si no llega o no se puede leer, el sello lleva las iniciales. */
+  logo?: Uint8Array | null;
+}
+
+/** Incrusta el logo, sea PNG o JPEG. Un logo que no se puede leer no frena el catálogo. */
+async function incrustarLogo(doc: PDFDocument, bytes: Uint8Array | null | undefined): Promise<PDFImage | undefined> {
+  if (!bytes || bytes.length === 0) return undefined;
+  const esPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+  try {
+    return esPng ? await doc.embedPng(bytes) : await doc.embedJpg(bytes);
+  } catch {
+    return undefined;
+  }
 }
 
 async function fuentesDe(doc: PDFDocument, catalogo: CatalogoExportable): Promise<Fuentes> {
@@ -522,7 +553,9 @@ export async function construirPdf(catalogo: CatalogoExportable, opciones: Opcio
   doc.setProducer('Crearticulo');
   doc.setLanguage('es');
   const estilo = catalogo.marca.presentacion?.estilo ?? 'editorial';
-  const l: Lienzo = { catalogo, fuentes: await fuentesDe(doc, catalogo), paleta: paletaDe(catalogo), estilo };
+  const l: Lienzo = {
+    catalogo, fuentes: await fuentesDe(doc, catalogo), paleta: paletaDe(catalogo), estilo, logo: await incrustarLogo(doc, opciones.logo),
+  };
   const fecha = opciones.fecha ?? new Date().toLocaleDateString('es-PE', { year: 'numeric', month: 'long' });
 
   const incrustadas = new Map<string, PDFImage>();

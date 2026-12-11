@@ -261,3 +261,36 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 800], ['celular',
     await capturar(page, `FIA-9-03-descargas-con-recorte${sufijo}`);
   });
 }
+
+test('FIA-8: la cabecera de la marca con el logo que el dueño subió al iniciar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?velocidad=rapida');
+  // Un logo de prueba, apaisado como muchos logos: un ícono y el nombre al lado.
+  const logo = Buffer.from(await page.evaluate(() => {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 480;
+    lienzo.height = 200;
+    const ctx = lienzo.getContext('2d')!;
+    ctx.fillStyle = '#7A2E3A';
+    ctx.beginPath();
+    ctx.arc(100, 100, 80, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F2C14E';
+    ctx.beginPath();
+    ctx.arc(100, 80, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#7A2E3A';
+    ctx.font = 'bold 64px Georgia, serif';
+    ctx.fillText('Pacha', 200, 125);
+    return lienzo.toDataURL('image/png').split(',')[1]!;
+  }), 'base64');
+  await llenarNegocio(page);
+  await page.getByLabel('Sí, quiero que la marca los respete').check();
+  await page.getByLabel('Logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  const cabecera = page.getByLabel('Cabecera de tu marca');
+  await expect(cabecera.getByRole('img', { name: 'Logo de Dulce Pacha' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await cabecera.screenshot({ path: 'capturas/FIA-8-07-cabecera-con-logo.png' });
+});
