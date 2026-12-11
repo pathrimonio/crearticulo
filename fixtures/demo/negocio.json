@@ -1,0 +1,22 @@
+{
+  "negocio": {
+    "nombre": "Dulce Pacha",
+    "frase": "Postres caseros de Arequipa, hechos con fruta de temporada",
+    "rubro": "Repostería",
+    "publico": "Familias y oficinas de Arequipa que celebran algo",
+    "moneda": "PEN",
+    "redes_sociales": { "instagram": "@dulcepacha", "whatsapp": "+51 900 000 000" }
+  },
+  "productos": [
+    { "nombre": "Torta de chocolate con fudge", "precio": 75 },
+    { "nombre": "Pie de manzana", "precio": 48 },
+    { "nombre": "Cheesecake de maracuyá", "precio": 62 },
+    { "nombre": "Alfajores de maicena (caja de 12)", "precio": 30 },
+    { "nombre": "Queso helado arequipeño (litro)", "precio": 22 },
+    { "nombre": "Tres leches de lúcuma", "precio": 58 },
+    { "nombre": "Brownies (caja de 6)", "precio": 27 },
+    { "nombre": "Chocotejas surtidas (caja de 10)", "precio": 35 },
+    { "nombre": "Torta helada de fresa", "precio": 55 },
+    { "nombre": "Galletas de avena y pasas (bolsa)", "precio": 15 }
+  ]
+}

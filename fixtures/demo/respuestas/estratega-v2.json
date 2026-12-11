@@ -1,0 +1,13 @@
+{
+  "paleta": [
+    { "hex": "#2E5E4E", "rol": "primario", "nombre": "Hoja de lúcuma" },
+    { "hex": "#F2C14E", "rol": "acento", "nombre": "Maracuyá" },
+    { "hex": "#F6D9CF", "rol": "secundario", "nombre": "Merengue rosado" },
+    { "hex": "#FFFDF8", "rol": "fondo", "nombre": "Leche" },
+    { "hex": "#22302B", "rol": "texto", "nombre": "Verde noche" }
+  ],
+  "tipografias": { "titulos": "Playfair Display", "cuerpo": "Lato" },
+  "tono_voz": "Fresco y cercano, con orgullo arequipeño. Habla de la fruta y de compartir.",
+  "estilo": "Fresco, natural y luminoso",
+  "justificacion": "Atiende el pedido de menos marrón: el verde hoja y el fondo leche dan una sensación más fresca y natural, y se mantiene el amarillo maracuyá como acento de fruta."
+}

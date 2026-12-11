@@ -1,0 +1,23 @@
+# Configuración local de Supabase para Crearticulo.
+project_id = "crearticulo"
+
+[api]
+schemas = ["public", "crearticulo"]
+extra_search_path = ["public", "extensions"]
+
+[auth]
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false
+
+[functions.crearticulo-coordinador]
+verify_jwt = true
+import_map = "./functions/deno.json"
+
+[functions.crearticulo-estratega]
+verify_jwt = true
+import_map = "./functions/deno.json"

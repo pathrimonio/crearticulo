@@ -1,0 +1,13 @@
+{
+  "paleta": [
+    { "hex": "#8C3B2E", "rol": "primario", "nombre": "Canela tostada" },
+    { "hex": "#F2C14E", "rol": "acento", "nombre": "Maracuyá" },
+    { "hex": "#E9B8A5", "rol": "secundario", "nombre": "Rosa sillar" },
+    { "hex": "#FFF8EE", "rol": "fondo", "nombre": "Crema" },
+    { "hex": "#3A2420", "rol": "texto", "nombre": "Cacao" }
+  ],
+  "tipografias": { "titulos": "Fraunces", "cuerpo": "Nunito" },
+  "tono_voz": "Cálido y de casa, como una vecina que te recomienda su postre favorito. Frases cortas y alegres.",
+  "estilo": "Artesanal, cálido y apetitoso",
+  "justificacion": "Los tonos canela y cacao evocan el horno y el chocolate, y el amarillo maracuyá aporta la fruta de temporada de la frase. Fraunces da un aire casero y elegante para celebraciones; Nunito se lee bien en el celular."
+}
