@@ -120,6 +120,8 @@ export const EntradaDisenador = z.object({
   producto: z.object({ tipo: z.enum(TIPOS_DE_OFERTA).default('producto'), nombre: z.string() }),
   /** Lo que pidió el dueño al rechazar la propuesta anterior (HU09). */
   feedback: z.string().optional(),
+  /** La propuesta que el dueño pidió cambiar: la nueva tiene que verse distinta. */
+  anterior: PropuestaDeImagen.pick({ encuadre: true, ajustes: true, fondo: true }).optional(),
 });
 export type EntradaDisenador = z.infer<typeof EntradaDisenador>;
 
@@ -128,7 +130,10 @@ export function construirEntradaDisenador(datos: {
   marca: { estilo: string | null; paleta: { rol: string; hex: string }[] };
   producto: { tipo?: string | null; nombre: string };
   feedback?: string | null;
+  /** La composición de la pieza que el dueño pidió rehacer. */
+  anterior?: unknown;
 }): EntradaDisenador {
+  const anterior = Composicion.safeParse(datos.anterior);
   return EntradaDisenador.parse({
     negocio: { nombre: datos.negocio.nombre, rubro: datos.negocio.rubro },
     marca: {
@@ -137,6 +142,9 @@ export function construirEntradaDisenador(datos: {
     },
     producto: { tipo: datos.producto.tipo === 'servicio' ? 'servicio' : 'producto', nombre: datos.producto.nombre },
     feedback: datos.feedback?.trim() || undefined,
+    anterior: anterior.success
+      ? { encuadre: anterior.data.encuadre, ajustes: anterior.data.ajustes, fondo: anterior.data.fondo }
+      : undefined,
   });
 }
 
@@ -157,8 +165,37 @@ Reglas:
 - Los ajustes son suaves: corrigen una foto oscura, apagada o con luz amarilla, pero no cambian el color real del producto. 1 y 0 dejan la foto como está.
 - Si es un servicio y la foto muestra el lugar o a personas, encuadra la experiencia, no a una persona en primer plano.
 - En "avisos" pon solo problemas reales: foto borrosa, muy oscura, el producto cortado, otra cosa ocupa el cuadro, hay texto o una marca de agua, o se ve la cara de una persona. Si no hay, deja la lista vacía.
-- Si hay un comentario del dueño sobre la propuesta anterior, atiéndelo.
+- Si hay un comentario del dueño sobre la propuesta anterior, atiéndelo, y haz que la nueva se vea distinta a simple vista: cambia el encuadre (zoom o centro), el fondo o los ajustes según lo que pidió. No repitas la propuesta anterior.
+- No puedes cambiar lo que aparece en la foto: no pones otros lugares o paisajes detrás, no agregas ni quitas objetos o personas y no cambias el ángulo de la cámara. Si el comentario pide algo así, haz el cambio posible más cercano y explícalo en "avisos" en una frase: qué no se puede con esta foto y que puede subir una foto que ya lo muestre.
 - Escribe en español neutro.`;
+
+type PartesVisibles = Pick<PropuestaDeImagen, 'encuadre' | 'ajustes' | 'fondo'>;
+
+function describirPropuesta(p: PartesVisibles): string {
+  return `zoom ${p.encuadre.zoom}, centro (${p.encuadre.centro_x}, ${p.encuadre.centro_y}), ` +
+    `brillo ${p.ajustes.brillo}, contraste ${p.ajustes.contraste}, saturación ${p.ajustes.saturacion}, ` +
+    `calidez ${p.ajustes.calidez}, fondo ${p.fondo}`;
+}
+
+/**
+ * Si una propuesta nueva se nota distinta de la anterior. Diferencias más
+ * chicas que estas no se ven en el cuadrado del catálogo, y el dueño siente que
+ * pedir otra no hizo nada.
+ */
+export function seNotaElCambio(nueva: PartesVisibles, anterior: PartesVisibles): boolean {
+  const distinto = (a: number, b: number, umbral: number) => Math.abs(a - b) >= umbral - 1e-9;
+  return nueva.fondo !== anterior.fondo
+    || distinto(nueva.encuadre.zoom, anterior.encuadre.zoom, 0.15)
+    || distinto(nueva.encuadre.centro_x, anterior.encuadre.centro_x, 0.08)
+    || distinto(nueva.encuadre.centro_y, anterior.encuadre.centro_y, 0.08)
+    || distinto(nueva.ajustes.brillo, anterior.ajustes.brillo, 0.1)
+    || distinto(nueva.ajustes.contraste, anterior.ajustes.contraste, 0.1)
+    || distinto(nueva.ajustes.saturacion, anterior.ajustes.saturacion, 0.15)
+    || distinto(nueva.ajustes.calidez, anterior.ajustes.calidez, 0.08);
+}
+
+export const AVISO_SIN_CAMBIO_VISIBLE =
+  'Con esta foto no encontramos un cambio que se note más. Si subes otra foto, podemos probar con ella.';
 
 export function mensajeDisenador(entrada: EntradaDisenador): string {
   return [
@@ -166,6 +203,7 @@ export function mensajeDisenador(entrada: EntradaDisenador): string {
     `Estilo de la marca: ${entrada.marca.estilo}`,
     `Colores que puedes usar de fondo: ${entrada.marca.fondos.map((c) => `${c.rol} ${c.hex}`).join(', ')}`,
     `${entrada.producto.tipo === 'servicio' ? 'Servicio' : 'Producto'}: ${entrada.producto.nombre}`,
+    entrada.anterior ? `Tu propuesta anterior, que el dueño pidió cambiar: ${describirPropuesta(entrada.anterior)}` : '',
     entrada.feedback ? `Comentario del dueño sobre la propuesta anterior: ${entrada.feedback}` : '',
     'La foto va adjunta. Decide el encuadre, los ajustes y el fondo.',
   ].filter(Boolean).join('\n\n');
@@ -205,6 +243,10 @@ export async function disenarPieza(
       });
     }
   });
+  const anterior = entrada.anterior;
+  // Una propuesta válida pero casi igual a la que el dueño pidió cambiar: se
+  // vuelve a pedir, y si no aparece otra mejor se usa con un aviso.
+  let casiIgual: PropuestaDeImagen | null = null;
 
   // Un intento y hasta 2 reintentos (HU07 criterio 3). Si la respuesta no
   // cumple, el reintento le dice al modelo qué falló.
@@ -235,10 +277,21 @@ export async function disenarPieza(
       continue;
     }
     const resultado = esquema.safeParse(datos);
+    if (resultado.success && anterior && !seNotaElCambio(resultado.data, anterior)) {
+      casiIgual = resultado.data;
+      ultimoError = 'la propuesta era casi igual a la anterior';
+      correccion = '\n\nTu respuesta anterior se ve casi igual a la propuesta que el dueño pidió cambiar. ' +
+        'Cambia de forma que se note el encuadre (zoom o centro), el fondo o los ajustes, según su comentario. Responde solo con el JSON.';
+      continue;
+    }
     if (resultado.success) return { composicion: { ...resultado.data, origen: 'agente' }, llamadas };
     const errores = describirErrores(resultado.error);
     ultimoError = errores.join('; ');
     correccion = `\n\nTu respuesta anterior no cumplió estas reglas:\n- ${errores.join('\n- ')}\nResponde de nuevo solo con el JSON corregido.`;
+  }
+  if (casiIgual) {
+    const avisos = [...casiIgual.avisos.filter((a) => a !== AVISO_SIN_CAMBIO_VISIBLE), AVISO_SIN_CAMBIO_VISIBLE].slice(-5);
+    return { composicion: { ...casiIgual, avisos, origen: 'agente' }, llamadas, error: ultimoError };
   }
   return {
     composicion: composicionOriginal('respaldo', 'No pudimos analizar la foto, así que la dejamos como la subiste.'),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { crearAccesoDemo } from './acceso-demo.ts';
-import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, problemaConContrasena, traducirErrorDeAcceso } from './acceso.ts';
+import { CAMINOS_DE_INGRESO, leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, problemaConContrasena, traducirErrorDeAcceso } from './acceso.ts';
 
 function almacenEnMemoria() {
   const datos = new Map<string, string>();
@@ -12,11 +12,18 @@ function almacenEnMemoria() {
 }
 
 describe('ajustes públicos de Supabase Auth', () => {
-  it('muestra Google solo cuando el proveedor está activo', () => {
+  it('por ahora solo correo y contraseña: Google y el enlace están apagados', () => {
+    expect(CAMINOS_DE_INGRESO).toEqual({ google: false, enlace: false });
     expect(leerAjustesDeAuth({ external: { google: true, email: true }, mailer_autoconfirm: false, disable_signup: false }))
-      .toEqual({ google: true, confirmarCorreo: true, registroAbierto: true });
-    expect(leerAjustesDeAuth({ external: { google: false }, mailer_autoconfirm: true, disable_signup: true }))
-      .toEqual({ google: false, confirmarCorreo: false, registroAbierto: false });
+      .toEqual({ google: false, enlace: false, confirmarCorreo: true, registroAbierto: true });
+  });
+
+  it('encendido, muestra Google solo cuando el proveedor está activo', () => {
+    const todo = { google: true, enlace: true };
+    expect(leerAjustesDeAuth({ external: { google: true, email: true }, mailer_autoconfirm: false, disable_signup: false }, todo))
+      .toEqual({ google: true, enlace: true, confirmarCorreo: true, registroAbierto: true });
+    expect(leerAjustesDeAuth({ external: { google: false }, mailer_autoconfirm: true, disable_signup: true }, todo))
+      .toEqual({ google: false, enlace: true, confirmarCorreo: false, registroAbierto: false });
   });
 
   it('si la respuesta no se entiende, oculta Google', () => {

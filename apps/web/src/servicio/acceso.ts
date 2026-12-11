@@ -1,11 +1,22 @@
 /**
- * Ingreso a Crearticulo: Google, correo y contraseña, o enlace por correo.
+ * Ingreso a Crearticulo: correo y contraseña. Google y el enlace por correo
+ * están programados pero apagados (CAMINOS_DE_INGRESO).
  * Las cuentas son las del proyecto de Supabase del portal.
  */
 
+/**
+ * Caminos de ingreso encendidos en la pantalla. Por ahora solo correo y
+ * contraseña (pedido del dueño del proyecto, 11 dic 2026). El código de Google
+ * y del enlace por correo sigue aquí: para volver a mostrarlos, cambiar a true.
+ * Google además necesita el proveedor activo en Supabase.
+ */
+export const CAMINOS_DE_INGRESO = { google: false, enlace: false } as const;
+
 export interface OpcionesDeIngreso {
-  /** El proveedor Google está activo en Supabase Auth. */
+  /** Mostrar "Continuar con Google": encendido aquí y proveedor activo en Supabase Auth. */
   google: boolean;
+  /** Mostrar "Prefiero recibir un enlace por correo". */
+  enlace: boolean;
   /** Al crear cuenta, Supabase pide confirmar el correo antes de entrar. */
   confirmarCorreo: boolean;
   /** Se pueden crear cuentas nuevas. */
@@ -13,14 +24,15 @@ export interface OpcionesDeIngreso {
 }
 
 /** Si no se pueden leer los ajustes, se ocultan Google y el registro no cambia. */
-export const OPCIONES_POR_DEFECTO: OpcionesDeIngreso = { google: false, confirmarCorreo: true, registroAbierto: true };
+export const OPCIONES_POR_DEFECTO: OpcionesDeIngreso = { google: false, enlace: CAMINOS_DE_INGRESO.enlace, confirmarCorreo: true, registroAbierto: true };
 
 /** Lee la respuesta pública de /auth/v1/settings de Supabase. */
-export function leerAjustesDeAuth(ajustes: unknown): OpcionesDeIngreso {
-  if (!ajustes || typeof ajustes !== 'object') return OPCIONES_POR_DEFECTO;
+export function leerAjustesDeAuth(ajustes: unknown, caminos: { google: boolean; enlace: boolean } = CAMINOS_DE_INGRESO): OpcionesDeIngreso {
+  if (!ajustes || typeof ajustes !== 'object') return { ...OPCIONES_POR_DEFECTO, enlace: caminos.enlace };
   const a = ajustes as { external?: Record<string, unknown>; mailer_autoconfirm?: unknown; disable_signup?: unknown };
   return {
-    google: a.external?.google === true,
+    google: caminos.google && a.external?.google === true,
+    enlace: caminos.enlace,
     confirmarCorreo: a.mailer_autoconfirm !== true,
     registroAbierto: a.disable_signup !== true,
   };
