@@ -160,6 +160,19 @@ test('FIA-9: descargas del catálogo', async ({ page }) => {
   await descarga.path();
   await expect(descargas.getByRole('status')).toContainText('Descargaste');
   await capturar(page, 'FIA-9-02-pdf-descargado');
+
+  // HU08 y US-CRE-15: la pieza de un producto con el logo (o las iniciales) y los contactos.
+  await descargas.getByRole('button', { name: 'Agregar contactos' }).click();
+  await descargas.getByLabel('WhatsApp').fill('999 888 777');
+  await descargas.getByLabel('Instagram').fill('@dulcepacha');
+  await descargas.getByRole('button', { name: 'Guardar contactos' }).click();
+  const pieza = descargas.getByRole('region', { name: 'Publicita un producto' });
+  for (const [nombre, archivo] of [['Post cuadrado', 'post'], ['Historia', 'historia'], ['Ficha con detalles', 'ficha']] as const) {
+    await pieza.getByText(nombre, { exact: true }).click();
+    await expect(pieza.getByRole('img', { name: new RegExp(`^${nombre} de `) })).toBeVisible();
+    await pieza.scrollIntoViewIfNeeded();
+    await pieza.screenshot({ path: `capturas/FIA-9-04-pieza-${archivo}.png` });
+  }
 });
 
 test('FIA-8: las fichas con la presentación de cada rubro y la marca en el panel', async ({ page }) => {

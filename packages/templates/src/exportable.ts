@@ -10,6 +10,7 @@ import {
   type PropuestaMarca,
 } from '@crearticulo/agents';
 import type { Hoja } from './xlsx.ts';
+import { lineasDeContacto, type LineaDeContacto } from './contacto.ts';
 
 /**
  * HU10: el catálogo listo para descargar. Lo arman la web y las pruebas a partir
@@ -40,7 +41,8 @@ export interface SeccionExportable {
 }
 
 export interface CatalogoExportable {
-  negocio: { nombre: string; frase: string; rubro: string; moneda: string };
+  /** contacto: lo que el dueño dejó de WhatsApp y redes (US-CRE-15), ya limpio. */
+  negocio: { nombre: string; frase: string; rubro: string; moneda: string; contacto: LineaDeContacto[] };
   marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'> & { version: number; presentacion: Presentacion };
   portada: { pie: string };
   secciones: SeccionExportable[];
@@ -73,7 +75,13 @@ export function armarCatalogoExportable(datos: DatosParaExportar): CatalogoExpor
     return respaldo?.[tipo][id] ?? '';
   };
   const resultado: CatalogoExportable = {
-    negocio: { nombre: datos.negocio.nombre, frase: datos.negocio.frase, rubro: datos.negocio.rubro, moneda: datos.negocio.moneda },
+    negocio: {
+      nombre: datos.negocio.nombre,
+      frase: datos.negocio.frase,
+      rubro: datos.negocio.rubro,
+      moneda: datos.negocio.moneda,
+      contacto: lineasDeContacto(datos.negocio.redes_sociales),
+    },
     marca: {
       paleta: datos.marca.paleta,
       tipografias: datos.marca.tipografias,

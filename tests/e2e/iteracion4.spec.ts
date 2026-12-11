@@ -57,24 +57,30 @@ test('HU10 c1 y c4: el catálogo en PDF se descarga y queda registrado con la ve
   await expect(descargas.getByRole('status')).toContainText('Descargaste catalogo-dulce-pacha.pdf, con la versión 1 de tu marca.');
 });
 
-test('HU10 c2: un JPG cuadrado por producto y una hoja con una fila por ficha', async ({ page }) => {
+/** El ancho y el alto de un JPG, leídos por el navegador. */
+async function medidas(page: Page, jpg: Uint8Array): Promise<number[]> {
+  return page.evaluate(async (base64) => {
+    const imagen = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
+    return [imagen.width, imagen.height];
+  }, Buffer.from(jpg).toString('base64'));
+}
+
+test('HU10 c2: un post cuadrado y una historia por producto, y una hoja con una fila por ficha', async ({ page }) => {
   await hastaLasDescargas(page);
 
   const zip = await bajar(page, 'Descargar imágenes (JPG)');
   expect(zip.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-imagenes.zip');
   const archivos = unzipSync(new Uint8Array(zip.bytes));
-  const jpgs = Object.keys(archivos).filter((n) => n.endsWith('.jpg'));
-  expect(jpgs).toHaveLength(3);
-  for (const nombre of jpgs) {
+  const posts = Object.keys(archivos).filter((n) => n.endsWith('.jpg') && !n.includes('/'));
+  const historias = Object.keys(archivos).filter((n) => n.startsWith('historias/') && n.endsWith('.jpg'));
+  expect(posts).toHaveLength(3);
+  expect(historias).toHaveLength(3);
+  for (const nombre of [...posts, ...historias]) {
     const jpg = archivos[nombre]!;
     expect([jpg[0], jpg[1]]).toEqual([0xff, 0xd8]);
   }
-  // El ancho y el alto de un JPG van en su marcador SOF: 1080 x 1080.
-  const tamano = await page.evaluate(async (base64) => {
-    const imagen = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
-    return [imagen.width, imagen.height];
-  }, Buffer.from(archivos[jpgs[0]!]!).toString('base64'));
-  expect(tamano).toEqual([1080, 1080]);
+  expect(await medidas(page, archivos[posts[0]!]!)).toEqual([1080, 1080]);
+  expect(await medidas(page, archivos[historias[0]!]!)).toEqual([1080, 1920]);
   expect(strFromU8(archivos['textos-para-redes.txt']!)).toContain('Mesa de postres para eventos');
 
   const xlsx = await bajar(page, 'Descargar lista en Excel');
@@ -98,6 +104,33 @@ test('HU10 c3: cada producto y cada página tiene su texto para redes, con su JP
   const torta = descargas.getByRole('article', { name: 'Texto de Torta de chocolate con fudge' });
   const { descarga } = await bajar(page, torta.getByRole('button', { name: 'Descargar su JPG' }));
   expect(descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-torta-de-chocolate-con-fudge.jpg');
+});
+
+test('HU08 y US-CRE-15: una pieza de un producto, en tres medidas, con los contactos del negocio', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  await expect(descargas).toContainText('Todavía no hay contactos');
+  await descargas.getByRole('button', { name: 'Agregar contactos' }).click();
+  await descargas.getByLabel('WhatsApp').fill('999 888 777');
+  await descargas.getByLabel('Instagram').fill('https://instagram.com/dulcepacha/');
+  await descargas.getByRole('button', { name: 'Guardar contactos' }).click();
+  const lista = descargas.getByRole('list', { name: 'Contactos que salen en las piezas' });
+  await expect(lista).toContainText('WhatsApp 999 888 777');
+  await expect(lista).toContainText('Instagram @dulcepacha');
+
+  const pieza = descargas.getByRole('region', { name: 'Publicita un producto' });
+  await pieza.getByLabel('Producto o servicio').selectOption({ label: 'Pie de manzana' });
+  await expect(pieza.getByRole('img', { name: 'Post cuadrado de Pie de manzana' })).toBeVisible();
+  for (const [nombre, archivo, tamano] of [
+    ['Historia', 'catalogo-dulce-pacha-pie-de-manzana-historia.jpg', [1080, 1920]],
+    ['Ficha con detalles', 'catalogo-dulce-pacha-pie-de-manzana-ficha-con-detalles.jpg', [1080, 1350]],
+  ] as const) {
+    await pieza.getByText(nombre, { exact: true }).click();
+    await expect(pieza.getByRole('img', { name: `${nombre} de Pie de manzana` })).toBeVisible();
+    const { descarga, bytes } = await bajar(page, pieza.getByRole('button', { name: /^Descargar / }));
+    expect(descarga.suggestedFilename()).toBe(archivo);
+    expect(await medidas(page, new Uint8Array(bytes))).toEqual(tamano);
+  }
+  await expect(pieza).toContainText('Texto para Pie de manzana');
 });
 
 test('HU10: los datos sin confirmar se avisan antes de descargar', async ({ page }) => {
