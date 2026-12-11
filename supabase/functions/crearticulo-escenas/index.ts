@@ -2,7 +2,9 @@
 // un producto: un modelo de imagen de Gemini pone su producto en un ambiente
 // de su marca y su rubro, con la foto como referencia. Tope de 3 escenas por
 // producto (lo cuida también la base). El modelo depende del nivel de detalle
-// del negocio. También responde qué modelos de los niveles tiene la clave.
+// del negocio. Las escenas usan la clave de pago (GEMINI_API_KEY). También
+// responde qué modelos de los niveles tiene cada clave: las fichas con la
+// gratuita y las escenas con la de pago.
 import {
   aBase64,
   disponibilidadDeNiveles,
@@ -21,8 +23,8 @@ import {
 } from '@crearticulo/agents';
 import { supabaseDelUsuario, supabaseServicio } from '../_shared/clientes.ts';
 import { registrarCosto } from '../_shared/costos.ts';
-import { CORS, error, json, variable } from '../_shared/http.ts';
-import { modeloDeEscenas, modeloDeFichas, nivelDe } from '../_shared/modelo.ts';
+import { CORS, error, json } from '../_shared/http.ts';
+import { claveDeImagen, claveDeTexto, modeloDeEscenas, modeloDeFichas, nivelDe } from '../_shared/modelo.ts';
 
 const BUCKET = 'crearticulo-fotos';
 const FORMATOS_DE_REFERENCIA = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -44,14 +46,19 @@ Deno.serve(async (req) => {
   if (!sesion?.user) return error('Inicia sesión para continuar', 401);
 
   const cuerpo = await req.json().catch(() => ({})) as Record<string, unknown>;
-  const clave = variable('GEMINI_API_KEY');
+  const { clave } = claveDeImagen();
 
   if (cuerpo.accion === 'modelos') {
     try {
       const enUso = nivelesEnUso();
-      const modelos = await listarModelosGemini({ clave });
+      const texto = claveDeTexto();
+      const [deTexto, deImagen] = await Promise.all([
+        texto.gratuita ? listarModelosGemini({ clave: texto.clave }) : null,
+        listarModelosGemini({ clave }),
+      ]);
       return json({
-        disponibles: disponibilidadDeNiveles(modelos, enUso),
+        disponibles: disponibilidadDeNiveles(deTexto ?? deImagen, enUso, deImagen),
+        textos_gratis: texto.gratuita,
         modelos: Object.fromEntries(NIVELES_DE_DETALLE.map((n) => [n, { fichas: enUso[n].fichas.modelo, escenas: enUso[n].escenas.modelo }])),
       });
     } catch {

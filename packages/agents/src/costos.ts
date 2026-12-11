@@ -3,6 +3,9 @@
  * agente se anota con lo que usó (tokens, imágenes o créditos) y su costo en
  * dólares, para que el dueño vea cuánto cuesta su catálogo.
  *
+ * Los textos van con la clave gratuita de Gemini (proyecto sin facturación)
+ * y se anotan con costo 0 y gratuita = true; las imágenes van con la de pago.
+ *
  * Precios del nivel pagado, en dólares, leídos el 2026-12-11:
  * - Gemini: página de precios de Google AI Studio (prompts de hasta 200 mil
  *   tokens; la salida incluye lo que el modelo piensa).
@@ -27,6 +30,8 @@ export interface UsoDeModelo {
   tokens_entrada: number;
   /** Respuesta más lo que pensó: Google cobra los dos como salida. */
   tokens_salida: number;
+  /** Hecha con la clave gratuita de Gemini (proyecto sin facturación): no cuesta. */
+  gratuita?: boolean;
 }
 
 export interface PrecioDeModelo {
@@ -44,6 +49,7 @@ export interface PrecioDeModelo {
  * caen en "gemini-3-flash".
  */
 export const PRECIOS_GEMINI: Record<string, PrecioDeModelo> = {
+  'gemini-4-hydrogen': { entrada: 1.5, salida: 7.5 },
   'gemini-3.1-pro': { entrada: 2, salida: 12 },
   'gemini-3-pro-image': { entrada: 2, salida: 12, porImagen: 0.134 },
   'gemini-3.1-flash-lite-image': { entrada: 0.25, salida: 1.5, porImagen: 0.0336 },
@@ -70,6 +76,7 @@ const redondear = (usd: number) => Math.round(usd * 1_000_000) / 1_000_000;
 
 /** El costo de una llamada de texto a Gemini, o null si no conocemos el precio del modelo. */
 export function costoDeTextoGemini(uso: UsoDeModelo): number | null {
+  if (uso.gratuita) return 0;
   const precio = precioDeGemini(uso.modelo);
   if (!precio) return null;
   return redondear((uso.tokens_entrada * precio.entrada + uso.tokens_salida * precio.salida) / 1_000_000);
@@ -119,6 +126,8 @@ export interface CostoDeLlamada {
   tipo: TipoDeLlamada;
   modelo: string | null;
   costo_usd: number | null;
+  /** Hecha con la clave gratuita de Gemini. */
+  gratuita?: boolean;
   created_at: string;
 }
 
@@ -127,6 +136,8 @@ export interface ResumenDeCostos {
   llamadas: number;
   /** Llamadas cuyo modelo no tiene precio en la tabla: no suman al total. */
   sin_precio: number;
+  /** Llamadas hechas con la clave gratuita de Gemini: cuestan 0. */
+  gratuitas: number;
   por_servicio: { clave: string; nombre: string; usd: number; llamadas: number }[];
   por_agente: { clave: string; nombre: string; usd: number; llamadas: number }[];
 }
@@ -166,6 +177,7 @@ export function resumirCostos(costos: CostoDeLlamada[]): ResumenDeCostos {
     total_usd: redondear(costos.reduce((suma, c) => suma + (c.costo_usd ?? 0), 0)),
     llamadas: costos.length,
     sin_precio: costos.filter((c) => c.costo_usd === null).length,
+    gratuitas: costos.filter((c) => c.gratuita).length,
     por_servicio: agrupar(costos, (c) => `${c.servicio}:${c.tipo}`, NOMBRES_DE_SERVICIO),
     por_agente: agrupar(costos, (c) => c.agente, NOMBRES_DE_AGENTE),
   };

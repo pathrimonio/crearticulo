@@ -13,10 +13,27 @@ export const MODELOS_POR_DEFECTO = {
 } as const;
 
 /**
- * Cliente del modelo de IA: Gemini, con la clave de Google AI Studio que el
- * portal ya usa (secreto GEMINI_API_KEY). La clave vive solo en los secretos
- * de Supabase.
+ * Dos claves de Gemini, cada una en los secretos de Supabase:
+ * - GEMINI_API_KEY_GRATIS: de un proyecto de Google sin facturación. Escribe
+ *   todos los textos (marca, secciones, búsqueda, fichas, análisis de fotos y
+ *   pies para redes) en el nivel gratuito de la API.
+ * - GEMINI_API_KEY: la de pago (nivel 1). Solo genera imágenes (escenas).
+ * Si falta la gratuita, los textos usan la de pago y se anotan con su costo.
  */
+export interface ClaveDeGemini {
+  clave: string;
+  gratuita: boolean;
+}
+
+export function claveDeTexto(): ClaveDeGemini {
+  const gratis = Deno.env.get('GEMINI_API_KEY_GRATIS')?.trim();
+  return gratis ? { clave: gratis, gratuita: true } : { clave: variable('GEMINI_API_KEY'), gratuita: false };
+}
+
+export function claveDeImagen(): ClaveDeGemini {
+  return { clave: variable('GEMINI_API_KEY'), gratuita: false };
+}
+
 export function modeloElegido(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO): string {
   return Deno.env.get(variableDeModelo)?.trim() || MODELOS_POR_DEFECTO[variableDeModelo];
 }
@@ -24,12 +41,14 @@ export function modeloElegido(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO
 /** Avisa el uso de cada llamada, para anotar su costo en costos_api. */
 type AlUsar = (uso: UsoDeModelo) => void | Promise<void>;
 
+/** Los clientes de texto usan la clave gratuita y avisan si la llamada fue gratis. */
 export function clienteModelo(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO, alUsar?: AlUsar): ClienteModelo {
-  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo: modeloElegido(variableDeModelo), alUsar });
+  return clienteDelModelo(modeloElegido(variableDeModelo), alUsar);
 }
 
 export function clienteDelModelo(modelo: string, alUsar?: AlUsar): ClienteModelo {
-  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo, alUsar });
+  const { clave, gratuita } = claveDeTexto();
+  return clienteGemini({ clave, modelo, alUsar: alUsar && ((uso) => alUsar({ ...uso, gratuita })) });
 }
 
 /**

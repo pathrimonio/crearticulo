@@ -38,7 +38,8 @@ test('el dueño elige el nivel de detalle con su costo, crea una escena con IA y
   const niveles = page.getByRole('radiogroup', { name: 'Nivel de detalle' });
   await expect(niveles.getByRole('radio', { name: 'Detallado' })).toHaveAttribute('aria-checked', 'true');
   await expect(niveles).toContainText('Con 3 escenas, unos');
-  await expect(niveles).toContainText('gemini-3.1-pro-preview');
+  await expect(niveles).toContainText('gemini-4-hydrogen');
+  await expect(niveles).toContainText('Ficha: gratis');
   await niveles.getByRole('radio', { name: 'Máximo' }).click();
   await expect(niveles.getByRole('radio', { name: 'Máximo' })).toHaveAttribute('aria-checked', 'true');
 

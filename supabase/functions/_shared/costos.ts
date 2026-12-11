@@ -24,6 +24,8 @@ export interface FilaDeCosto extends DuenoDelCosto {
   imagenes?: number | null;
   creditos?: number | null;
   costo_usd: number | null;
+  /** Hecha con la clave gratuita de Gemini: no cuesta. */
+  gratuita?: boolean;
 }
 
 /**
@@ -44,7 +46,8 @@ export async function registrarCosto(db: SupabaseClient<any, any, any>, fila: Fi
       tokens_salida: fila.tokens_salida ?? null,
       imagenes: fila.imagenes ?? null,
       creditos: fila.creditos ?? null,
-      costo_usd: fila.costo_usd,
+      costo_usd: fila.gratuita ? 0 : fila.costo_usd,
+      gratuita: fila.gratuita ?? false,
       precios_del: COSTOS_REVISADOS_EL,
     });
     if (error) console.error('No se pudo anotar el costo', error.message);
@@ -53,7 +56,7 @@ export async function registrarCosto(db: SupabaseClient<any, any, any>, fila: Fi
   }
 }
 
-/** Para pasar a clienteModelo: anota cada llamada de texto a Gemini con su costo. */
+/** Para pasar a clienteModelo: anota cada llamada de texto a Gemini con su costo (0 si fue con la clave gratuita). */
 export function anotadorDeCostos(db: SupabaseClient<any, any, any>, dueno: DuenoDelCosto): (uso: UsoDeModelo) => Promise<void> {
   return (uso) => registrarCosto(db, {
     ...dueno,
@@ -62,7 +65,8 @@ export function anotadorDeCostos(db: SupabaseClient<any, any, any>, dueno: Dueno
     modelo: uso.modelo,
     tokens_entrada: uso.tokens_entrada,
     tokens_salida: uso.tokens_salida,
-    costo_usd: costoDeTextoGemini(uso),
+    costo_usd: uso.gratuita ? 0 : costoDeTextoGemini(uso),
+    gratuita: uso.gratuita ?? false,
   });
 }
 
