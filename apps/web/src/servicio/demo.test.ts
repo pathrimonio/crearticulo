@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AltaNegocio, edicionManualDisponible } from '@crearticulo/agents';
 import negocioDemo from '../../../../fixtures/demo/negocio.json';
 import { crearServicioDemo } from './demo.ts';
-import { SITUACION_VACIA, type Servicio, type Situacion } from './tipos.ts';
+import { SITUACION_VACIA, type FotosPorProducto, type Servicio, type Situacion } from './tipos.ts';
 
 function almacenEnMemoria() {
   const datos = new Map<string, string>();
@@ -13,9 +13,11 @@ function almacenEnMemoria() {
   };
 }
 
-async function preparar(simularFallo: 'no' | 'una_vez' | 'siempre' | 'ficha' = 'no', alta: unknown = negocioDemo) {
+type Fallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen';
+
+async function preparar(simularFallo: Fallo = 'no', alta: unknown = negocioDemo, fotos: FotosPorProducto = {}) {
   const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo });
-  const negocio = await servicio.crearNegocio(AltaNegocio.parse(alta), {});
+  const negocio = await servicio.crearNegocio(AltaNegocio.parse(alta), fotos);
   let ultima: Situacion = SITUACION_VACIA;
   const historial: Situacion[] = [];
   servicio.observar(negocio.id, (s) => { ultima = s; historial.push(s); });
@@ -99,8 +101,8 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
 
 const fichasListas = (s: Situacion) => s.ejecucion?.etapa === 'fichas' && s.ejecucion.estado === 'espera_dueno';
 
-async function hastaLasFichas(simularFallo: 'no' | 'ficha' = 'no', alta: unknown = negocioDemo) {
-  const preparado = await preparar(simularFallo, alta);
+async function hastaLasFichas(simularFallo: Fallo = 'no', alta: unknown = negocioDemo, fotos: FotosPorProducto = {}) {
+  const preparado = await preparar(simularFallo, alta, fotos);
   const s = await preparado.esperarA(esperaMarca);
   await preparado.servicio.aprobarMarca(preparado.negocio.id, propuesta(s).id);
   return preparado;
@@ -150,7 +152,6 @@ describe('Iteración 2 en modo demo: secciones, tags y fichas', () => {
     await servicio.fichasRevisadas(negocio.id);
     const s = await esperarA((x) => x.ejecucion?.etapa === 'imagenes');
     expect(s.pasos.filter((p) => p.agente === 'disenador')).toHaveLength(10);
-    expect(s.pasos.filter((p) => p.agente === 'disenador').every((p) => p.estado === 'en_cola')).toBe(true);
   });
 
   it('US-CRE-12: si una ficha no se puede escribir, el dueño reintenta solo esa, sin volver a empezar', async () => {
@@ -178,5 +179,74 @@ describe('Iteración 2 en modo demo: secciones, tags y fichas', () => {
     expect(s.catalogo.categorias.map((c) => c.nombre)).toEqual(['Productos', 'Servicios']);
     expect(s.catalogo.fichas).toHaveLength(3);
     expect(s.catalogo.fichas.every((f) => f.no_confirmados.length === 1)).toBe(true);
+  });
+});
+
+/** Fotos de prueba para los 9 productos; el servicio de eventos (el décimo) va sin foto. */
+const fotosDePrueba: FotosPorProducto = Object.fromEntries(
+  Array.from({ length: 9 }, (_, i) => [i, [new File(['foto'], `producto-${i}.jpg`, { type: 'image/jpeg' })]]),
+);
+
+const imagenesListas = (s: Situacion) => s.ejecucion?.etapa === 'revision_imagenes' && s.piezas.length === 10;
+
+async function hastaLasImagenes(simularFallo: Fallo = 'no') {
+  const preparado = await hastaLasFichas(simularFallo, negocioDemo, fotosDePrueba);
+  await preparado.esperarA(fichasListas);
+  await preparado.servicio.fichasRevisadas(preparado.negocio.id);
+  return preparado;
+}
+
+describe('Iteración 3 en modo demo: imágenes', () => {
+  it('HU07: cada producto recibe una pieza; sin foto, una pieza con los colores de la marca', async () => {
+    const { negocio, esperarA } = await hastaLasImagenes();
+    const s = await esperarA(imagenesListas);
+    expect(s.ejecucion?.estado).toBe('espera_dueno');
+    const deEventos = s.piezas.find((p) => p.producto_id === negocio.productos[9]!.id)!;
+    expect(deEventos.composicion.origen).toBe('sin_foto');
+    expect(s.piezas.filter((p) => p.composicion.origen === 'agente')).toHaveLength(9);
+    expect(s.piezas.every((p) => p.aprobada === null)).toBe(true);
+  });
+
+  it('HU07 criterio 3: si el modelo no responde, se usa la foto original', async () => {
+    const { negocio, esperarA } = await hastaLasImagenes('imagen');
+    const s = await esperarA(imagenesListas);
+    const primera = s.piezas.find((p) => p.producto_id === negocio.productos[0]!.id)!;
+    expect(primera.composicion.origen).toBe('respaldo');
+    expect(primera.composicion.encuadre.zoom).toBe(1);
+  });
+
+  it('HU09: aprobar, volver a la original y pedir otra; el catálogo se arma solo con todo decidido', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    let s = await esperarA(imagenesListas);
+    const piezaDe = (x: Situacion, i: number) => x.piezas.find((p) => p.producto_id === negocio.productos[i]!.id)!;
+
+    await servicio.decidirPieza(negocio.id, piezaDe(s, 0).id, 'aprobar');
+    await servicio.decidirPieza(negocio.id, piezaDe(s, 1).id, 'usar_original');
+    s = await esperarA((x) => piezaDe(x, 1).composicion.origen === 'original');
+    expect(piezaDe(s, 1).aprobada).toBe(true);
+    await expect(servicio.decidirPieza(negocio.id, piezaDe(s, 2).id, 'pedir_otra', '  ')).rejects.toThrow(/qué cambiar/);
+    await expect(servicio.imagenesRevisadas(negocio.id)).rejects.toThrow(/Falta decidir/);
+
+    const anterior = piezaDe(s, 2).id;
+    await servicio.decidirPieza(negocio.id, anterior, 'pedir_otra', 'Que se vea entera');
+    s = await esperarA((x) => piezaDe(x, 2).id !== anterior);
+    expect(piezaDe(s, 2).composicion.nota).toContain('como pediste');
+    expect(piezaDe(s, 2).aprobada).toBeNull();
+    expect(s.ejecucion).toMatchObject({ etapa: 'revision_imagenes', estado: 'espera_dueno' });
+    // Una pieza reemplazada ya no se puede decidir.
+    await expect(servicio.decidirPieza(negocio.id, anterior, 'aprobar')).rejects.toThrow(/reemplazada/);
+
+    await servicio.aprobarTodasLasPiezas(negocio.id);
+    s = await esperarA((x) => x.piezas.every((p) => p.aprobada === true));
+    await servicio.imagenesRevisadas(negocio.id);
+    s = await esperarA((x) => x.ejecucion?.etapa === 'exportacion');
+    expect(s.pasos.some((p) => p.agente === 'maquetador' && p.estado === 'en_cola')).toBe(true);
+  });
+
+  it('un producto sin foto no puede volver a la original', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    const s = await esperarA(imagenesListas);
+    const sinFoto = s.piezas.find((p) => p.producto_id === negocio.productos[9]!.id)!;
+    await expect(servicio.decidirPieza(negocio.id, sinFoto.id, 'usar_original')).rejects.toThrow(/no tiene foto/);
   });
 });

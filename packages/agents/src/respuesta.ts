@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import { ErrorDeAgente } from './errores.ts';
 import { describirErrores } from './esquemas.ts';
-import { extraerJson, type ClienteModelo } from './estratega.ts';
+import { extraerJson, type ClienteModelo, type ImagenParaModelo } from './estratega.ts';
 
 export interface RespuestaValidada<T> {
   datos: T;
@@ -16,7 +16,7 @@ export interface RespuestaValidada<T> {
  */
 export async function pedirJsonValido<T>(
   cliente: ClienteModelo,
-  peticion: { sistema: string; mensaje: string; maxTokens: number },
+  peticion: { sistema: string; mensaje: string; maxTokens: number; imagenes?: ImagenParaModelo[] },
   esquema: z.ZodType<T, z.ZodTypeDef, unknown>,
   queFallo: string,
 ): Promise<RespuestaValidada<T>> {
@@ -28,6 +28,7 @@ export async function pedirJsonValido<T>(
         ? peticion.mensaje
         : `${peticion.mensaje}\n\nTu respuesta anterior no cumplió estas reglas:\n- ${ultimoError.join('\n- ')}\nResponde de nuevo solo con el JSON corregido.`,
       maxTokens: peticion.maxTokens,
+      ...(peticion.imagenes ? { imagenes: peticion.imagenes } : {}),
     });
     let datos: unknown;
     try {

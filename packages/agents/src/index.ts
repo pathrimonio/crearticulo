@@ -12,3 +12,4 @@ export * from './tipografias.ts';
 export * from './redactor.ts';
 export * from './respuesta.ts';
 export * from './taxonomo.ts';
+export * from './disenador.ts';

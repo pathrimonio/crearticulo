@@ -65,8 +65,7 @@ test('HU06: el dueño mueve un producto de sección y sigue con las imágenes', 
   await expect(page.getByRole('region', { name: 'Sección Productos' })).not.toContainText('Pie de manzana');
 
   await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
-  await expect(page.getByText('Las fichas quedaron revisadas')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Preparando las imágenes');
+  await expect(page.getByRole('region', { name: 'Imágenes' })).toContainText('Las imágenes están listas para que las revises');
 });
 
 test('US-CRE-12: si una ficha falla, el dueño lo ve y reintenta sin volver a empezar', async ({ page }) => {

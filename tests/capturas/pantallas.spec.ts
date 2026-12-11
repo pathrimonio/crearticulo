@@ -109,3 +109,28 @@ test('FIA-8: catálogo en secciones con las fichas para revisar', async ({ page 
   await pie.getByRole('button', { name: 'Editar ficha' }).click();
   await capturar(page, 'FIA-8-02-editar-ficha');
 });
+
+test('FIA-5: revisión de imágenes', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?velocidad=rapida');
+  await llenarNegocio(page);
+  await page.getByRole('button', { name: 'Agregar un servicio' }).click();
+  await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+  const imagenes = page.getByRole('region', { name: 'Imágenes' });
+  await expect(imagenes).toContainText('Las imágenes están listas para que las revises');
+  await imagenes.scrollIntoViewIfNeeded();
+  await capturar(page, 'FIA-5-01-revision-de-imagenes');
+
+  await page.getByRole('article', { name: 'Pie de manzana' }).getByRole('button', { name: 'Pedir otra' }).click();
+  await page.getByLabel('¿Qué cambiarías?').fill('Que se vea el pie entero');
+  await capturar(page, 'FIA-5-02-pedir-otra-imagen');
+  await page.getByRole('button', { name: 'Pedir otra versión' }).click();
+  await expect(page.getByRole('article', { name: 'Pie de manzana' })).toContainText('como pediste');
+  await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+  await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+  await expect(page.getByText('Aprobaste las imágenes')).toBeVisible();
+  await capturar(page, 'FIA-5-03-imagenes-aprobadas');
+});

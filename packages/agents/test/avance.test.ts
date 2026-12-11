@@ -57,3 +57,15 @@ describe('US-CRE-12: los agentes por producto se resumen en una línea', () => {
     expect(r.hayFallo).toBe(true);
   });
 });
+
+describe('HU09: una imagen rehecha no cuenta dos veces', () => {
+  it('el Diseñador cuenta un paso por producto, el más reciente', () => {
+    const r = resumirAvance({ etapa: 'revision_imagenes', estado: 'espera_dueno', rechazos_marca: 0 }, [
+      paso({ id: 'a', agente: 'disenador', producto_id: 'p1', estado: 'listo', created_at: '2026-12-11T10:00:00Z' }),
+      paso({ id: 'b', agente: 'disenador', producto_id: 'p2', estado: 'listo', created_at: '2026-12-11T10:00:00Z' }),
+      paso({ id: 'c', agente: 'disenador', producto_id: 'p1', estado: 'trabajando', intentos: 1, created_at: '2026-12-11T10:05:00Z' }),
+    ]);
+    expect(r.titulo).toBe('Las imágenes esperan tu revisión');
+    expect(r.lineas[0]!.texto).toBe('Diseñador de imagen prepara las imágenes de cada producto (1 de 2 listos)');
+  });
+});

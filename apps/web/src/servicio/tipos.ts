@@ -1,4 +1,4 @@
-import type { AltaNegocio, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PropuestaMarca } from '@crearticulo/agents';
+import type { AltaNegocio, Composicion, DecisionDePieza, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PropuestaMarca } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -35,15 +35,27 @@ export interface Catalogo {
 
 export const CATALOGO_VACIO: Catalogo = { categorias: [], fichas: [], tags: {} };
 
+/** HU07 y HU09: la pieza vigente de un producto. La foto es la original del producto. */
+export interface PiezaGuardada {
+  id: string;
+  producto_id: string;
+  composicion: Composicion;
+  /** null: falta decidir; true: aprobada; false: el dueño pidió otra. */
+  aprobada: boolean | null;
+  created_at: string;
+}
+
 /** Todo lo que la pantalla del dueño necesita para mostrar el avance, la marca y el catálogo. */
 export interface Situacion {
   ejecucion: EstadoCoordinador | null;
   pasos: PasoAgente[];
   marcas: Marca[];
   catalogo: Catalogo;
+  /** La pieza vigente de cada producto (la más reciente). */
+  piezas: PiezaGuardada[];
 }
 
-export const SITUACION_VACIA: Situacion = { ejecucion: null, pasos: [], marcas: [], catalogo: CATALOGO_VACIO };
+export const SITUACION_VACIA: Situacion = { ejecucion: null, pasos: [], marcas: [], catalogo: CATALOGO_VACIO, piezas: [] };
 
 export interface FotosPorProducto {
   /** Índice del producto en el formulario → sus fotos. */
@@ -72,6 +84,12 @@ export interface Servicio {
   moverProducto(negocioId: string, productoId: string, categoriaId: string): Promise<void>;
   /** El dueño da por revisadas las fichas y sigue la etapa de imágenes. */
   fichasRevisadas(negocioId: string): Promise<void>;
+  /** HU09: aprobar una imagen, volver a la foto original o pedir otra con un comentario. */
+  decidirPieza(negocioId: string, piezaId: string, decision: DecisionDePieza, comentario?: string): Promise<void>;
+  /** HU09: aprueba de una vez todas las imágenes que falta decidir. */
+  aprobarTodasLasPiezas(negocioId: string): Promise<void>;
+  /** El dueño terminó de revisar las imágenes y sigue el armado del catálogo. */
+  imagenesRevisadas(negocioId: string): Promise<void>;
   /** Vuelve a lanzar los pasos que quedaron en cola (por ejemplo, tras un corte). */
   reanudar(negocioId: string): Promise<void>;
 }

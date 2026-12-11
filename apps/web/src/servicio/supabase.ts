@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, fichasVigentes, type EstadoCoordinador, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
-import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, Servicio, Situacion } from './tipos.ts';
+import { AltaNegocio, Composicion, fichasVigentes, piezasVigentes, type EstadoCoordinador, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
  * Servicio real: Supabase (Auth con enlace mágico, Postgres con RLS, Storage
@@ -46,7 +46,23 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       pasos: (pasos ?? []) as PasoAgente[],
       marcas: (marcas ?? []) as Marca[],
       catalogo: await catalogo(negocioId),
+      piezas: await piezas(negocioId),
     };
+  }
+
+  /** HU09: la pieza vigente de cada producto. Una composición que no se puede leer se deja fuera. */
+  async function piezas(negocioId: string): Promise<PiezaGuardada[]> {
+    const { data } = await db.from('piezas')
+      .select('id, producto_id, composicion, aprobada, created_at')
+      .eq('negocio_id', negocioId);
+    const validas: PiezaGuardada[] = [];
+    for (const fila of data ?? []) {
+      const composicion = Composicion.safeParse(fila.composicion);
+      if (fila.producto_id && composicion.success) {
+        validas.push({ ...(fila as Omit<PiezaGuardada, 'composicion'>), composicion: composicion.data });
+      }
+    }
+    return piezasVigentes(validas);
   }
 
   /** HU06 y N1: secciones, fichas vigentes y tags. RLS solo deja ver lo del propio negocio. */
@@ -163,6 +179,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         .on('postgres_changes', { event: '*', schema: SCHEMA, table: 'ejecuciones', filter: `negocio_id=eq.${negocioId}` }, refrescar)
         .on('postgres_changes', { event: '*', schema: SCHEMA, table: 'marcas', filter: `negocio_id=eq.${negocioId}` }, refrescar)
         .on('postgres_changes', { event: '*', schema: SCHEMA, table: 'pasos_agente' }, refrescar)
+        .on('postgres_changes', { event: '*', schema: SCHEMA, table: 'piezas', filter: `negocio_id=eq.${negocioId}` }, refrescar)
         .subscribe();
       return () => {
         activo = false;
@@ -195,6 +212,17 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     },
     async fichasRevisadas(negocioId) {
       await coordinador({ accion: 'fichas_revisadas', negocio_id: negocioId });
+    },
+    async decidirPieza(negocioId, piezaId, decision, comentario) {
+      await coordinador({ accion: 'decidir_pieza', negocio_id: negocioId, pieza_id: piezaId, decision, ...(comentario ? { comentario } : {}) });
+      for (const refrescar of refrescos) refrescar();
+    },
+    async aprobarTodasLasPiezas(negocioId) {
+      await coordinador({ accion: 'aprobar_todas', negocio_id: negocioId });
+      for (const refrescar of refrescos) refrescar();
+    },
+    async imagenesRevisadas(negocioId) {
+      await coordinador({ accion: 'imagenes_revisadas', negocio_id: negocioId });
     },
     async reanudar(negocioId) {
       await coordinador({ accion: 'reanudar', negocio_id: negocioId });

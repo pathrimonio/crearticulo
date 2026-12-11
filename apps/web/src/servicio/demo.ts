@@ -3,19 +3,25 @@ import {
   aplanarClasificacion,
   clasificarCatalogo,
   clienteGrabado,
+  composicionOriginal,
+  construirEntradaDisenador,
   construirEntradaEstratega,
   construirEntradaRedactor,
   construirEntradaTaxonomo,
+  disenarPieza,
   edicionManualDisponible,
   escribirFicha,
   ErrorDeTransicion,
   fichasEditables,
   FichaContenido,
   normalizarTag,
+  piezasPorDecidir,
+  piezasVigentes,
   proponerMarca,
   transicion,
   versionSiguiente,
   type Agente,
+  type DecisionDePieza,
   type EstadoCoordinador,
   type Evento,
   type Ficha,
@@ -29,7 +35,8 @@ import v3 from '../../../../fixtures/demo/respuestas/estratega-v3.json';
 import negocioDeEjemplo from '../../../../fixtures/demo/negocio.json';
 import taxonomoGrabado from '../../../../fixtures/demo/respuestas/taxonomo.json';
 import redactorGrabado from '../../../../fixtures/demo/respuestas/redactor.json';
-import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, Servicio, Situacion } from './tipos.ts';
+import disenadorGrabado from '../../../../fixtures/demo/respuestas/disenador.json';
+import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
  * Modo demo: todo vive en el navegador (localStorage) y los agentes responden
@@ -42,11 +49,12 @@ import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, Servicio, Si
  * ?simular_fallo=1 (el primer intento del Estratega falla y se reintenta),
  * ?simular_fallo=siempre (todos los intentos del Estratega fallan) y
  * ?simular_fallo=ficha (la ficha del segundo producto falla hasta que el
- * dueño pide intentar de nuevo).
+ * dueño pide intentar de nuevo) y ?simular_fallo=imagen (el modelo no
+ * responde para la imagen del primer producto, y se usa la foto original).
  */
 
 const CLAVE = 'crearticulo:demo';
-type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha';
+type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen';
 const RESPUESTAS = [v1, v2, v3].map((r) => JSON.stringify(r));
 
 interface EstadoDemo {
@@ -64,11 +72,13 @@ interface EstadoDemo {
   tags: Record<string, string[]>;
   /** producto_id → categoría que le dio el Taxónomo. */
   asignaciones: Record<string, string>;
+  /** Todas las piezas del Diseñador, también las reemplazadas. */
+  piezas: PiezaGuardada[];
 }
 
 const vacio = (): EstadoDemo => ({
   alta: null, negocio: null, ejecucion: null, pasos: [], marcas: [], aprobaciones: [], fallos_simulados: 0,
-  reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {},
+  reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {}, piezas: [],
 });
 
 /** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
@@ -96,6 +106,17 @@ function clasificacionDeRespaldo(alta: AltaNegocio) {
   };
 }
 
+/** Composición sencilla para un negocio cualquiera: la foto centrada, con un poco más de luz. */
+function composicionDeRespaldo(feedback: string | undefined) {
+  return {
+    encuadre: { centro_x: 0.5, centro_y: 0.5, zoom: feedback ? 1 : 1.1 },
+    ajustes: { brillo: 1.05, contraste: 1.03, saturacion: 1.05, calidez: 0 },
+    fondo: 'fondo',
+    nota: feedback ? 'Dejé el producto entero en el cuadro, como pediste.' : 'Centré la foto y le di un poco más de luz.',
+    avisos: [],
+  };
+}
+
 /** Ficha sencilla para un negocio cualquiera, marcada para que el dueño la revise. */
 function fichaDeRespaldo(alta: AltaNegocio, indice: number, seccion: string | null) {
   const producto = alta.productos[indice]!;
@@ -115,7 +136,7 @@ function opciones() {
   const parametros = new URLSearchParams(globalThis.location?.search ?? '');
   return {
     pausa: parametros.get('velocidad') === 'rapida' ? 40 : 700,
-    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha' } as Record<string, SimularFallo>)[
+    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha', imagen: 'imagen' } as Record<string, SimularFallo>)[
       parametros.get('simular_fallo') ?? ''
     ] ?? 'no',
   };
@@ -163,6 +184,7 @@ export function crearServicioDemo(
         fichas: vigentes().map((f) => structuredClone(f)),
         tags: structuredClone(estado.tags),
       },
+      piezas: piezasVigentes(estado.piezas).map((p) => structuredClone(p)),
     };
   }
 
@@ -175,11 +197,15 @@ export function crearServicioDemo(
     return [...ultimas.values()];
   }
 
-  function nuevoPaso(agente: Agente, productoId: string | null = null): PasoAgente {
+  /** Lo que pidió el dueño a cada paso del Diseñador que mandó a rehacer. */
+  const feedbackDe = new Map<string, string>();
+
+  function nuevoPaso(agente: Agente, productoId: string | null = null, feedback?: string): PasoAgente {
     const paso: PasoAgente = {
       id: nuevoId(), agente, producto_id: productoId, estado: 'en_cola', intentos: 0, max_intentos: 3, created_at: ahora(),
     };
     estado.pasos.push(paso);
+    if (feedback) feedbackDe.set(paso.id, feedback);
     return paso;
   }
 
@@ -192,6 +218,8 @@ export function crearServicioDemo(
         void correr(nuevoPaso(accion.agente).id);
       } else if (accion.tipo === 'encolar_por_producto') {
         for (const producto of estado.negocio?.productos ?? []) void correr(nuevoPaso(accion.agente, producto.id).id);
+      } else if (accion.tipo === 'encolar_producto') {
+        void correr(nuevoPaso(accion.agente, accion.producto_id, accion.feedback).id);
       } else if (accion.tipo === 'reintentar' || accion.tipo === 'reintentar_fallidos') {
         for (const paso of estado.pasos) {
           if (paso.estado !== 'fallo') continue;
@@ -223,7 +251,7 @@ export function crearServicioDemo(
   }
 
   /** Agentes que tienen respuesta en la demo. Los demás quedan en cola, como en el servidor. */
-  const AGENTES_DE_LA_DEMO: Agente[] = ['estratega', 'taxonomo', 'redactor'];
+  const AGENTES_DE_LA_DEMO: Agente[] = ['estratega', 'taxonomo', 'redactor', 'disenador'];
 
   async function correr(pasoId: string) {
     const paso = estado.pasos.find((p) => p.id === pasoId);
@@ -247,6 +275,7 @@ export function crearServicioDemo(
       }
       if (paso.agente === 'estratega') await pasoDelEstratega(pasoId);
       else if (paso.agente === 'taxonomo') await pasoDelTaxonomo(pasoId);
+      else if (paso.agente === 'disenador') await pasoDelDisenador(paso);
       else await pasoDelRedactor(paso);
     } finally {
       enCurso.delete(pasoId);
@@ -311,6 +340,35 @@ export function crearServicioDemo(
     aplicarSinChoque({ tipo: 'paso_listo', agente: 'redactor', pendientes });
   }
 
+  async function pasoDelDisenador(paso: PasoAgente) {
+    const alta = estado.alta!;
+    const productos = estado.negocio!.productos;
+    const indice = productos.findIndex((p) => p.id === paso.producto_id);
+    const producto = productos[indice]!;
+    const feedback = feedbackDe.get(paso.id);
+    const aprobada = estado.marcas.find((m) => m.estado === 'aprobada')!;
+    const entrada = construirEntradaDisenador({
+      negocio: alta.negocio, marca: aprobada, producto: alta.productos[indice]!, feedback,
+    });
+    const respuesta = feedback
+      ? (esElNegocioDeEjemplo(alta) ? disenadorGrabado.rehecha : composicionDeRespaldo(feedback))
+      : (esElNegocioDeEjemplo(alta) ? disenadorGrabado.piezas[indice] : composicionDeRespaldo(undefined));
+    // En la demo la foto no viaja al modelo: la respuesta ya está grabada.
+    const tieneFoto = Boolean(producto.foto_url) || piezasVigentes(estado.piezas).some((p) => p.producto_id === producto.id && p.composicion.origen !== 'sin_foto');
+    const falla = simularFallo === 'imagen' && indice === 0 && !feedback;
+    const cliente = falla
+      ? { async completar(): Promise<string> { throw new Error('el servicio de imágenes no respondió'); } }
+      : clienteGrabado([JSON.stringify(respuesta)]);
+    const { composicion } = tieneFoto
+      ? await disenarPieza(entrada, { mime: 'image/jpeg', base64: '' }, cliente)
+      : await disenarPieza(entrada, null, cliente);
+    estado.piezas.push({ id: nuevoId(), producto_id: producto.id, composicion, aprobada: null, created_at: ahora() });
+    feedbackDe.delete(paso.id);
+    actualizarPaso(paso.id, { estado: 'listo', error: null });
+    const pendientes = estado.pasos.filter((p) => p.agente === 'disenador' && p.estado !== 'listo').length;
+    aplicarSinChoque({ tipo: 'paso_listo', agente: 'disenador', pendientes });
+  }
+
   async function pasoDelEstratega(pasoId: string) {
     if (!estado.alta) return;
     const delAgente = estado.marcas.filter((m) => m.origen === 'agente').length;
@@ -365,6 +423,40 @@ export function crearServicioDemo(
     estado.fichas.push(nueva);
     registrar(nueva.id, 'editada', comentario, 'ficha');
     emitir();
+  }
+
+  function piezaVigente(piezaId: string): PiezaGuardada {
+    if (estado.ejecucion?.etapa !== 'revision_imagenes') throw new Error('Las imágenes se revisan cuando el Diseñador terminó');
+    const pieza = piezasVigentes(estado.piezas).find((p) => p.id === piezaId);
+    if (!pieza) throw new Error('Esa imagen ya fue reemplazada por una más nueva');
+    return pieza;
+  }
+
+  function decidirPieza(piezaId: string, decision: DecisionDePieza, comentario?: string) {
+    const pieza = piezaVigente(piezaId);
+    if (decision === 'aprobar') {
+      pieza.aprobada = true;
+      registrar(pieza.id, 'aprobada', null, 'pieza');
+      emitir();
+      return;
+    }
+    if (decision === 'usar_original') {
+      if (pieza.composicion.origen === 'sin_foto') throw new Error('Este producto no tiene foto original');
+      const nueva: PiezaGuardada = {
+        id: nuevoId(), producto_id: pieza.producto_id, composicion: composicionOriginal('original'), aprobada: true, created_at: ahora(),
+      };
+      estado.piezas.push(nueva);
+      registrar(nueva.id, 'restaurada', null, 'pieza');
+      emitir();
+      return;
+    }
+    const texto = comentario?.trim() ?? '';
+    if (!texto) throw new Error('Cuéntanos qué cambiar en esta imagen');
+    const evento = { tipo: 'pieza_rehacer' as const, producto_id: pieza.producto_id, comentario: texto };
+    transicion(estado.ejecucion, evento);
+    registrar(pieza.id, 'rechazada', texto, 'pieza');
+    pieza.aprobada = false;
+    aplicar(evento);
   }
 
   function propuestaPendiente(marcaId: string): Marca {
@@ -463,6 +555,25 @@ export function crearServicioDemo(
     },
     async fichasRevisadas() {
       aplicar({ tipo: 'fichas_revisadas' });
+    },
+    async decidirPieza(_negocioId, piezaId, decision, comentario) {
+      decidirPieza(piezaId, decision, comentario);
+    },
+    async aprobarTodasLasPiezas() {
+      if (estado.ejecucion?.etapa !== 'revision_imagenes') throw new Error('Las imágenes se revisan cuando el Diseñador terminó');
+      for (const pieza of piezasVigentes(estado.piezas)) {
+        if (pieza.aprobada !== null) continue;
+        pieza.aprobada = true;
+        registrar(pieza.id, 'aprobada', null, 'pieza');
+      }
+      emitir();
+    },
+    async imagenesRevisadas() {
+      aplicar({
+        tipo: 'imagenes_revisadas',
+        por_decidir: piezasPorDecidir(piezasVigentes(estado.piezas)),
+        rehaciendo: estado.pasos.filter((p) => p.agente === 'disenador' && (p.estado === 'en_cola' || p.estado === 'trabajando')).length,
+      });
     },
     async reanudar() {
       for (const paso of estado.pasos) if (paso.estado === 'en_cola') void correr(paso.id);

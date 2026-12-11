@@ -182,3 +182,62 @@ describe('HU06 y N1: del Taxónomo a las fichas', () => {
     expect(t.acciones).toEqual([{ tipo: 'reintentar', agente: 'redactor', producto_id: 'p1' }]);
   });
 });
+
+describe('Coordinador: imágenes (iteración 3)', () => {
+  const hastaImagenes: Evento[] = [
+    ...hastaAprobacion,
+    { tipo: 'marca_aprobada' },
+    { tipo: 'paso_listo', agente: 'taxonomo' },
+    { tipo: 'paso_listo', agente: 'redactor', pendientes: 0 },
+    { tipo: 'fichas_revisadas' },
+  ];
+  const hastaRevision: Evento[] = [...hastaImagenes, { tipo: 'paso_listo', agente: 'disenador', pendientes: 0 }];
+
+  it('mientras falten imágenes, la ejecución sigue activa', () => {
+    const { estado } = recorrer(hastaImagenes);
+    const t = transicion(estado, { tipo: 'paso_listo', agente: 'disenador', pendientes: 4 });
+    expect(t.estado).toEqual(estado);
+    expect(t.acciones).toEqual([]);
+  });
+
+  it('con la última imagen, espera a que el dueño las revise', () => {
+    const { estado, acciones } = recorrer(hastaRevision);
+    expect(estado).toMatchObject({ etapa: 'revision_imagenes', estado: 'espera_dueno' });
+    expect(acciones.at(-1)).toEqual([{ tipo: 'esperar_dueno', motivo: 'revisar_imagenes' }]);
+    expect(motivoDeEspera(estado)).toBe('revisar_imagenes');
+  });
+
+  it('HU09: pedir otra imagen exige comentario y encola al Diseñador solo para ese producto', () => {
+    const { estado } = recorrer(hastaRevision);
+    expect(() => transicion(estado, { tipo: 'pieza_rehacer', producto_id: 'p1', comentario: '  ' })).toThrow(ErrorDeTransicion);
+    const t = transicion(estado, { tipo: 'pieza_rehacer', producto_id: 'p1', comentario: 'Más luz' });
+    expect(t.estado).toEqual(estado);
+    expect(t.acciones).toEqual([{ tipo: 'encolar_producto', agente: 'disenador', producto_id: 'p1', feedback: 'Más luz' }]);
+    // Cuando la pieza rehecha llega, la ejecución sigue esperando al dueño.
+    expect(transicion(estado, { tipo: 'paso_listo', agente: 'disenador', pendientes: 0 }).estado).toEqual(estado);
+  });
+
+  it('una pieza rehecha que falla se reintenta, y si se agota no detiene la revisión', () => {
+    const { estado } = recorrer(hastaRevision);
+    const reintento = transicion(estado, { tipo: 'paso_fallo', agente: 'disenador', producto_id: 'p1', intentos: 1, max_intentos: 3 });
+    expect(reintento.acciones).toEqual([{ tipo: 'reintentar', agente: 'disenador', producto_id: 'p1' }]);
+    const agotado = transicion(estado, { tipo: 'paso_fallo', agente: 'disenador', producto_id: 'p1', intentos: 3, max_intentos: 3 });
+    expect(agotado.estado).toEqual(estado);
+    expect(agotado.acciones).toEqual([]);
+  });
+
+  it('HU09: el catálogo se arma solo con todas las imágenes decididas', () => {
+    const { estado } = recorrer(hastaRevision);
+    expect(() => transicion(estado, { tipo: 'imagenes_revisadas', por_decidir: 2, rehaciendo: 0 })).toThrow(/Falta decidir/);
+    expect(() => transicion(estado, { tipo: 'imagenes_revisadas', por_decidir: 0, rehaciendo: 1 })).toThrow(/rehacer/);
+    const t = transicion(estado, { tipo: 'imagenes_revisadas', por_decidir: 0, rehaciendo: 0 });
+    expect(t.estado).toMatchObject({ etapa: 'exportacion', estado: 'activa' });
+    expect(t.acciones).toEqual([{ tipo: 'encolar', agente: 'maquetador' }]);
+  });
+
+  it('no se revisan imágenes antes de que estén listas', () => {
+    const { estado } = recorrer(hastaImagenes);
+    expect(() => transicion(estado, { tipo: 'imagenes_revisadas', por_decidir: 0, rehaciendo: 0 })).toThrow(ErrorDeTransicion);
+    expect(() => transicion(estado, { tipo: 'pieza_rehacer', producto_id: 'p1', comentario: 'x' })).toThrow(ErrorDeTransicion);
+  });
+});

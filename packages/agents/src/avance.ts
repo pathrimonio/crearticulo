@@ -93,7 +93,14 @@ export function lineaDeAvance(paso: PasoAgente): LineaDeAvance {
 function resumirPorProducto(pasos: PasoAgente[]): LineaDeAvance[] {
   const porAgente = new Map<Agente, PasoAgente[]>();
   for (const paso of pasos) porAgente.set(paso.agente, [...(porAgente.get(paso.agente) ?? []), paso]);
-  return [...porAgente.entries()].map(([agente, delAgente]) => {
+  return [...porAgente.entries()].map(([agente, todos]) => {
+    // Si el dueño pidió rehacer un producto, cuenta solo su paso más reciente.
+    const ultimo = new Map<string, PasoAgente>();
+    for (const paso of todos) {
+      const actual = ultimo.get(paso.producto_id ?? paso.id);
+      if (!actual || Date.parse(paso.created_at) >= Date.parse(actual.created_at)) ultimo.set(paso.producto_id ?? paso.id, paso);
+    }
+    const delAgente = [...ultimo.values()];
     const nombre = NOMBRE_DE_AGENTE[agente];
     const total = delAgente.length;
     const listos = delAgente.filter((p) => p.estado === 'listo').length;

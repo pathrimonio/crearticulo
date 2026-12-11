@@ -11,7 +11,7 @@ import {
 import { variable } from './http.ts';
 
 /** Agentes que ya tienen su función desplegada. Los demás quedan en cola hasta su iteración. */
-export const AGENTES_CON_FUNCION: Agente[] = ['estratega', 'taxonomo', 'redactor'];
+export const AGENTES_CON_FUNCION: Agente[] = ['estratega', 'taxonomo', 'redactor', 'disenador'];
 
 /**
  * Cuántos pasos por producto corren a la vez. Cada paso, al terminar, lanza el
@@ -89,6 +89,21 @@ async function ejecutarAccion(db: SupabaseClient<any, any, any>, ejecucion: Fila
         .select('id');
       if (error) throw error;
       for (const fila of (data ?? []).slice(0, PASOS_EN_PARALELO)) invocarAgente(accion.agente, fila.id);
+      return;
+    }
+    case 'encolar_producto': {
+      const { data, error } = await db
+        .from('pasos_agente')
+        .insert({
+          ejecucion_id: ejecucion.id,
+          agente: accion.agente,
+          producto_id: accion.producto_id,
+          entrada: accion.feedback ? { feedback: accion.feedback } : {},
+        })
+        .select('id')
+        .single();
+      if (error) throw error;
+      invocarAgente(accion.agente, data.id);
       return;
     }
     case 'reintentar': {

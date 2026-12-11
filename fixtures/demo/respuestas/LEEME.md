@@ -10,3 +10,4 @@ modelo estén listos, se reemplazan por respuestas grabadas de llamadas reales.
 - `estratega-v3.json`: tras el comentario "Más alegre, para cumpleaños".
 - `taxonomo.json`: secciones y tags de los 10 productos y servicios de `negocio.json` (HU06).
 - `redactor.json`: una ficha por producto o servicio, en el mismo orden que `negocio.json` (N1).
+- `disenador.json`: encuadre, luz, color y fondo de cada producto o servicio (HU07), en el mismo orden que `negocio.json`, y `rehecha`, la que se usa cuando el dueño pide otra imagen (HU09).
