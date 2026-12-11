@@ -1,5 +1,6 @@
 import { Boton, Girando } from '../componentes/ui.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { formaDeTarjeta, type FormaDeTarjeta } from './mosaico.ts';
 import {
   CARACTERISTICAS_MAXIMAS,
   CARACTERISTICAS_MINIMAS,
@@ -384,27 +385,20 @@ function VolverAAgregar({ alVolver }: { alVolver: () => Promise<void> }) {
 const ESQUINAS: Record<Presentacion['esquinas'], string> = { rectas: 'rounded-md', suaves: 'rounded-2xl', redondas: 'rounded-3xl' };
 const ESQUINAS_DE_LA_ETIQUETA: Record<Presentacion['esquinas'], string> = { rectas: 'rounded', suaves: 'rounded-xl', redondas: 'rounded-2xl' };
 
-/**
- * Una tarjeta alta cada tres, alternando de lado: en dos columnas queda una
- * alta a la izquierda con dos bajas al lado, y luego al revés.
- */
-export function esTarjetaAlta(indice: number): boolean {
-  return indice % 6 === 0 || indice % 6 === 4;
-}
+const CLASES_DE_FORMA: Record<FormaDeTarjeta, string> = { alta: 'row-span-2', baja: '', ancha: 'col-span-2 row-span-2' };
 
 /** Un producto o servicio en el mosaico: su foto de lado a lado y el nombre sobre un vidrio esmerilado con los colores de la marca. */
-function TarjetaDelMosaico({ nombre, precio, imagen, alta, unica, esquinas, porConfirmar, alAbrir }: {
+function TarjetaDelMosaico({ nombre, precio, imagen, forma, esquinas, porConfirmar, alAbrir }: {
   nombre: string;
   precio: string;
   imagen: ReactNode;
-  alta: boolean;
-  unica: boolean;
+  forma: FormaDeTarjeta;
   esquinas: Presentacion['esquinas'];
   porConfirmar: number;
   alAbrir: () => void;
 }) {
   return (
-    <li className={unica ? 'col-span-2 row-span-2' : alta ? 'row-span-2' : ''}>
+    <li className={CLASES_DE_FORMA[forma]}>
       <button
         type="button"
         onClick={alAbrir}
@@ -555,12 +549,11 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
             key={ficha.producto_id}
             nombre={ficha.nombre}
             precio={producto?.precio != null ? formatearPrecio(producto.precio, negocio.moneda) : 'Precio a consultar'}
-            alta={esTarjetaAlta(i)}
-            unica={fichas.length === 1}
+            forma={formaDeTarjeta(i, fichas.length)}
             esquinas={presentacion.esquinas}
             porConfirmar={ficha.no_confirmados.length}
             alAbrir={() => setAbierta(ficha.producto_id)}
-            imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} tamanoDeInicial="text-[5rem] sm:text-[7rem]" />}
+            imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} tamanoDeInicial={formaDeTarjeta(i, fichas.length) === 'baja' ? 'text-[3.5rem] sm:text-[5rem]' : 'text-[5rem] sm:text-[7rem]'} />}
           />
         );
       })}

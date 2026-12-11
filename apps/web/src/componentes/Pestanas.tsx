@@ -49,7 +49,11 @@ export function Pestanas({ pestanas, visible, alElegir }: {
   }
 
   return (
-    <div className="sticky top-2 z-20 space-y-1.5">
+    // La etiqueta y las pestañas quedan fijas arriba, sobre un fondo propio para que el contenido no se vea a través.
+    <div
+      className="sticky top-0 z-20 -mx-3 space-y-1.5 px-3 pb-2 pt-2 backdrop-blur sm:-mx-6 sm:px-6"
+      style={{ background: 'color-mix(in srgb, var(--color-fondo, #fafaf9) 94%, transparent)' }}
+    >
       <p id="titulo-pestanas" className="px-1 text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">Ajusta tu perfil</p>
       <div
         role="tablist"
@@ -89,13 +93,8 @@ export function Pestanas({ pestanas, visible, alElegir }: {
                 {p.estado === 'lista' ? '✓' : p.numero ?? '$'}
               </span>
               <span className="max-w-full truncate">{p.nombre}</span>
-              {p.estado && <span className="sr-only">{TEXTO_DE_ESTADO[p.estado]}</span>}
-              {p.teToca && (
-                <>
-                  <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />
-                  <span className="sr-only">, te toca a ti</span>
-                </>
-              )}
+              {(p.estado || p.teToca) && <span className="sr-only">{`${p.estado ? TEXTO_DE_ESTADO[p.estado] : ''}${p.teToca ? ', te toca a ti' : ''}`}</span>}
+              {p.teToca && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-amber-500 ring-2 ring-white" />}
             </button>
           );
         })}
