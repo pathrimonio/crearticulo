@@ -1,7 +1,7 @@
 import type { Composicion, FondoDeRecorte, PosicionDeRecorte, PropuestaMarca } from '@crearticulo/agents';
 import { disenoDeRecorte, estiloDeFoto, formatearPrecio, lineaDelDegradado, recorteDeFoto, variablesDeMarca } from '@crearticulo/templates';
 import type { ProductoGuardado } from '../servicio/tipos.ts';
-import { CAJA_DEL_RECORTE } from './Recortado.tsx';
+import { CAJA_DEL_RECORTE, SOMBRA_DE_ESCENA } from './Recortado.tsx';
 
 /**
  * HU10 c2: la imagen cuadrada de un producto en JPG, para redes. Se dibuja en
@@ -118,6 +118,18 @@ function pintarRecorte(ctx: CanvasRenderingContext2D, lado: number, imagen: HTML
   ctx.restore();
 }
 
+/** La escena con IA a sangre, con una sombra abajo para que el nombre y el precio se lean. Igual que en PiezaProducto. */
+function pintarEscena(ctx: CanvasRenderingContext2D, lado: number, imagen: HTMLImageElement) {
+  const escala = Math.max(lado / imagen.naturalWidth, lado / imagen.naturalHeight);
+  const [ancho, alto] = [imagen.naturalWidth * escala, imagen.naturalHeight * escala];
+  ctx.drawImage(imagen, (lado - ancho) / 2, (lado - alto) / 2, ancho, alto);
+  const sombra = ctx.createLinearGradient(0, lado * (1 - SOMBRA_DE_ESCENA), 0, lado);
+  sombra.addColorStop(0, 'rgba(0,0,0,0)');
+  sombra.addColorStop(1, 'rgba(0,0,0,0.6)');
+  ctx.fillStyle = sombra;
+  ctx.fillRect(0, lado * (1 - SOMBRA_DE_ESCENA), lado, lado * SOMBRA_DE_ESCENA);
+}
+
 function dibujar(
   ctx: CanvasRenderingContext2D,
   lado: number,
@@ -127,9 +139,19 @@ function dibujar(
   moneda: string,
   foto: HTMLImageElement | null,
   recortado: HTMLImageElement | null = null,
+  escena: HTMLImageElement | null = null,
 ) {
   const v = variablesDeMarca(marca);
   const color = (nombre: string, respaldo: string) => v[`--${nombre}`] ?? respaldo;
+  if (escena && composicion.escena) {
+    pintarEscena(ctx, lado, escena);
+    dibujarTextos(ctx, lado, producto, marca, moneda, {
+      texto: '#FFFFFF',
+      etiqueta: color('color-acento', '#000000'),
+      sobreEtiqueta: color('color-sobre-acento', '#FFFFFF'),
+    });
+    return;
+  }
   const recorte = recortado && composicion.recorte ? { imagen: recortado, diseno: disenoDeRecorte(composicion.recorte.fondo, marca), fondo: composicion.recorte.fondo } : null;
   if (recorte) {
     pintarFondoDeRecorte(ctx, lado, recorte.fondo, marca);
@@ -218,8 +240,11 @@ export async function dibujarPieza(
   moneda: string,
   lado = LADO_DEL_JPG,
   recorteUrl: string | null = null,
+  escenaUrl: string | null = null,
 ): Promise<ImagenDibujada> {
   await cargarTipografias(marca);
+  // Si el dueño eligió una escena con IA, esa es la imagen.
+  const escena = composicion.escena && escenaUrl ? await cargarFoto(escenaUrl).catch(() => null) : null;
   // Si el dueño recortó el producto, se dibuja sobre el fondo de marca que eligió.
   const recortado = composicion.recorte && recorteUrl ? await cargarFoto(recorteUrl).catch(() => null) : null;
   const enLienzo = (foto: HTMLImageElement | null) => {
@@ -228,7 +253,7 @@ export async function dibujarPieza(
     lienzo.height = lado;
     const ctx = lienzo.getContext('2d');
     if (!ctx) throw new Error('Tu navegador no permite crear imágenes');
-    dibujar(ctx, lado, producto, composicion, marca, moneda, foto, foto ? recortado : null);
+    dibujar(ctx, lado, producto, composicion, marca, moneda, foto, foto ? recortado : null, foto ? escena : null);
     return aBlob(lienzo);
   };
 

@@ -264,7 +264,7 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
             antetitulo,
             numero,
           }}
-          imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} marca={marca} />}
+          imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
         >
           {etiquetas}
         </FichaDeProducto>

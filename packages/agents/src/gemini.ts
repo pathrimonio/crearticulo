@@ -84,3 +84,86 @@ export function clienteGemini(opciones: OpcionesGemini): ClienteModelo {
     },
   };
 }
+
+export interface ImagenGenerada {
+  mime: 'image/png' | 'image/jpeg';
+  base64: string;
+}
+
+interface ParteDeImagen {
+  text?: string;
+  thought?: boolean;
+  inlineData?: { mimeType?: string; data?: string };
+  inline_data?: { mime_type?: string; data?: string };
+}
+
+/**
+ * Genera una imagen con un modelo de imagen de Gemini a partir de una foto de
+ * referencia y unas instrucciones. Pide solo la imagen, cuadrada. Cada
+ * llamada se cobra: quien llama cuida el tope.
+ */
+export async function generarImagenGemini(opciones: OpcionesGemini & {
+  instrucciones: string;
+  referencia: { mime: string; base64: string };
+}): Promise<ImagenGenerada> {
+  const pedir = opciones.fetch ?? fetch;
+  const respuesta = await pedir(urlGemini(opciones.modelo), {
+    method: 'POST',
+    headers: { 'x-goog-api-key': opciones.clave, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{
+        role: 'user',
+        parts: [
+          { inline_data: { mime_type: opciones.referencia.mime, data: opciones.referencia.base64 } },
+          { text: opciones.instrucciones },
+        ],
+      }],
+      generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1' } },
+    }),
+  });
+  if (!respuesta.ok) {
+    const detalle = (await respuesta.text()).slice(0, 300);
+    throw new Error(`Gemini respondió ${respuesta.status}: ${detalle}`);
+  }
+  const datos = await respuesta.json() as {
+    candidates?: { content?: { parts?: ParteDeImagen[] }; finishReason?: string }[];
+    promptFeedback?: { blockReason?: string };
+  };
+  if (datos.promptFeedback?.blockReason) {
+    throw new Error(`Gemini bloqueó la petición: ${datos.promptFeedback.blockReason}`);
+  }
+  const candidato = datos.candidates?.[0];
+  for (const parte of candidato?.content?.parts ?? []) {
+    if (parte.thought) continue;
+    const dato = parte.inlineData?.data ?? parte.inline_data?.data;
+    const mime = parte.inlineData?.mimeType ?? parte.inline_data?.mime_type ?? '';
+    if (dato && (mime === 'image/png' || mime === 'image/jpeg')) return { mime, base64: dato };
+  }
+  throw new Error(`Gemini respondió sin imagen (${candidato?.finishReason ?? 'sin candidatos'})`);
+}
+
+/** Los modelos que la clave puede usar para generar contenido, sin el prefijo "models/". */
+export async function listarModelosGemini(opciones: Omit<OpcionesGemini, 'modelo'>): Promise<string[]> {
+  const pedir = opciones.fetch ?? fetch;
+  const modelos: string[] = [];
+  let pagina: string | undefined;
+  for (let vuelta = 0; vuelta < 10; vuelta++) {
+    const url = new URL('https://generativelanguage.googleapis.com/v1beta/models');
+    url.searchParams.set('pageSize', '1000');
+    if (pagina) url.searchParams.set('pageToken', pagina);
+    const respuesta = await pedir(url.toString(), { headers: { 'x-goog-api-key': opciones.clave } });
+    if (!respuesta.ok) throw new Error(`Gemini respondió ${respuesta.status} al listar modelos`);
+    const datos = await respuesta.json() as {
+      models?: { name?: string; supportedGenerationMethods?: string[] }[];
+      nextPageToken?: string;
+    };
+    for (const modelo of datos.models ?? []) {
+      if (modelo.name && (modelo.supportedGenerationMethods ?? ['generateContent']).includes('generateContent')) {
+        modelos.push(modelo.name.replace(/^models\//, ''));
+      }
+    }
+    pagina = datos.nextPageToken;
+    if (!pagina) break;
+  }
+  return modelos;
+}

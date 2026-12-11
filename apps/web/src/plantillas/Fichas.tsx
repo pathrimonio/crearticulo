@@ -198,15 +198,20 @@ export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, ma
  * del Diseñador si ya los hay) o, sin foto, la inicial del producto en grande
  * sobre el color secundario de la marca.
  */
-export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, marca }: {
+export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, escenaUrl, marca }: {
   nombre: string;
   fotoUrl: string | null;
   composicion?: Composicion | null;
   /** El producto recortado por el dueño, que se muestra sobre el fondo de marca que eligió. */
   recorteUrl?: string | null;
+  /** La escena con IA que el dueño eligió como imagen. Gana al recorte. */
+  escenaUrl?: string | null;
   marca?: Pick<PropuestaMarca, 'paleta'> | null;
 }) {
   const conFoto = fotoUrl && composicion?.origen !== 'sin_foto';
+  if (conFoto && composicion?.escena && escenaUrl) {
+    return <img src={escenaUrl} alt={`${nombre} en una escena de tu marca`} className="absolute inset-0 h-full w-full object-cover" />;
+  }
   if (conFoto && composicion?.recorte && recorteUrl && marca) {
     return (
       <ProductoRecortado
