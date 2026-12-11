@@ -131,7 +131,17 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
           <label className="etiqueta">WhatsApp <span className="font-normal text-stone-500">(opcional)</span>
             <input className="campo" type="tel" inputMode="tel" autoComplete="tel" value={borrador.whatsapp} placeholder="999 999 999" onChange={(e) => cambiar({ whatsapp: e.target.value })} />
           </label>
+          <label className="etiqueta">TikTok <span className="font-normal text-stone-500">(opcional)</span>
+            <input className="campo" value={borrador.tiktok} placeholder="@tunegocio" onChange={(e) => cambiar({ tiktok: e.target.value })} />
+          </label>
+          <label className="etiqueta">Facebook <span className="font-normal text-stone-500">(opcional)</span>
+            <input className="campo" value={borrador.facebook} placeholder="facebook.com/tunegocio" onChange={(e) => cambiar({ facebook: e.target.value })} />
+          </label>
+          <label className="etiqueta sm:col-span-2">Página web <span className="font-normal text-stone-500">(opcional)</span>
+            <input className="campo" type="url" inputMode="url" value={borrador.web} placeholder="tunegocio.pe" onChange={(e) => cambiar({ web: e.target.value })} />
+          </label>
         </div>
+        <p className="-mt-2 text-sm text-stone-500">Tu WhatsApp y tus redes salen en las imágenes para redes y en el catálogo, para que te escriban.</p>
       </Seccion>
 
       <Seccion numero={2} titulo="Lo que vendes" detalle="Pueden ser productos, servicios o ambos. El precio es opcional y las fotos ayudan mucho.">

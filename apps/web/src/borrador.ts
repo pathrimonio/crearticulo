@@ -28,6 +28,9 @@ export interface BorradorAlta {
   moneda: string;
   instagram: string;
   whatsapp: string;
+  tiktok: string;
+  facebook: string;
+  web: string;
   colores: string[];
   tipografias: string;
   notas_branding: string;
@@ -42,6 +45,9 @@ export const borradorVacio = (): BorradorAlta => ({
   moneda: 'PEN',
   instagram: '',
   whatsapp: '',
+  tiktok: '',
+  facebook: '',
+  web: '',
   colores: [],
   tipografias: '',
   notas_branding: '',
@@ -105,6 +111,9 @@ export function borradorAAlta(b: BorradorAlta) {
       redes_sociales: {
         instagram: b.instagram.trim() || undefined,
         whatsapp: b.whatsapp.trim() || undefined,
+        tiktok: b.tiktok.trim() || undefined,
+        facebook: b.facebook.trim() || undefined,
+        web: b.web.trim() || undefined,
       },
       branding_previo: hayBranding
         ? { colores: b.colores, tipografias, notas: b.notas_branding.trim() || undefined }

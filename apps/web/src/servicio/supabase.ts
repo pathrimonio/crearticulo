@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, type CostoDeLlamada, Composicion, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, type CostoDeLlamada, Composicion, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, RedesSociales, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
@@ -196,10 +196,10 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       await db.auth.signOut();
     },
     async negocioActual() {
-      const { data: negocio } = await db.from('negocios').select('id, nombre, frase, rubro, moneda, branding_previo')
+      const { data: negocio } = await db.from('negocios').select('id, nombre, frase, rubro, moneda, redes_sociales, branding_previo')
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (!negocio) return null;
-      const { branding_previo: branding, ...datosDelNegocio } = negocio;
+      const { branding_previo: branding, redes_sociales: redes, ...datosDelNegocio } = negocio;
       const logoRuta = (branding as { logo_ruta?: string } | null)?.logo_ruta;
       const { data: productos } = await db.from('productos')
         .select('id, tipo, nombre, precio, es_comercial, marca_modelo, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
@@ -213,7 +213,12 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
           es_comercial: Boolean(p.es_comercial), marca_modelo: p.marca_modelo ?? null,
         };
       }));
-      return { ...datosDelNegocio, logo_url: logoRuta ? await firmar(logoRuta) : null, productos: conFotos } as NegocioGuardado;
+      return {
+        ...datosDelNegocio,
+        redes: RedesSociales.catch({}).parse(redes ?? {}),
+        logo_url: logoRuta ? await firmar(logoRuta) : null,
+        productos: conFotos,
+      } as NegocioGuardado;
     },
     async costos(negocioId) {
       // RLS: el dueño solo lee los costos de su negocio.
@@ -282,6 +287,12 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       }).eq('id', negocioId);
       if (e2) throw e2;
       return firmar(ruta);
+    },
+    async guardarRedes(negocioId, redes) {
+      const limpias = RedesSociales.parse(redes);
+      const { error } = await db.from('negocios').update({ redes_sociales: limpias }).eq('id', negocioId);
+      if (error) throw error;
+      return limpias;
     },
     observar(negocioId, alCambiar) {
       let activo = true;

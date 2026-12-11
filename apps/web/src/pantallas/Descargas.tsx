@@ -18,8 +18,11 @@ import {
   todosLosProductos,
   type CatalogoExportable,
 } from '@crearticulo/templates/descargas';
+import type { RedesSociales } from '@crearticulo/agents';
 import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
+import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/formatos.ts';
 import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
+import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
 
 const LADO_EN_PDF = 720;
 
@@ -73,7 +76,13 @@ function PieDePublicacion({ titulo, texto }: { titulo: string; texto: string }) 
  * ya aprobó; cada descarga queda registrada con la versión de su marca. Los
  * pies de publicación se pueden copiar uno por uno.
  */
-export default function Descargas({ servicio, negocio, situacion }: { servicio: Servicio; negocio: NegocioGuardado; situacion: Situacion }) {
+export default function Descargas({ servicio, negocio, situacion, alGuardarRedes }: {
+  servicio: Servicio;
+  negocio: NegocioGuardado;
+  situacion: Situacion;
+  /** US-CRE-15: guarda el WhatsApp y las redes que salen en las piezas. */
+  alGuardarRedes: (redes: RedesSociales) => Promise<void>;
+}) {
   const { ejecucion, catalogo, piezas, pies } = situacion;
   const aprobada = situacion.marcas.find((m) => m.estado === 'aprobada');
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -83,7 +92,7 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
   const exportable = useMemo<CatalogoExportable | null>(() => {
     if (!aprobada || !puedeExportar(ejecucion)) return null;
     return armarCatalogoExportable({
-      negocio,
+      negocio: { ...negocio, redes_sociales: negocio.redes },
       marca: aprobada,
       categorias: catalogo.categorias,
       fichas: catalogo.fichas,
@@ -123,6 +132,22 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
     return dibujarPieza(producto, composicionDe(producto), aprobada!, negocio.moneda, lado, recorte);
   }
 
+  /** Una pieza para redes (HU08): la imagen del producto con el logo y los contactos del negocio. */
+  async function piezaDe(id: string, formato: FormatoDePieza) {
+    const producto = productos.find((p) => p.id === id);
+    if (!producto) throw new Error('No encontré ese producto');
+    const { blob, sin_foto } = await imagenDe(id);
+    const pieza = await dibujarFormato(formato, {
+      base: blob,
+      marca: aprobada!,
+      negocio: { nombre: negocio.nombre, frase: negocio.frase },
+      logoUrl: negocio.logo_url,
+      contacto: exportable!.negocio.contacto,
+      producto,
+    });
+    return { blob: pieza, sin_foto };
+  }
+
   /** Arma el archivo, registra la descarga y recién entonces la guarda. */
   async function descargar(clave: string, tipo: TipoDeExportacion, archivo: string, armar: () => Promise<{ bytes: Uint8Array | Blob; sinFoto: number }>) {
     setOcupado(clave);
@@ -156,9 +181,12 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
     const archivos: Record<string, Uint8Array> = {};
     let sinFoto = 0;
     for (const [i, p] of productos.entries()) {
-      const { blob, sin_foto } = await imagenDe(p.id);
       const nombre = `${String(i + 1).padStart(2, '0')}-${nombreDeArchivo(negocio.nombre, 'jpg', p.nombre).replace(/^catalogo-/, '')}`;
+      // El post cuadrado va suelto, como siempre; las historias, en su carpeta.
+      const { blob, sin_foto } = await piezaDe(p.id, 'post');
       archivos[nombre] = new Uint8Array(await blob.arrayBuffer());
+      const historia = await piezaDe(p.id, 'historia');
+      archivos[`${FORMATO.historia.carpeta}/${nombre}`] = new Uint8Array(await historia.blob.arrayBuffer());
       if (sin_foto) sinFoto += 1;
     }
     archivos['textos-para-redes.txt'] = strToU8([
@@ -173,14 +201,17 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
     bytes: construirXlsx(hojasDelCatalogo(exportable)), sinFoto: 0,
   }));
 
-  const jpg = (id: string, nombre: string) => descargar(`jpg-${id}`, 'jpg', nombreDeArchivo(negocio.nombre, 'jpg', nombre), async () => {
-    const { blob, sin_foto } = await imagenDe(id);
-    return { bytes: blob, sinFoto: sin_foto ? 1 : 0 };
-  });
+  const jpg = (id: string, nombre: string, formato: FormatoDePieza = 'post', clave = `jpg-${id}`) => {
+    const sufijo = formato === 'post' ? nombre : `${nombre} ${FORMATO[formato].nombre}`;
+    return descargar(clave, 'jpg', nombreDeArchivo(negocio.nombre, 'jpg', sufijo), async () => {
+      const { blob, sin_foto } = await piezaDe(id, formato);
+      return { bytes: blob, sinFoto: sin_foto ? 1 : 0 };
+    });
+  };
 
   const formatos = [
     { clave: 'pdf', icono: '▤', titulo: 'Catálogo en PDF', detalle: 'Portada, secciones y una ficha por producto, listo para enviar por WhatsApp o imprimir.', accion: pdf, texto: 'Descargar catálogo en PDF', armando: 'Armando el PDF…', principal: true },
-    { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Un JPG cuadrado por producto y los textos para publicar, en un .zip.', accion: zip, texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
+    { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Un post y una historia por producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: zip, texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
     { clave: 'xlsx', icono: '▥', titulo: 'Lista en Excel', detalle: 'Nombre, precio, sección y tags de cada producto, para tu inventario o tienda en línea.', accion: xlsx, texto: 'Descargar lista en Excel', armando: 'Armando el Excel…', principal: false },
   ] as const;
   return (
@@ -224,6 +255,17 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
       </ul>
       {aviso && <p role="status" className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-950 ring-1 ring-emerald-200 sm:p-4">{aviso}</p>}
       {error && <Aviso tono="error" role="alert">{error}</Aviso>}
+
+      <ContactosDelNegocio redes={negocio.redes} alGuardar={alGuardarRedes} />
+
+      <PiezasDeUnProducto
+        productos={productos}
+        contacto={exportable.negocio.contacto}
+        armar={async (id, formato) => (await piezaDe(id, formato)).blob}
+        ocupado={ocupado}
+        alDescargar={(p, formato) => void jpg(p.id, p.nombre, formato, `pieza-${p.id}-${formato}`)}
+        Pie={PieDePublicacion}
+      />
 
       <div className="space-y-3 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
         <div>

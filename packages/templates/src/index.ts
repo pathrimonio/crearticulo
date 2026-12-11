@@ -7,6 +7,8 @@ import {
   type RolDeColor,
 } from '@crearticulo/agents';
 
+export * from './contacto.ts';
+
 /**
  * Variables CSS de una marca. Todas las plantillas (vista previa, páginas del
  * catálogo, posts y etiquetas) se pintan con estas variables, y el texto va

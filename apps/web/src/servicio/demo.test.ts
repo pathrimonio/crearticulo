@@ -93,6 +93,14 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
     expect((await servicio.negocioActual())?.logo_url).toBe(url);
   });
 
+  it('US-CRE-15: el dueño corrige su WhatsApp y sus redes, y quedan en el negocio', async () => {
+    const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo: 'no' });
+    const negocio = await servicio.crearNegocio(AltaNegocio.parse(negocioDemo), {});
+    const redes = await servicio.guardarRedes(negocio.id, { whatsapp: ' 999 888 777 ', tiktok: '@dulcevalle', instagram: undefined });
+    expect(redes).toEqual({ whatsapp: '999 888 777', tiktok: '@dulcevalle' });
+    expect((await servicio.negocioActual())?.redes).toEqual(redes);
+  });
+
   it('no deja aprobar dos veces la misma versión ni rechazar sin comentario', async () => {
     const { servicio, negocio, esperarA } = await preparar();
     const s = await esperarA(esperaMarca);

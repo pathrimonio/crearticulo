@@ -1,6 +1,7 @@
 import {
   posicionAGuardar,
   AltaNegocio,
+  RedesSociales,
   aplanarClasificacion,
   clasificarCatalogo,
   clienteGrabado,
@@ -682,6 +683,7 @@ export function crearServicioDemo(
         frase: datos.negocio.frase,
         rubro: datos.negocio.rubro,
         moneda: datos.negocio.moneda,
+        redes: datos.negocio.redes_sociales,
         logo_url: logo && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(logo) : null,
         productos: datos.productos.map((p, i) => {
           const foto = fotos[i]?.[0];
@@ -708,6 +710,14 @@ export function crearServicioDemo(
       }
       emitir();
       return url;
+    },
+    async guardarRedes(_negocioId, redes) {
+      if (!estado.negocio) throw new Error('Todavía no hay negocio');
+      const limpias = RedesSociales.parse(redes);
+      estado.negocio.redes = limpias;
+      if (estado.alta) estado.alta.negocio.redes_sociales = limpias;
+      emitir();
+      return limpias;
     },
     observar(_negocioId, alCambiar) {
       oyentes.add(alCambiar);

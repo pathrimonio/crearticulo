@@ -79,8 +79,10 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   const [situacion, setSituacion] = useState<Situacion>(SITUACION_VACIA);
   // El dueño puede subir su logo desde la cabecera si no lo subió al iniciar.
   const [logoUrl, setLogoUrl] = useState(guardado.logo_url ?? null);
+  // US-CRE-15: el dueño corrige su WhatsApp y sus redes desde las descargas.
+  const [redes, setRedes] = useState(guardado.redes ?? null);
   // US-CRE-21: donde el dueño aprobó una foto de la marca, se diseña y se exporta con ella.
-  const negocio = useMemo(() => ({ ...conFotosDeLaMarca(guardado, situacion), logo_url: logoUrl }), [guardado, situacion, logoUrl]);
+  const negocio = useMemo(() => ({ ...conFotosDeLaMarca(guardado, situacion), logo_url: logoUrl, redes }), [guardado, situacion, logoUrl, redes]);
   useEffect(() => servicio.observar(negocio.id, setSituacion), [servicio, negocio.id]);
 
   // Un paso que quedó en cola mucho tiempo se vuelve a lanzar, una vez por carga de la página.
@@ -156,7 +158,12 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         {conDescargas && (
           <div id="descargas" className="scroll-mt-20">
             <Suspense fallback={<p className="flex items-center gap-2 rounded-2xl bg-white p-4 text-stone-600 ring-1 ring-black/10"><Girando /> Preparando tus descargas…</p>}>
-              <Descargas servicio={servicio} negocio={negocio} situacion={situacion} />
+              <Descargas
+                servicio={servicio}
+                negocio={negocio}
+                situacion={situacion}
+                alGuardarRedes={async (r) => setRedes(await servicio.guardarRedes(negocio.id, r))}
+              />
             </Suspense>
           </div>
         )}

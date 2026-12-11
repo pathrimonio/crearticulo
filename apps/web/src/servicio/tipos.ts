@@ -1,5 +1,5 @@
 import type { Acceso } from './acceso.ts';
-import type { AltaNegocio, CostoDeLlamada, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -20,6 +20,8 @@ export interface NegocioGuardado {
   moneda: string;
   /** El logo que el dueño subió al iniciar, con una dirección para verlo. Sin logo, la marca usa sus iniciales. */
   logo_url?: string | null;
+  /** US-CRE-15: WhatsApp, Instagram, TikTok, Facebook y web, como los dejó el dueño. Van en las piezas y en el PDF. */
+  redes?: RedesSociales | null;
   productos: ProductoGuardado[];
 }
 
@@ -112,6 +114,8 @@ export interface Servicio extends Acceso {
   crearNegocio(alta: AltaNegocio, fotos: FotosPorProducto, logo?: File | null): Promise<NegocioGuardado>;
   /** El dueño sube su logo desde la cabecera de su marca. Devuelve la dirección para verlo. */
   subirLogo(negocioId: string, logo: File): Promise<string | null>;
+  /** US-CRE-15: el dueño corrige su WhatsApp y sus redes. Devuelve cómo quedaron. */
+  guardarRedes(negocioId: string, redes: RedesSociales): Promise<RedesSociales>;
   /** US-CRE-12: avisa cada vez que cambia el avance o llega una marca. Devuelve cómo dejar de escuchar. */
   observar(negocioId: string, alCambiar: (situacion: Situacion) => void): () => void;
   /** Intenta de nuevo lo que falló, sin empezar desde cero. */
