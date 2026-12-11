@@ -155,36 +155,53 @@ function post(ctx: CanvasRenderingContext2D, base: HTMLImageElement, d: DatosDeP
   }
 }
 
+/**
+ * La historia deja libres el 14 % de arriba y el 20 % de abajo, donde Instagram
+ * pone el nombre de la cuenta y la barra para responder: todo lo que se tiene
+ * que leer va entre los 269 y los 1536 píxeles.
+ */
+export const ZONA_SEGURA_DE_HISTORIA = { arriba: 269, abajo: 1536 };
+
 function historia(ctx: CanvasRenderingContext2D, base: HTMLImageElement, d: DatosDePieza, logo: HTMLImageElement | null, c: Colores) {
   const [ancho, alto] = [1080, 1920];
+  const { arriba } = ZONA_SEGURA_DE_HISTORIA;
   ctx.fillStyle = c.fondo;
   ctx.fillRect(0, 0, ancho, alto);
-  sello(ctx, ancho / 2, 190, 86, logo, d.negocio.nombre, d.marca, c);
+  // Fuera de la zona segura solo va color: una franja del primario arriba y abajo.
+  ctx.fillStyle = c.primario;
+  ctx.fillRect(0, 0, ancho, 18);
+  ctx.fillRect(0, alto - 18, ancho, 18);
+
+  sello(ctx, ancho / 2, arriba + 62, 56, logo, d.negocio.nombre, d.marca, c);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillStyle = c.primarioLegible;
-  ctx.font = titulos(d.marca, 62);
-  ctx.fillText(caber(ctx, d.negocio.nombre, ancho - 160), ancho / 2, 360);
+  ctx.font = titulos(d.marca, 52);
+  ctx.fillText(caber(ctx, d.negocio.nombre, ancho - 160), ancho / 2, arriba + 186);
   ctx.fillStyle = c.texto;
-  ctx.font = cuerpo(d.marca, 34, 400);
-  partirTexto(ctx, d.negocio.frase, ancho - 200, 2).forEach((linea, i) => ctx.fillText(linea, ancho / 2, 420 + i * 44));
+  ctx.font = cuerpo(d.marca, 30, 400);
+  partirTexto(ctx, d.negocio.frase, ancho - 220, 2).forEach((linea, i) => ctx.fillText(linea, ancho / 2, arriba + 232 + i * 40));
+
+  const lado = 760;
+  const yImagen = arriba + 306;
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.16)';
   ctx.shadowBlur = 30;
   ctx.shadowOffsetY = 12;
-  const lado = 940;
-  ctx.drawImage(base, (ancho - lado) / 2, 540, lado, lado);
+  ctx.drawImage(base, (ancho - lado) / 2, yImagen, lado, lado);
   ctx.restore();
+
   const llamada = d.contacto.some((l) => l.red === 'whatsapp') ? 'Pídelo por WhatsApp' : 'Escríbenos para pedirlo';
-  pastilla(ctx, llamada, ancho / 2, 1550, 40, c.primario, c.sobrePrimario, cuerpo(d.marca, 40, 700), 'center');
+  const yLlamada = yImagen + lado + 26;
+  pastilla(ctx, llamada, ancho / 2, yLlamada, 34, c.primario, c.sobrePrimario, cuerpo(d.marca, 34, 700), 'center');
   ctx.fillStyle = c.texto;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  ctx.font = cuerpo(d.marca, 36, 600);
-  d.contacto.slice(0, 3).forEach((l, i) => {
-    const texto = l.red === 'whatsapp' || (l.red === 'facebook' && !l.texto.includes('facebook.com')) ? `${l.etiqueta} ${l.texto}` : l.texto;
-    ctx.fillText(caber(ctx, texto, ancho - 160), ancho / 2, 1720 + i * 52);
-  });
+  ctx.font = cuerpo(d.marca, 30, 600);
+  const lineas = d.contacto.slice(0, 3).map((l) => (l.red === 'whatsapp' || (l.red === 'facebook' && !l.texto.includes('facebook.com')) ? `${l.etiqueta} ${l.texto}` : l.texto));
+  // En dos renglones como máximo: el último termina antes de ZONA_SEGURA_DE_HISTORIA.abajo.
+  const renglones = lineas.length > 2 ? [lineas[0]!, lineas.slice(1).join(' · ')] : lineas;
+  renglones.forEach((texto, i) => ctx.fillText(caber(ctx, texto, ancho - 160), ancho / 2, yLlamada + 65 + 42 + i * 40));
 }
 
 function ficha(ctx: CanvasRenderingContext2D, base: HTMLImageElement, d: DatosDePieza, logo: HTMLImageElement | null, c: Colores) {
