@@ -82,7 +82,22 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   // US-CRE-15: el dueño corrige su WhatsApp y sus redes desde las descargas.
   const [redes, setRedes] = useState(guardado.redes ?? null);
   // US-CRE-21: donde el dueño aprobó una foto de la marca, se diseña y se exporta con ella.
-  const negocio = useMemo(() => ({ ...conFotosDeLaMarca(guardado, situacion), logo_url: logoUrl, redes }), [guardado, situacion, logoUrl, redes]);
+  // US-CRE-17: los productos que el dueño quitó del catálogo después de armarlo.
+  const [retirados, setRetirados] = useState(() => new Set((guardado.retirados ?? []).map((p) => p.id)));
+  const negocio = useMemo(() => {
+    const todos = [...guardado.productos, ...(guardado.retirados ?? [])];
+    const activos = { ...guardado, productos: todos.filter((p) => !retirados.has(p.id)) };
+    return { ...conFotosDeLaMarca(activos, situacion), retirados: todos.filter((p) => retirados.has(p.id)), logo_url: logoUrl, redes };
+  }, [guardado, situacion, logoUrl, redes, retirados]);
+  async function cambiarEstadoDeProducto(productoId: string, estado: 'activo' | 'retirado') {
+    await servicio.cambiarEstadoDeProducto(negocio.id, productoId, estado);
+    setRetirados((antes) => {
+      const despues = new Set(antes);
+      if (estado === 'retirado') despues.add(productoId);
+      else despues.delete(productoId);
+      return despues;
+    });
+  }
   useEffect(() => servicio.observar(negocio.id, setSituacion), [servicio, negocio.id]);
 
   // Un paso que quedó en cola mucho tiempo se vuelve a lanzar, una vez por carga de la página.
@@ -176,7 +191,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
 
         {conCatalogo && (
           <div id="catalogo" className="scroll-mt-20">
-            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} />
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} />
           </div>
         )}
 

@@ -10,6 +10,8 @@ export interface ProductoGuardado {
   /** US-CRE-21: lo fabrica otra empresa; el Buscador trae fotos y datos de su marca. */
   es_comercial?: boolean;
   marca_modelo?: string | null;
+  /** US-CRE-16: la foto no la tomó el dueño (es la de la marca): las piezas dicen "Imagen ilustrativa". */
+  foto_ilustrativa?: boolean;
 }
 
 export interface NegocioGuardado {
@@ -25,6 +27,8 @@ export interface NegocioGuardado {
   /** US-CRE-15: WhatsApp, Instagram, TikTok, Facebook y web, como los dejó el dueño. Van en las piezas y en el PDF. */
   redes?: RedesSociales | null;
   productos: ProductoGuardado[];
+  /** US-CRE-17: los que el dueño quitó del catálogo. No salen en las descargas y se pueden volver a agregar. */
+  retirados?: ProductoGuardado[];
 }
 
 /** Una sección del catálogo (padre_id nulo) o una subcategoría dentro de ella. */
@@ -99,7 +103,10 @@ export function conFotosDeLaMarca(negocio: NegocioGuardado, situacion: Situacion
   if (Object.keys(situacion.fotos_de_la_marca).length === 0) return negocio;
   return {
     ...negocio,
-    productos: negocio.productos.map((p) => ({ ...p, foto_url: situacion.fotos_de_la_marca[p.id] ?? p.foto_url })),
+    productos: negocio.productos.map((p) => {
+      const deLaMarca = situacion.fotos_de_la_marca[p.id];
+      return deLaMarca ? { ...p, foto_url: deLaMarca, foto_ilustrativa: true } : p;
+    }),
   };
 }
 
@@ -125,6 +132,8 @@ export interface Servicio extends Acceso {
   subirLogo(negocioId: string, logo: File): Promise<string | null>;
   /** US-CRE-15: el dueño corrige su WhatsApp y sus redes. Devuelve cómo quedaron. */
   guardarRedes(negocioId: string, redes: RedesSociales): Promise<RedesSociales>;
+  /** US-CRE-17: quita un producto del catálogo ('retirado') o lo vuelve a agregar ('activo'). No borra su ficha ni sus imágenes. */
+  cambiarEstadoDeProducto(negocioId: string, productoId: string, estado: 'activo' | 'retirado'): Promise<void>;
   /** US-CRE-12: avisa cada vez que cambia el avance o llega una marca. Devuelve cómo dejar de escuchar. */
   observar(negocioId: string, alCambiar: (situacion: Situacion) => void): () => void;
   /** Intenta de nuevo lo que falló, sin empezar desde cero. */

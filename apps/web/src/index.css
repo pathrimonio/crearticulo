@@ -11,7 +11,22 @@
   }
   body {
     @apply antialiased;
-    font-feature-settings: 'cv11', 'ss01';
+  }
+  /* Los títulos de Crearticulo van en Fraunces; el panel del negocio los cambia por los de su marca. */
+  h1,
+  h2 {
+    @apply font-display;
+    font-optical-sizing: auto;
+    letter-spacing: -0.015em;
+  }
+  /* Sin la espera del doble toque en el celular. */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label {
+    touch-action: manipulation;
   }
   /* Un borde visible al moverse con el teclado, sobre fondos claros y oscuros. */
   :focus-visible {
@@ -75,7 +90,8 @@
 .marca-panel h2,
 .marca-panel h3,
 .marca-panel h4 {
-  font-family: var(--fuente-titulos, inherit);
+  /* Mientras no hay marca, los títulos siguen en la tipografía de Crearticulo. */
+  font-family: var(--fuente-titulos, Fraunces, Georgia, serif);
 }
 
 /* Letra capitular de la entrada de una ficha, como en una revista. */

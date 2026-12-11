@@ -1,5 +1,13 @@
 import {
+  appendBezierCurve,
+  clip,
+  closePath,
+  endPath,
+  moveTo,
   PDFDocument,
+  popGraphicsState,
+  pushGraphicsState,
+  rectangle,
   rgb,
   setCharacterSpacing,
   StandardFonts,
@@ -178,9 +186,24 @@ function fondo(pagina: PDFPage, tinta: RGB) {
   pagina.drawRectangle({ x: 0, y: 0, width: ANCHO, height: ALTO, color: tinta });
 }
 
+/** El contorno del sello, para recortar el logo: un círculo (con cuatro curvas) o un cuadrado. */
+function trazoDelSello(cx: number, cy: number, r: number, cuadrado: boolean) {
+  if (cuadrado) return [rectangle(cx - r, cy - r, 2 * r, 2 * r)];
+  const k = r * 0.5523;
+  return [
+    moveTo(cx + r, cy),
+    appendBezierCurve(cx + r, cy + k, cx + k, cy + r, cx, cy + r),
+    appendBezierCurve(cx - k, cy + r, cx - r, cy + k, cx - r, cy),
+    appendBezierCurve(cx - r, cy - k, cx - k, cy - r, cx, cy - r),
+    appendBezierCurve(cx + k, cy - r, cx + r, cy - k, cx + r, cy),
+    closePath(),
+  ];
+}
+
 /**
- * El sello del negocio, en círculo o cuadrado: su logo sobre blanco, para que
- * se lea con sus propios colores, o sin logo sus iniciales sobre el acento.
+ * El sello del negocio, en círculo o cuadrado: su logo recortado con esa
+ * forma (sobre blanco por si tiene partes transparentes), o sin logo sus
+ * iniciales sobre el acento.
  */
 function sello(pagina: PDFPage, l: Lienzo, cx: number, cy: number, radio: number, cuadrado = false) {
   if (l.logo) {
@@ -190,10 +213,10 @@ function sello(pagina: PDFPage, l: Lienzo, cx: number, cy: number, radio: number
     } else {
       pagina.drawCircle({ x: cx, y: cy, size: radio, color: blanco });
     }
-    // El logo entra entero en el cuadrado inscrito del círculo, con aire alrededor.
-    const caja = radio * (cuadrado ? 1.6 : 1.3);
-    const { width, height } = l.logo.scaleToFit(caja, caja);
-    pagina.drawImage(l.logo, { x: cx - width / 2, y: cy - height / 2, width, height });
+    // Máscara: el logo (cuadrado) llena el círculo o el cuadrado y lo que sobra queda fuera.
+    pagina.pushOperators(pushGraphicsState(), ...trazoDelSello(cx, cy, radio, cuadrado), clip(), endPath());
+    pagina.drawImage(l.logo, { x: cx - radio, y: cy - radio, width: 2 * radio, height: 2 * radio });
+    pagina.pushOperators(popGraphicsState());
     return;
   }
   if (cuadrado) {

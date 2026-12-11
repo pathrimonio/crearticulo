@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   edicionManualDisponible,
+  edicionOfrecidaTrasRechazos,
   ErrorDeTransicion,
   fichasEditables,
   motivoDeEspera,
@@ -82,11 +83,12 @@ describe('HU05: rechazar con comentario y edición manual tras 3 rechazos', () =
       { tipo: 'paso_listo', agente: 'estratega' },
     ];
     const dos = recorrer([...hastaAprobacion, ...rechazo('uno'), ...rechazo('dos')]);
-    expect(edicionManualDisponible(dos.estado)).toBe(false);
+    expect(edicionOfrecidaTrasRechazos(dos.estado)).toBe(false);
 
     const tres = transicion(dos.estado, { tipo: 'marca_rechazada', comentario: 'tres' });
     expect(tres.acciones).toEqual([{ tipo: 'ofrecer_edicion_manual' }]);
     expect(tres.estado).toMatchObject({ etapa: 'aprobacion_marca', estado: 'espera_dueno', rechazos_marca: 3 });
+    expect(edicionOfrecidaTrasRechazos(tres.estado)).toBe(true);
     expect(edicionManualDisponible(tres.estado)).toBe(true);
 
     const manual = transicion(tres.estado, { tipo: 'marca_manual' });
@@ -94,6 +96,16 @@ describe('HU05: rechazar con comentario y edición manual tras 3 rechazos', () =
 
     const aprobada = transicion(manual.estado, { tipo: 'marca_aprobada' });
     expect(aprobada.estado.etapa).toBe('estructura');
+  });
+
+  it('la primera propuesta ya se puede ajustar a mano, sin pedir cambios antes', () => {
+    const { estado } = recorrer(hastaAprobacion);
+    expect(estado).toMatchObject({ etapa: 'aprobacion_marca', estado: 'espera_dueno', rechazos_marca: 0 });
+    expect(edicionManualDisponible(estado)).toBe(true);
+    expect(edicionOfrecidaTrasRechazos(estado)).toBe(false);
+    const manual = transicion(estado, { tipo: 'marca_manual' });
+    expect(manual.acciones).toEqual([{ tipo: 'esperar_dueno', motivo: 'aprobar_marca' }]);
+    expect(edicionManualDisponible({ ...estado, etapa: 'marca', estado: 'activa' })).toBe(false);
   });
 
   it('tras 3 rechazos el dueño también puede pedir otra propuesta', () => {

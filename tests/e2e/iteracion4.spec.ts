@@ -133,7 +133,57 @@ test('HU08 y US-CRE-15: una pieza de un producto, en tres medidas, con los conta
   await expect(pieza).toContainText('Texto para Pie de manzana');
 });
 
-test('HU10: los datos sin confirmar se avisan antes de descargar', async ({ page }) => {
+test('US-CRE-14: el plan de difusión trae de 10 a 14 publicaciones y se descarga en Excel, imágenes y calendario', async ({ page }) => {
   const descargas = await hastaLasDescargas(page);
-  await expect(descargas).toContainText('no confirmaste');
+  const plan = descargas.getByRole('region', { name: 'Plan de difusión' });
+  await plan.getByLabel('Empieza el').fill('2026-12-14');
+  const publicaciones = plan.getByRole('list', { name: 'Publicaciones del plan' }).getByRole('listitem');
+  const cantidad = await publicaciones.count();
+  expect(cantidad).toBeGreaterThanOrEqual(10);
+  expect(cantidad).toBeLessThanOrEqual(14);
+  await expect(publicaciones.first()).toContainText('lunes');
+  await expect(publicaciones.first()).toContainText('Nuestro catálogo');
+
+  const hoja = await bajar(page, plan.getByRole('button', { name: 'Descargar plan en Excel' }));
+  expect(hoja.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-plan-de-difusion.xlsx');
+  const filas = strFromU8(unzipSync(new Uint8Array(hoja.bytes))['xl/worksheets/sheet1.xml']!).match(/<row /g);
+  expect(filas).toHaveLength(cantidad + 1);
+
+  const zip = await bajar(page, plan.getByRole('button', { name: 'Descargar imágenes del plan' }));
+  expect(zip.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-plan-de-difusion.zip');
+  const archivos = unzipSync(new Uint8Array(zip.bytes));
+  expect(Object.keys(archivos).filter((n) => n.endsWith('.jpg'))).toHaveLength(cantidad);
+  expect(Object.keys(archivos)).toContain('plan-de-difusion.xlsx');
+  expect(Object.keys(archivos).some((n) => n.startsWith('01-2026-12-14-'))).toBe(true);
+
+  const calendario = await bajar(page, plan.getByRole('button', { name: 'Agregar a mi calendario' }));
+  expect(calendario.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-plan-de-difusion.ics');
+  expect(calendario.bytes.toString().match(/BEGIN:VEVENT/g)).toHaveLength(cantidad);
+});
+
+test('HU10 y US-CRE-16: el Revisor avisa lo que falta confirmar antes de descargar', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  const revision = descargas.getByRole('region', { name: 'Revisión antes de compartir' });
+  await expect(revision).toContainText('antes de compartir');
+  await expect(revision).toContainText('que escribimos sin que tú lo dijeras');
+  await expect(revision.getByText('Revisar', { exact: true }).first()).toBeVisible();
+});
+
+test('US-CRE-17: con el catálogo armado, el dueño quita un producto de las descargas y lo vuelve a agregar', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  await expect(descargas).toContainText('3 productos y servicios');
+  const catalogo = page.getByRole('region', { name: 'Catálogo' });
+  await catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' }).getByRole('button', { name: 'Quitar del catálogo' }).click();
+  await expect(catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' })).toHaveCount(0);
+  const quitados = catalogo.getByRole('region', { name: 'Quitaste del catálogo' });
+  await expect(quitados).toContainText('Pie de manzana');
+  await expect(descargas).toContainText('2 productos y servicios');
+
+  const { bytes } = await bajar(page, 'Descargar lista en Excel');
+  const hoja = strFromU8(unzipSync(new Uint8Array(bytes))['xl/worksheets/sheet1.xml']!);
+  expect(hoja).not.toContain('Pie de manzana');
+
+  await quitados.getByRole('button', { name: 'Volver a agregar' }).click();
+  await expect(catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' })).toBeVisible();
+  await expect(descargas).toContainText('3 productos y servicios');
 });

@@ -320,7 +320,17 @@ export function puedeExportar(estado: EstadoCoordinador | null): boolean {
   return estado !== null && estado.etapa === 'terminada' && estado.estado === 'completada';
 }
 
+/**
+ * El dueño puede ajustar a mano los colores, las tipografías, la presentación
+ * y el tono de cualquier propuesta mientras espera su aprobación, sin pedir
+ * cambios primero (lienzo FIA-2026-6808: "marca ajustable a mano").
+ */
 export function edicionManualDisponible(estado: EstadoCoordinador): boolean {
+  return estado.etapa === 'aprobacion_marca' && estado.estado === 'espera_dueno';
+}
+
+/** HU05: tras 3 rechazos ya no se escribe otra propuesta sola; se le ofrece editarla o pedir otra. */
+export function edicionOfrecidaTrasRechazos(estado: EstadoCoordinador): boolean {
   return estado.etapa === 'aprobacion_marca' && estado.rechazos_marca >= RECHAZOS_ANTES_DE_EDICION_MANUAL;
 }
 

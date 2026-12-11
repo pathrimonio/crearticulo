@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AltaNegocio, edicionManualDisponible } from '@crearticulo/agents';
+import { AltaNegocio, edicionManualDisponible, edicionOfrecidaTrasRechazos } from '@crearticulo/agents';
 import negocioDemo from '../../../../fixtures/demo/negocio.json';
 import { crearServicioDemo } from './demo.ts';
 import { SITUACION_VACIA, type FotosPorProducto, type Servicio, type Situacion } from './tipos.ts';
@@ -58,10 +58,11 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
       [2, 'rechazada', 'Más alegre'],
       [3, 'propuesta', null],
     ]);
-    expect(edicionManualDisponible(s.ejecucion!)).toBe(false);
+    expect(edicionOfrecidaTrasRechazos(s.ejecucion!)).toBe(false);
 
     await servicio.rechazarMarca(negocio.id, propuesta(s).id, 'Tampoco');
     s = await esperarA((x) => x.ejecucion?.rechazos_marca === 3);
+    expect(edicionOfrecidaTrasRechazos(s.ejecucion!)).toBe(true);
     expect(edicionManualDisponible(s.ejecucion!)).toBe(true);
     expect(s.marcas).toHaveLength(3);
 
@@ -99,6 +100,22 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
     const redes = await servicio.guardarRedes(negocio.id, { whatsapp: ' 999 888 777 ', tiktok: '@dulcevalle', instagram: undefined });
     expect(redes).toEqual({ whatsapp: '999 888 777', tiktok: '@dulcevalle' });
     expect((await servicio.negocioActual())?.redes).toEqual(redes);
+  });
+
+  it('US-CRE-17: el dueño quita un producto del catálogo y lo vuelve a agregar, sin perderlo', async () => {
+    const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo: 'no' });
+    const negocio = await servicio.crearNegocio(AltaNegocio.parse(negocioDemo), {});
+    const [primero, segundo] = negocio.productos;
+    await servicio.cambiarEstadoDeProducto(negocio.id, segundo!.id, 'retirado');
+    const sinElSegundo = await servicio.negocioActual();
+    expect(sinElSegundo?.productos.map((p) => p.id)).not.toContain(segundo!.id);
+    expect(sinElSegundo?.productos[0]?.id).toBe(primero!.id);
+    expect(sinElSegundo?.retirados?.map((p) => p.id)).toEqual([segundo!.id]);
+    await servicio.cambiarEstadoDeProducto(negocio.id, segundo!.id, 'activo');
+    const otraVez = await servicio.negocioActual();
+    expect(otraVez?.productos).toHaveLength(negocio.productos.length);
+    expect(otraVez?.retirados).toEqual([]);
+    await expect(servicio.cambiarEstadoDeProducto(negocio.id, 'no-existe', 'retirado')).rejects.toThrow(/producto/);
   });
 
   it('no deja aprobar dos veces la misma versión ni rechazar sin comentario', async () => {
