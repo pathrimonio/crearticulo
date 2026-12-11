@@ -83,6 +83,16 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
     expect(sinLogo.logo_url ?? null).toBeNull();
   });
 
+  it('sin logo al iniciar, el dueño lo sube desde la cabecera y queda en su marca', async () => {
+    const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo: 'no' });
+    const negocio = await servicio.crearNegocio(AltaNegocio.parse(negocioDemo), {});
+    expect(negocio.logo_url ?? null).toBeNull();
+    const logo = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'logo.png', { type: 'image/png' });
+    const url = await servicio.subirLogo(negocio.id, logo);
+    expect(url).toMatch(/^blob:/);
+    expect((await servicio.negocioActual())?.logo_url).toBe(url);
+  });
+
   it('no deja aprobar dos veces la misma versión ni rechazar sin comentario', async () => {
     const { servicio, negocio, esperarA } = await preparar();
     const s = await esperarA(esperaMarca);

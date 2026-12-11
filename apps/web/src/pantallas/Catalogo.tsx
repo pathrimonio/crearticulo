@@ -351,6 +351,9 @@ function TituloDeSeccion({ nombre, total, numero, presentacion }: { nombre: stri
   );
 }
 
+/** Las fichas ocupan todo el ancho; en pantallas muy anchas van de a 2 para que no se estiren de más. */
+const FICHAS_A_LO_ANCHO = 'grid items-start gap-6 2xl:grid-cols-2';
+
 /**
  * HU06 y N1: el catálogo ordenado en secciones, con la ficha de cada producto.
  * El dueño puede editar una ficha, confirmar lo que el Redactor marcó como no
@@ -471,14 +474,14 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
         return (
           <section key={seccion.id} aria-label={`Sección ${seccion.nombre}`} className={presentacion.densidad === 'compacta' ? 'space-y-4' : 'space-y-6'}>
             <TituloDeSeccion nombre={seccion.nombre} total={total} numero={indice + 1} presentacion={presentacion} />
-            {propias.map(tarjeta)}
+            {propias.length > 0 && <div className={FICHAS_A_LO_ANCHO}>{propias.map(tarjeta)}</div>}
             {subcategorias.map((sub) => {
               const fichas = enOrden(catalogo.fichas.filter((f) => f.categoria_id === sub.id));
               if (fichas.length === 0) return null;
               return (
                 <div key={sub.id} className="space-y-4">
                   <p className="text-sm font-semibold uppercase tracking-[0.2em] opacity-70">{sub.nombre}</p>
-                  {fichas.map(tarjeta)}
+                  <div className={FICHAS_A_LO_ANCHO}>{fichas.map(tarjeta)}</div>
                 </div>
               );
             })}
@@ -490,7 +493,7 @@ export function Catalogo({ servicio, negocio, situacion }: { servicio: Servicio;
       {sinSeccion.length > 0 && (
         <section aria-label="Sin sección" className="space-y-3">
           <h3 className="border-b border-stone-200 pb-1 text-xl font-semibold">Sin sección</h3>
-          {enOrden(sinSeccion).map(tarjeta)}
+          <div className={FICHAS_A_LO_ANCHO}>{enOrden(sinSeccion).map(tarjeta)}</div>
         </section>
       )}
 

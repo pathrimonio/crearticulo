@@ -294,3 +294,50 @@ test('FIA-8: la cabecera de la marca con el logo que el dueño subió al iniciar
   await page.waitForTimeout(300);
   await cabecera.screenshot({ path: 'capturas/FIA-8-07-cabecera-con-logo.png' });
 });
+
+test('FIA-8: sin logo, el dueño lo sube desde el ícono sobre las siglas', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?velocidad=rapida');
+  const logo = Buffer.from(await page.evaluate(() => {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 300;
+    lienzo.height = 300;
+    const ctx = lienzo.getContext('2d')!;
+    ctx.fillStyle = '#1F4E5F';
+    ctx.beginPath();
+    ctx.arc(150, 150, 140, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F4D35E';
+    ctx.beginPath();
+    ctx.moveTo(150, 50);
+    ctx.lineTo(240, 220);
+    ctx.lineTo(60, 220);
+    ctx.closePath();
+    ctx.fill();
+    return lienzo.toDataURL('image/png').split(',')[1]!;
+  }), 'base64');
+  await llenarNegocio(page);
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  const cabecera = page.getByLabel('Cabecera de tu marca');
+  await expect(cabecera.getByRole('button', { name: 'Subir el logo de tu marca' })).toBeVisible();
+  await capturar(page, 'FIA-8-08-cabecera-sin-logo-a-lo-ancho');
+  // El ícono abre el selector de archivos; la prueba le entrega el archivo directo.
+  await cabecera.locator('input[type="file"]').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
+  await expect(cabecera.getByRole('img', { name: 'Logo de Dulce Pacha' })).toBeVisible();
+  await expect(cabecera.getByRole('button', { name: 'Subir el logo de tu marca' })).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await cabecera.screenshot({ path: 'capturas/FIA-8-09-cabecera-con-logo-subido.png' });
+});
+
+test('El sitio ocupa la pantalla de lado a lado', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto('/?velocidad=rapida');
+  await llenarNegocio(page);
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  // El avance va a lo ancho: deja solo el margen de los costados.
+  const caja = await page.getByRole('region', { name: 'Avance' }).boundingBox();
+  expect(caja!.width).toBeGreaterThan(1700);
+  await capturar(page, 'FIA-8-10-panel-a-lo-ancho');
+});

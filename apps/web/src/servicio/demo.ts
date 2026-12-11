@@ -214,6 +214,7 @@ export function crearServicioDemo(
       // Las fotos son direcciones temporales del navegador: no sobreviven a una recarga.
       negocio: estado.negocio && {
         ...estado.negocio,
+        logo_url: null,
         productos: estado.negocio.productos.map((p) => ({ ...p, foto_url: null })),
       },
     }));
@@ -638,6 +639,16 @@ export function crearServicioDemo(
       };
       aplicar({ tipo: 'iniciar' });
       return estado.negocio;
+    },
+    async subirLogo(_negocioId, logo) {
+      if (!estado.negocio) throw new Error('Todavía no hay negocio');
+      const url = typeof URL.createObjectURL === 'function' ? URL.createObjectURL(logo) : null;
+      estado.negocio.logo_url = url;
+      if (estado.alta) {
+        estado.alta.negocio.branding_previo = { colores: [], tipografias: [], ...estado.alta.negocio.branding_previo, logo_ruta: `demo/branding/${logo.name}` };
+      }
+      emitir();
+      return url;
     },
     observar(_negocioId, alCambiar) {
       oyentes.add(alCambiar);

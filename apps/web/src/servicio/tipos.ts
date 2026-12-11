@@ -104,6 +104,8 @@ export interface Servicio extends Acceso {
   negocioActual(): Promise<NegocioGuardado | null>;
   /** HU01: guarda negocio, productos y fotos, y arranca al coordinador. */
   crearNegocio(alta: AltaNegocio, fotos: FotosPorProducto, logo?: File | null): Promise<NegocioGuardado>;
+  /** El dueño sube su logo desde la cabecera de su marca. Devuelve la dirección para verlo. */
+  subirLogo(negocioId: string, logo: File): Promise<string | null>;
   /** US-CRE-12: avisa cada vez que cambia el avance o llega una marca. Devuelve cómo dejar de escuchar. */
   observar(negocioId: string, alCambiar: (situacion: Situacion) => void): () => void;
   /** Intenta de nuevo lo que falló, sin empezar desde cero. */

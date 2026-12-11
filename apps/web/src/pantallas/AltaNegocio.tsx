@@ -87,7 +87,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
   const negocioListo = [borrador.nombre, borrador.frase, borrador.rubro].every((t) => t.trim() !== '');
 
   return (
-    <form onSubmit={enviar} className="mx-auto max-w-3xl space-y-6 px-4 pt-8 sm:px-6 sm:pt-12" noValidate>
+    <form onSubmit={enviar} className="w-full space-y-6 pt-8 sm:pt-12 px-4 sm:px-6 lg:px-10 2xl:px-14" noValidate>
       <header className="space-y-3">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">Empecemos</p>
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Cuéntanos de tu negocio</h1>

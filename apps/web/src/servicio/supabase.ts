@@ -260,6 +260,19 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       if (!guardado) throw new Error('No se pudo leer el negocio recién creado');
       return guardado;
     },
+    async subirLogo(negocioId, logo) {
+      // Un nombre nuevo cada vez: el almacenamiento deja subir, no reemplazar.
+      const ruta = `${negocioId}/branding/logo-${crypto.randomUUID()}.${extension(logo.name)}`;
+      const subida = await db.storage.from(BUCKET).upload(ruta, logo, { contentType: logo.type || undefined });
+      if (subida.error) throw subida.error;
+      const { data: negocio, error } = await db.from('negocios').select('branding_previo').eq('id', negocioId).single();
+      if (error) throw error;
+      const { error: e2 } = await db.from('negocios').update({
+        branding_previo: { colores: [], tipografias: [], ...(negocio.branding_previo ?? {}), logo_ruta: ruta },
+      }).eq('id', negocioId);
+      if (e2) throw e2;
+      return firmar(ruta);
+    },
     observar(negocioId, alCambiar) {
       let activo = true;
       const refrescar = () => {
