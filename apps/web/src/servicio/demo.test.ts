@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edicionManualDisponible } from '@crearticulo/agents';
+import { AltaNegocio, edicionManualDisponible } from '@crearticulo/agents';
 import negocioDemo from '../../../../fixtures/demo/negocio.json';
 import { crearServicioDemo } from './demo.ts';
 import type { Servicio, Situacion } from './tipos.ts';
@@ -15,7 +15,7 @@ function almacenEnMemoria() {
 
 async function preparar(simularFallo: 'no' | 'una_vez' | 'siempre' = 'no') {
   const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo });
-  const negocio = await servicio.crearNegocio(negocioDemo, {});
+  const negocio = await servicio.crearNegocio(AltaNegocio.parse(negocioDemo), {});
   let ultima: Situacion = { ejecucion: null, pasos: [], marcas: [] };
   const historial: Situacion[] = [];
   servicio.observar(negocio.id, (s) => { ultima = s; historial.push(s); });

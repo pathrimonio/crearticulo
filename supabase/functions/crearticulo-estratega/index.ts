@@ -88,14 +88,14 @@ Deno.serve(async (req) => {
   try {
     const [{ data: negocio, error: e1 }, { data: productos, error: e2 }, { data: marcas, error: e3 }] = await Promise.all([
       db.from('negocios').select('*').eq('id', negocioId).single(),
-      db.from('productos').select('nombre, precio').eq('negocio_id', negocioId).eq('estado', 'activo').order('orden'),
+      db.from('productos').select('tipo, nombre, precio').eq('negocio_id', negocioId).eq('estado', 'activo').order('orden'),
       db.from('marcas').select('*').eq('negocio_id', negocioId),
     ]);
     if (e1 || e2 || e3) throw e1 ?? e2 ?? e3;
 
     const entrada = construirEntradaEstratega(
       NegocioEntrada.parse({ ...negocio, publico: negocio.publico ?? undefined, branding_previo: negocio.branding_previo ?? undefined }),
-      (productos ?? []).map((p) => ({ nombre: p.nombre, precio: p.precio === null ? null : Number(p.precio) })),
+      (productos ?? []).map((p) => ({ tipo: p.tipo, nombre: p.nombre, precio: p.precio === null ? null : Number(p.precio) })),
       (marcas ?? []) as Marca[],
     );
     const { propuesta, llamadas } = await proponerMarca(entrada, clienteModelo('MODELO_MARCA'));

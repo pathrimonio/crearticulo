@@ -2,6 +2,7 @@ import type { AltaNegocio, EstadoCoordinador, Marca, PasoAgente, PropuestaMarca 
 
 export interface ProductoGuardado {
   id: string;
+  tipo: 'producto' | 'servicio';
   nombre: string;
   precio: number | null;
   foto_url: string | null;

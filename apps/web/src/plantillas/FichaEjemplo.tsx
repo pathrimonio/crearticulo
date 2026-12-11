@@ -14,7 +14,9 @@ export function FichaEjemplo({ negocio, marca }: { negocio: NegocioGuardado; mar
     <section aria-label="Ficha de ejemplo" className="overflow-hidden rounded-lg shadow-sm ring-1 ring-black/10">
       <FotoDeProducto producto={producto} alto="h-48" />
       <div className="space-y-2 p-6">
-        <p className="text-xs uppercase tracking-wide" style={{ color: 'var(--color-primario)' }}>{negocio.rubro}</p>
+        <p className="text-xs uppercase tracking-wide" style={{ color: 'var(--color-primario)' }}>
+          {producto.tipo === 'servicio' ? `Servicio · ${negocio.rubro}` : negocio.rubro}
+        </p>
         <h2 className="text-2xl font-bold">{producto.nombre}</h2>
         <p className="text-lg font-semibold">{formatearPrecio(producto.precio, negocio.moneda)}</p>
         <p className="text-sm italic opacity-80">Así sonará tu marca: {marca.tono_voz}</p>

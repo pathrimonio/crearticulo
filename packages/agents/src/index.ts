@@ -2,6 +2,7 @@ export * from './avance.ts';
 export * from './contraste.ts';
 export * from './coordinador.ts';
 export * from './errores.ts';
+export * from './errores-es.ts';
 export * from './esquemas.ts';
 export * from './estratega.ts';
 export * from './gemini.ts';

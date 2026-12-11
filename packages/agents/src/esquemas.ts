@@ -1,9 +1,10 @@
 import { z } from 'zod';
+import './errores-es.ts';
 import { contraste, CONTRASTE_MINIMO } from './contraste.ts';
 import { TIPOGRAFIAS_DISPONIBLES } from './tipografias.ts';
 
 // ---------------------------------------------------------------------------
-// HU01: alta de negocio, productos y fotos
+// HU01: alta de negocio, productos o servicios, y fotos
 // ---------------------------------------------------------------------------
 
 const textoObligatorio = (max: number, campo: string) =>
@@ -11,7 +12,7 @@ const textoObligatorio = (max: number, campo: string) =>
     .string({ required_error: `Falta ${campo}` })
     .trim()
     .min(1, `Falta ${campo}`)
-    .max(max, `${campo} admite hasta ${max} caracteres`);
+    .max(max, `${campo.charAt(0).toUpperCase()}${campo.slice(1)} admite hasta ${max} caracteres`);
 
 export const colorHex = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Color en formato #RRGGBB');
 
@@ -44,9 +45,18 @@ export const NegocioEntrada = z.object({
 });
 export type NegocioEntrada = z.infer<typeof NegocioEntrada>;
 
+/** Un negocio puede vender productos, servicios o ambos. */
+export const TIPOS_DE_OFERTA = ['producto', 'servicio'] as const;
+export type TipoDeOferta = (typeof TIPOS_DE_OFERTA)[number];
+
 export const ProductoEntrada = z.object({
-  nombre: textoObligatorio(80, 'el nombre del producto'),
-  precio: z.number().nonnegative('El precio no puede ser negativo').nullable().optional(),
+  tipo: z.enum(TIPOS_DE_OFERTA).default('producto'),
+  nombre: textoObligatorio(80, 'el nombre del producto o servicio'),
+  precio: z
+    .number({ invalid_type_error: 'Escribe el precio solo con números, por ejemplo 25.50, o déjalo vacío' })
+    .nonnegative('El precio no puede ser negativo')
+    .nullable()
+    .optional(),
   notas_dueno: z.string().trim().max(400).optional(),
 });
 export type ProductoEntrada = z.infer<typeof ProductoEntrada>;
@@ -55,8 +65,8 @@ export const AltaNegocio = z.object({
   negocio: NegocioEntrada,
   productos: z
     .array(ProductoEntrada)
-    .min(1, 'Agrega al menos un producto')
-    .max(50, 'Por ahora el catálogo admite hasta 50 productos'),
+    .min(1, 'Agrega al menos un producto o servicio')
+    .max(50, 'Por ahora el catálogo admite hasta 50 productos o servicios'),
 });
 export type AltaNegocio = z.infer<typeof AltaNegocio>;
 

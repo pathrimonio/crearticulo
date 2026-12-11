@@ -223,6 +223,7 @@ export function crearServicioDemo(
           const foto = fotos[i]?.[0];
           return {
             id: nuevoId(),
+            tipo: p.tipo,
             nombre: p.nombre,
             precio: p.precio ?? null,
             foto_url: foto && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(foto) : null,
