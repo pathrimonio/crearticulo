@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Download, type Page } from '@playwright/test';
+import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
 
@@ -37,8 +37,9 @@ async function hastaLasDescargas(page: Page, parametros = 'velocidad=rapida') {
   return page.getByRole('region', { name: 'Descargas' });
 }
 
-async function bajar(page: Page, boton: string): Promise<{ descarga: Download; bytes: Buffer }> {
-  const [descarga] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: boton }).click()]);
+async function bajar(page: Page, boton: string | Locator): Promise<{ descarga: Download; bytes: Buffer }> {
+  const objetivo = typeof boton === 'string' ? page.getByRole('button', { name: boton }) : boton;
+  const [descarga] = await Promise.all([page.waitForEvent('download'), objetivo.click()]);
   const ruta = await descarga.path();
   return { descarga, bytes: await readFile(ruta!) };
 }
@@ -94,7 +95,8 @@ test('HU10 c3: cada producto y cada página tiene su texto para redes, con su JP
   await expect(descargas.getByRole('article', { name: 'Texto de Mesa de postres para eventos' })).toContainText('Escríbenos para cotizar');
   await expect(descargas.getByRole('region', { name: 'Textos de Servicios' })).toContainText('Página de Servicios');
 
-  const { descarga } = await bajar(page, 'Descargar su JPG');
+  const torta = descargas.getByRole('article', { name: 'Texto de Torta de chocolate con fudge' });
+  const { descarga } = await bajar(page, torta.getByRole('button', { name: 'Descargar su JPG' }));
   expect(descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-torta-de-chocolate-con-fudge.jpg');
 });
 
