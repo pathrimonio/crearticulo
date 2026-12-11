@@ -2,3 +2,4 @@
 export * from './exportable.ts';
 export * from './pdf.ts';
 export * from './xlsx.ts';
+export * from './difusion.ts';

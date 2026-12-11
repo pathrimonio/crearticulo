@@ -133,6 +133,34 @@ test('HU08 y US-CRE-15: una pieza de un producto, en tres medidas, con los conta
   await expect(pieza).toContainText('Texto para Pie de manzana');
 });
 
+test('US-CRE-14: el plan de difusión trae de 10 a 14 publicaciones y se descarga en Excel, imágenes y calendario', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  const plan = descargas.getByRole('region', { name: 'Plan de difusión' });
+  await plan.getByLabel('Empieza el').fill('2026-12-14');
+  const publicaciones = plan.getByRole('list', { name: 'Publicaciones del plan' }).getByRole('listitem');
+  const cantidad = await publicaciones.count();
+  expect(cantidad).toBeGreaterThanOrEqual(10);
+  expect(cantidad).toBeLessThanOrEqual(14);
+  await expect(publicaciones.first()).toContainText('lunes');
+  await expect(publicaciones.first()).toContainText('Nuestro catálogo');
+
+  const hoja = await bajar(page, plan.getByRole('button', { name: 'Descargar plan en Excel' }));
+  expect(hoja.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-plan-de-difusion.xlsx');
+  const filas = strFromU8(unzipSync(new Uint8Array(hoja.bytes))['xl/worksheets/sheet1.xml']!).match(/<row /g);
+  expect(filas).toHaveLength(cantidad + 1);
+
+  const zip = await bajar(page, plan.getByRole('button', { name: 'Descargar imágenes del plan' }));
+  expect(zip.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-plan-de-difusion.zip');
+  const archivos = unzipSync(new Uint8Array(zip.bytes));
+  expect(Object.keys(archivos).filter((n) => n.endsWith('.jpg'))).toHaveLength(cantidad);
+  expect(Object.keys(archivos)).toContain('plan-de-difusion.xlsx');
+  expect(Object.keys(archivos).some((n) => n.startsWith('01-2026-12-14-'))).toBe(true);
+
+  const calendario = await bajar(page, plan.getByRole('button', { name: 'Agregar a mi calendario' }));
+  expect(calendario.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-plan-de-difusion.ics');
+  expect(calendario.bytes.toString().match(/BEGIN:VEVENT/g)).toHaveLength(cantidad);
+});
+
 test('HU10: los datos sin confirmar se avisan antes de descargar', async ({ page }) => {
   const descargas = await hastaLasDescargas(page);
   await expect(descargas).toContainText('no confirmaste');
