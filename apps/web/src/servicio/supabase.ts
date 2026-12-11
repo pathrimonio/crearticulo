@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, RedesSociales, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, RedesSociales, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
@@ -257,6 +257,16 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         logo_url: logoRuta ? await firmar(logoRuta) : null,
         productos: conFotos,
       } as NegocioGuardado;
+    },
+    async costos(negocioId) {
+      // RLS: el dueño solo lee los costos de su negocio.
+      const { data, error } = await db.from('costos_api')
+        .select('agente, servicio, tipo, modelo, costo_usd, created_at')
+        .eq('negocio_id', negocioId)
+        .order('created_at', { ascending: false })
+        .limit(5000);
+      if (error) throw new Error('No pudimos leer los costos. Intenta de nuevo.');
+      return (data ?? []).map((c) => ({ ...c, costo_usd: c.costo_usd === null ? null : Number(c.costo_usd) })) as CostoDeLlamada[];
     },
     async crearNegocio(alta, fotos: FotosPorProducto, logo) {
       const datos = AltaNegocio.parse(alta);

@@ -16,7 +16,12 @@ import {
   construirEntradaRedactor,
   construirEntradaTaxonomo,
   CARACTERISTICAS_MAXIMAS,
+  costoDeTavily,
+  costoDeTextoGemini,
+  CREDITOS_POR_BUSQUEDA,
   dominioDe,
+  palabraDeMarca,
+  PEDIDOS_DE_BUSQUEDA_POR_PRODUCTO,
   imagenesEncontradasEditables,
   investigacionDelPaso,
   resultadosDeBusqueda,
@@ -36,6 +41,7 @@ import {
   transicion,
   versionSiguiente,
   type Agente,
+  type CostoDeLlamada,
   type DecisionDeImagenEncontrada,
   type DecisionDePieza,
   type ImagenEncontrada,
@@ -104,6 +110,8 @@ interface EstadoDemo {
   imagenes_encontradas: ImagenEncontrada[];
   /** US-CRE-21: lo que dejó cada paso del Buscador (paso_id → salida). */
   salidas: Record<string, SalidaBuscador>;
+  /** Costos de ejemplo de cada llamada: en la demo no se llama a ninguna API. */
+  costos?: CostoDeLlamada[];
   /** Escenas de ejemplo: en la demo no se llama a Gemini ni se cobra nada. */
   escenas: EscenaGuardada[];
 }
@@ -376,6 +384,7 @@ export function crearServicioDemo(
       else if (paso.agente === 'maquetador') await pasoDelMaquetador(paso);
       else if (paso.agente === 'buscador') await pasoDelBuscador(paso);
       else await pasoDelRedactor(paso);
+      anotarCostoDeEjemplo(paso);
     } finally {
       enCurso.delete(pasoId);
     }
@@ -447,12 +456,58 @@ export function crearServicioDemo(
           dominio, origen: 'enlace_del_dueno', de_la_marca: true, estado: 'propuesta', created_at: ahora(),
         });
       }
+    } else if (producto.marca_modelo && palabraDeMarca(producto.marca_modelo)) {
+      // Sin enlace, la búsqueda con la marca y el modelo (Tavily en el servidor) trae la página de la marca y sus fotos.
+      const marca = palabraDeMarca(producto.marca_modelo)!;
+      const titulo = producto.marca_modelo;
+      const pagina_url = `https://www.${marca}.com/productos/${titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+      const dominio = dominioDe(pagina_url);
+      salida = SalidaBuscador.parse({
+        fuente: { url: pagina_url, dominio, titulo },
+        nombre_oficial: titulo,
+        caracteristicas: [`Modelo ${titulo}`, 'Garantía del fabricante (dato de ejemplo de la demo)'],
+        imagenes: 3,
+        llamadas: 1,
+        pedidos_de_busqueda: PEDIDOS_DE_BUSQUEDA_POR_PRODUCTO,
+      });
+      const vistas: [string, string][] = [['negro', '#111827'], ['blanco', '#9ca3af'], ['azul', '#1d4ed8']];
+      for (const [vista, color] of vistas) {
+        const imagen_url = fotoDeEjemplo(titulo, vista, color);
+        if (estado.imagenes_encontradas.some((i) => i.producto_id === paso.producto_id && i.imagen_url === imagen_url)) continue;
+        estado.imagenes_encontradas.push({
+          id: nuevoId(), producto_id: paso.producto_id!, imagen_url, pagina_url, pagina_titulo: titulo,
+          dominio, origen: 'buscador_web', de_la_marca: true, estado: 'propuesta', created_at: ahora(),
+        });
+      }
+      anotarCosto({
+        agente: 'buscador', servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic',
+        costo_usd: costoDeTavily(CREDITOS_POR_BUSQUEDA), created_at: ahora(),
+      });
     } else {
-      salida = SalidaBuscador.parse({ motivo: 'Sin enlace de la marca: pega la página del producto para traer sus fotos y datos' });
+      salida = SalidaBuscador.parse({ motivo: 'Sin marca ni enlace: escribe la marca y el modelo, o pega la página del producto' });
     }
     estado.salidas[paso.id] = salida;
     actualizarPaso(paso.id, { estado: 'listo', error: null });
     aplicarSinChoque({ tipo: 'paso_listo', agente: 'buscador', pendientes: pendientesDeEstructura() });
+  }
+
+  function anotarCosto(costo: CostoDeLlamada) {
+    (estado.costos ??= []).push(costo);
+  }
+
+  /**
+   * Lo que suele costar cada paso en el servidor, para que la demo muestre la
+   * cuenta de costos. Son tokens típicos con los precios reales de la tabla.
+   */
+  function anotarCostoDeEjemplo(paso: PasoAgente) {
+    if (paso.estado !== 'listo') return;
+    const conMarca = paso.agente === 'estratega' || paso.agente === 'redactor' || paso.agente === 'maquetador';
+    const modelo = conMarca ? 'gemini-3-flash-preview' : 'gemini-3.1-flash-lite';
+    const tokens = { estratega: [1500, 2500], taxonomo: [1200, 800], buscador: [3500, 500], redactor: [2000, 2500], disenador: [1800, 600], maquetador: [1500, 1200] }[paso.agente as string] ?? [1000, 500];
+    anotarCosto({
+      agente: paso.agente, servicio: 'gemini', tipo: 'texto', modelo,
+      costo_usd: costoDeTextoGemini({ modelo, tokens_entrada: tokens[0]!, tokens_salida: tokens[1]! }), created_at: ahora(),
+    });
   }
 
   /** Lo último que encontró el Buscador para un producto, para el Redactor. */
@@ -646,6 +701,9 @@ export function crearServicioDemo(
     },
     async negocioActual() {
       return estado.negocio;
+    },
+    async costos() {
+      return (estado.costos ?? []).map((c) => ({ ...c }));
     },
     async crearNegocio(alta: AltaNegocio, fotos: FotosPorProducto, logo?: File | null) {
       const datos = AltaNegocio.parse(alta);

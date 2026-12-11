@@ -1,4 +1,4 @@
-import { clienteGemini, NIVEL_POR_DEFECTO, NivelDeDetalle, NIVELES, type ClienteModelo } from '@crearticulo/agents';
+import { clienteGemini, NIVEL_POR_DEFECTO, NivelDeDetalle, NIVELES, type ClienteModelo, type UsoDeModelo } from '@crearticulo/agents';
 import { variable } from './http.ts';
 
 /**
@@ -21,12 +21,15 @@ export function modeloElegido(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO
   return Deno.env.get(variableDeModelo)?.trim() || MODELOS_POR_DEFECTO[variableDeModelo];
 }
 
-export function clienteModelo(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO): ClienteModelo {
-  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo: modeloElegido(variableDeModelo) });
+/** Avisa el uso de cada llamada, para anotar su costo en costos_api. */
+type AlUsar = (uso: UsoDeModelo) => void | Promise<void>;
+
+export function clienteModelo(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO, alUsar?: AlUsar): ClienteModelo {
+  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo: modeloElegido(variableDeModelo), alUsar });
 }
 
-export function clienteDelModelo(modelo: string): ClienteModelo {
-  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo });
+export function clienteDelModelo(modelo: string, alUsar?: AlUsar): ClienteModelo {
+  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo, alUsar });
 }
 
 /**

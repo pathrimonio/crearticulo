@@ -20,6 +20,7 @@ import {
   type NivelDeDetalle,
 } from '@crearticulo/agents';
 import { supabaseDelUsuario, supabaseServicio } from '../_shared/clientes.ts';
+import { registrarCosto } from '../_shared/costos.ts';
 import { CORS, error, json, variable } from '../_shared/http.ts';
 import { modeloDeEscenas, modeloDeFichas, nivelDe } from '../_shared/modelo.ts';
 
@@ -130,6 +131,11 @@ Deno.serve(async (req) => {
       estado: 'lista', ruta: destino, costo_usd: NIVELES[nivel].escenas.usdPorImagen,
     }).eq('id', fila.id).select('*').single();
     if (e8) throw e8;
+    await registrarCosto(db, {
+      negocio_id: negocioId, producto_id: productoId, agente: 'escenas',
+      servicio: 'gemini', tipo: 'imagen', modelo, imagenes: 1,
+      costo_usd: NIVELES[nivel].escenas.usdPorImagen,
+    });
     return json({ escena: lista });
   } catch (e) {
     const mensaje = String((e as Error)?.message ?? e);

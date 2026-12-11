@@ -1,5 +1,5 @@
 import type { Acceso } from './acceso.ts';
-import type { AltaNegocio, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -117,6 +117,8 @@ export interface Servicio extends Acceso {
   modo: 'demo' | 'supabase';
   salir(): Promise<void>;
   negocioActual(): Promise<NegocioGuardado | null>;
+  /** Lo que costó cada llamada a Gemini y Tavily de este negocio, de la más reciente a la más antigua. */
+  costos(negocioId: string): Promise<CostoDeLlamada[]>;
   /** HU01: guarda negocio, productos y fotos, y arranca al coordinador. */
   crearNegocio(alta: AltaNegocio, fotos: FotosPorProducto, logo?: File | null): Promise<NegocioGuardado>;
   /** El dueño sube su logo desde la cabecera de su marca. Devuelve la dirección para verlo. */

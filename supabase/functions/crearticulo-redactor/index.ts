@@ -4,6 +4,7 @@
 import { construirEntradaRedactor, escribirFicha, investigacionDelPaso } from '@crearticulo/agents';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
+import { costosDelPaso } from '../_shared/costos.ts';
 import { clienteDelModelo, modeloDeFichas, modeloElegido, nivelDe } from '../_shared/modelo.ts';
 import { fallarPaso, terminarPaso, tomarPaso } from '../_shared/pasos.ts';
 
@@ -65,14 +66,15 @@ Deno.serve(async (req) => {
     // tiene ese modelo, la ficha se escribe con el de siempre.
     const nivel = nivelDe(negocio.nivel_detalle);
     let modelo = modeloDeFichas(nivel);
+    const anotar = costosDelPaso(db, paso, 'redactor');
     let resultado;
     try {
-      resultado = await escribirFicha(entrada, clienteDelModelo(modelo));
+      resultado = await escribirFicha(entrada, clienteDelModelo(modelo, anotar));
     } catch (e) {
       const deSiempre = modeloElegido('MODELO_MARCA');
       if (modelo === deSiempre || !/Gemini respondió (400|403|404)/.test(String((e as Error)?.message))) throw e;
       modelo = deSiempre;
-      resultado = await escribirFicha(entrada, clienteDelModelo(modelo));
+      resultado = await escribirFicha(entrada, clienteDelModelo(modelo, anotar));
     }
     const { ficha, llamadas } = resultado;
 
