@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, Composicion, fichasVigentes, piezasVigentes, type EstadoCoordinador, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, Composicion, fichasVigentes, piesDelPaso, piezasVigentes, type EstadoCoordinador, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -18,13 +18,14 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
   // dueño se vuelve a leer a mano.
   const refrescos = new Set<() => void>();
 
-  async function coordinador(cuerpo: Record<string, unknown>) {
-    const { error } = await db.functions.invoke('crearticulo-coordinador', { body: cuerpo });
+  async function coordinador<T = unknown>(cuerpo: Record<string, unknown>): Promise<T> {
+    const { data, error } = await db.functions.invoke('crearticulo-coordinador', { body: cuerpo });
     if (error) {
       const contexto = (error as { context?: Response }).context;
       const detalle = contexto ? await contexto.json().catch(() => null) as { error?: string } | null : null;
       throw new Error(detalle?.error ?? error.message);
     }
+    return data as T;
   }
 
   async function situacion(negocioId: string): Promise<Situacion> {
@@ -41,9 +42,12 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         : Promise.resolve({ data: [] }),
       db.from('marcas').select('*').eq('negocio_id', negocioId).order('version'),
     ]);
+    // HU10: los pies del último paso listo del Maquetador.
+    const maquetador = [...(pasos ?? [])].reverse().find((p) => p.agente === 'maquetador' && p.estado === 'listo');
     return {
       ejecucion: ejecucion as EstadoCoordinador | null,
       pasos: (pasos ?? []) as PasoAgente[],
+      pies: maquetador ? piesDelPaso(maquetador.salida) : null,
       marcas: (marcas ?? []) as Marca[],
       catalogo: await catalogo(negocioId),
       piezas: await piezas(negocioId),
@@ -223,6 +227,9 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     },
     async imagenesRevisadas(negocioId) {
       await coordinador({ accion: 'imagenes_revisadas', negocio_id: negocioId });
+    },
+    async registrarExportacion(negocioId, tipo, archivo) {
+      return coordinador<{ marca_version: number }>({ accion: 'registrar_exportacion', negocio_id: negocioId, tipo, archivo });
     },
     async reanudar(negocioId) {
       await coordinador({ accion: 'reanudar', negocio_id: negocioId });

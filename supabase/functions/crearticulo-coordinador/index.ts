@@ -1,4 +1,4 @@
-// Coordinador (US-CRE-12, HU04, HU05, HU06, N1, HU09). Lo llama la web del dueño con su sesión.
+// Coordinador (US-CRE-12, HU04, HU05, HU06, N1, HU09, HU10). Lo llama la web del dueño con su sesión.
 // Verifica con RLS que el negocio sea suyo, registra sus decisiones en
 // aprobaciones (solo inserción) y mueve la máquina de estados.
 import { z } from 'zod';
@@ -13,6 +13,8 @@ import {
   piezasPorDecidir,
   piezasVigentes,
   PropuestaMarca,
+  puedeExportar,
+  TIPOS_DE_EXPORTACION,
   transicion,
   versionSiguiente,
 } from '@crearticulo/agents';
@@ -46,6 +48,13 @@ const Pedido = z.discriminatedUnion('accion', [
   }),
   z.object({ accion: z.literal('aprobar_todas'), negocio_id: z.string().uuid() }),
   z.object({ accion: z.literal('imagenes_revisadas'), negocio_id: z.string().uuid() }),
+  // Iteración 4: cada descarga queda registrada con la versión de marca (HU10).
+  z.object({
+    accion: z.literal('registrar_exportacion'),
+    negocio_id: z.string().uuid(),
+    tipo: z.enum(TIPOS_DE_EXPORTACION),
+    archivo: z.string().trim().min(1).max(120),
+  }),
   // Intenta de nuevo lo que falló, sin empezar desde cero.
   z.object({ accion: z.literal('reintentar'), negocio_id: z.string().uuid() }),
   // Vuelve a lanzar los pasos que quedaron en cola.
@@ -295,6 +304,22 @@ Deno.serve(async (req) => {
           rehaciendo: ejecucion ? await piezasRehaciendose(db, ejecucion.id) : 0,
         };
         return json({ estado: await aplicarEvento(db, negocio.id, evento) });
+      }
+
+      case 'registrar_exportacion': {
+        if (!puedeExportar(await ultimaEjecucion(db, negocio.id))) {
+          return error('El catálogo se descarga cuando esté terminado', 409);
+        }
+        const { data: marca, error: e1 } = await db.from('marcas').select('id, version')
+          .eq('negocio_id', negocio.id).eq('estado', 'aprobada').maybeSingle();
+        if (e1) throw e1;
+        if (!marca) return error('El catálogo necesita una marca aprobada', 409);
+        // El archivo se arma en el navegador del dueño: aquí queda su nombre.
+        const { data: exportacion, error: e2 } = await db.from('exportaciones').insert({
+          negocio_id: negocio.id, tipo: pedido.tipo, ruta: pedido.archivo, marca_id: marca.id,
+        }).select('id').single();
+        if (e2) throw e2;
+        return json({ exportacion_id: exportacion.id, marca_version: marca.version });
       }
 
       case 'reintentar':

@@ -36,7 +36,7 @@ const TAREA_DE_AGENTE: Record<Agente, string> = {
   redactor: 'escribe la ficha de cada producto',
   investigador: 'busca referencias de diseño',
   disenador: 'prepara las imágenes de cada producto',
-  maquetador: 'arma el catálogo y las descargas',
+  maquetador: 'escribe los textos para redes de tu catálogo',
   community_manager: 'prepara tus publicaciones',
   revisor: 'revisa que todo sea coherente',
   buscador: 'busca imágenes para productos sin foto',

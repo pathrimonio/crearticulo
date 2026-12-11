@@ -13,7 +13,7 @@ function almacenEnMemoria() {
   };
 }
 
-type Fallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen';
+type Fallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen' | 'textos';
 
 async function preparar(simularFallo: Fallo = 'no', alta: unknown = negocioDemo, fotos: FotosPorProducto = {}) {
   const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo });
@@ -239,8 +239,8 @@ describe('Iteración 3 en modo demo: imágenes', () => {
     await servicio.aprobarTodasLasPiezas(negocio.id);
     s = await esperarA((x) => x.piezas.every((p) => p.aprobada === true));
     await servicio.imagenesRevisadas(negocio.id);
-    s = await esperarA((x) => x.ejecucion?.etapa === 'exportacion');
-    expect(s.pasos.some((p) => p.agente === 'maquetador' && p.estado === 'en_cola')).toBe(true);
+    s = await esperarA((x) => x.ejecucion !== null && ['exportacion', 'terminada'].includes(x.ejecucion.etapa));
+    expect(s.pasos.some((p) => p.agente === 'maquetador')).toBe(true);
   });
 
   it('un producto sin foto no puede volver a la original', async () => {
@@ -248,5 +248,42 @@ describe('Iteración 3 en modo demo: imágenes', () => {
     const s = await esperarA(imagenesListas);
     const sinFoto = s.piezas.find((p) => p.producto_id === negocio.productos[9]!.id)!;
     await expect(servicio.decidirPieza(negocio.id, sinFoto.id, 'usar_original')).rejects.toThrow(/no tiene foto/);
+  });
+});
+
+async function hastaElCatalogo(simularFallo: Fallo = 'no') {
+  const preparado = await hastaLasImagenes(simularFallo);
+  await preparado.esperarA(imagenesListas);
+  await preparado.servicio.aprobarTodasLasPiezas(preparado.negocio.id);
+  await preparado.servicio.imagenesRevisadas(preparado.negocio.id);
+  return preparado;
+}
+
+const terminado = (s: Situacion) => s.ejecucion?.etapa === 'terminada' && s.pies !== null;
+
+describe('Iteración 4 en modo demo: descargas', () => {
+  it('HU10: el Maquetador escribe un pie por producto y por sección, y el catálogo queda terminado', async () => {
+    const { negocio, esperarA } = await hastaElCatalogo();
+    const s = await esperarA(terminado);
+    expect(s.ejecucion?.estado).toBe('completada');
+    expect(s.pies?.origen).toBe('agente');
+    expect(Object.keys(s.pies!.productos).sort()).toEqual(negocio.productos.map((p) => p.id).sort());
+    expect(Object.keys(s.pies!.secciones)).toHaveLength(4);
+  });
+
+  it('si el modelo no responde, los pies salen de la plantilla y nada se traba', async () => {
+    const { esperarA } = await hastaElCatalogo('textos');
+    const s = await esperarA(terminado);
+    expect(s.pies?.origen).toBe('respaldo');
+  });
+
+  it('HU10 c4: cada descarga queda registrada con la versión de la marca, y solo con el catálogo terminado', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    await esperarA(imagenesListas);
+    await expect(servicio.registrarExportacion(negocio.id, 'pdf', 'catalogo.pdf')).rejects.toThrow(/terminado/);
+    await servicio.aprobarTodasLasPiezas(negocio.id);
+    await servicio.imagenesRevisadas(negocio.id);
+    await esperarA(terminado);
+    await expect(servicio.registrarExportacion(negocio.id, 'pdf', 'catalogo-dulce-pacha.pdf')).resolves.toEqual({ marca_version: 1 });
   });
 });

@@ -1,0 +1,21 @@
+{
+  "portada": "¡Ya tenemos catálogo! Postres caseros de Arequipa, hechos con fruta de temporada, para celebrar en casa o en la oficina. Mira todo lo que preparamos y escríbenos por WhatsApp +51 900 000 000 o Instagram @dulcepacha.\n\n#reposteria #postrescaseros #arequipa #dulcepacha",
+  "secciones": [
+    { "indice": 0, "pie": "Nuestras tortas, horneadas y heladas, listas para el cumpleaños que se viene. Elige la tuya y te la tenemos lista. 🎂\n\n#tortas #cumpleaños #reposteria #arequipa" },
+    { "indice": 1, "pie": "Para darte un gusto sin esperar una fiesta: pie de manzana y el queso helado de siempre. Pide tu porción.\n\n#postres #quesohelado #arequipa" },
+    { "indice": 2, "pie": "¿Un detalle para alguien especial? Alfajores, brownies y chocotejas en caja, listos para regalar.\n\n#regalos #alfajores #chocotejas #brownies" },
+    { "indice": 3, "pie": "¿Tienes un evento? Armamos la mesa de postres para que tú solo disfrutes. Escríbenos y te cotizamos.\n\n#eventos #mesadepostres #celebraciones" }
+  ],
+  "productos": [
+    { "indice": 0, "pie": "Torta de chocolate con fudge: bizcocho húmedo y un fudge brillante que se derrite en la boca. S/ 75.00 y lista para tu celebración.\n\n#chocolate #cumpleaños #paracompartir" },
+    { "indice": 1, "pie": "Tres leches de lúcuma, esponjosa y bien bañadita, con ese sabor dulce que solo tiene la lúcuma. S/ 58.00.\n\n#lucuma #tresleches #paracompartir" },
+    { "indice": 2, "pie": "Cheesecake de maracuyá: cremoso, con una capa de maracuyá fresco que le da su toque ácido. S/ 62.00.\n\n#maracuya #cheesecake #frutadetemporada" },
+    { "indice": 3, "pie": "Torta helada de fresa, con bizcocho, gelatina y fresas frescas. Fresquita y colorida por S/ 55.00.\n\n#fresa #tortahelada #cumpleaños" },
+    { "indice": 4, "pie": "Pie de manzana con canela, crocante y dorado como el de la abuela. S/ 48.00 para compartir en la once.\n\n#pie #manzana #clasico" },
+    { "indice": 5, "pie": "El queso helado arequipeño de siempre, con su canela y coco. Un litro por S/ 22.00 para toda la familia.\n\n#quesohelado #arequipeño #tradicional" },
+    { "indice": 6, "pie": "Alfajores de maicena que se deshacen al morder, con manjar blanco. Caja de 12 por S/ 30.00, ideal para regalar.\n\n#alfajores #regalo #caja" },
+    { "indice": 7, "pie": "Brownies densos y chocolatosos, con costra crujiente y centro suave. Caja de 6 por S/ 27.00.\n\n#brownies #chocolate #oficina" },
+    { "indice": 8, "pie": "Chocotejas surtidas, bañadas en chocolate y con rellenos de manjar y frutos secos. Caja de 10 por S/ 35.00.\n\n#chocotejas #regalo #chocolate" },
+    { "indice": 9, "pie": "Mesa de postres para tu evento de hasta 30 personas: tú eliges los postres y nosotros la armamos. Escríbenos y te cotizamos.\n\n#mesadepostres #eventos #celebraciones" }
+  ]
+}

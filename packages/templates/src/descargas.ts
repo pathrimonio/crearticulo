@@ -1,0 +1,4 @@
+/** HU10: lo que arma las descargas. Va aparte porque pdf-lib es grande. */
+export * from './exportable.ts';
+export * from './pdf.ts';
+export * from './xlsx.ts';

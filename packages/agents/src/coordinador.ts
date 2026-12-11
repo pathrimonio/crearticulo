@@ -169,7 +169,11 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
           acciones: [{ tipo: 'esperar_dueno', motivo: 'revisar_imagenes' }],
         };
       }
-      // La exportación llega en la iteración 4.
+      if (evento.agente === 'maquetador') {
+        // HU10: con los pies de publicación escritos, el catálogo queda listo para descargar.
+        exigir(actual.etapa === 'exportacion', 'El Maquetador terminó fuera de la etapa de exportación');
+        return { estado: { ...actual, etapa: 'terminada', estado: 'completada' }, acciones: [] };
+      }
       throw new ErrorDeTransicion(`Todavía no se coordina al agente ${evento.agente}`);
 
     case 'paso_fallo':
@@ -279,6 +283,15 @@ export function motivoDeEspera(estado: EstadoCoordinador | null): MotivoDeEspera
 export function fichasEditables(estado: EstadoCoordinador | null): boolean {
   if (!estado) return false;
   return ETAPAS.indexOf(estado.etapa) >= ETAPAS.indexOf('fichas') && estado.estado !== 'cancelada';
+}
+
+/** HU10: los formatos de descarga. El zip junta los JPG de todos los productos. */
+export const TIPOS_DE_EXPORTACION = ['pdf', 'jpg', 'xlsx', 'zip'] as const;
+export type TipoDeExportacion = (typeof TIPOS_DE_EXPORTACION)[number];
+
+/** Se descarga cuando el Maquetador terminó: el catálogo ya está completo. */
+export function puedeExportar(estado: EstadoCoordinador | null): boolean {
+  return estado !== null && estado.etapa === 'terminada' && estado.estado === 'completada';
 }
 
 export function edicionManualDisponible(estado: EstadoCoordinador): boolean {

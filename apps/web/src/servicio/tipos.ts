@@ -1,4 +1,4 @@
-import type { AltaNegocio, Composicion, DecisionDePieza, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PropuestaMarca } from '@crearticulo/agents';
+import type { AltaNegocio, Composicion, DecisionDePieza, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -53,9 +53,16 @@ export interface Situacion {
   catalogo: Catalogo;
   /** La pieza vigente de cada producto (la más reciente). */
   piezas: PiezaGuardada[];
+  /** HU10: los pies de publicación que escribió el Maquetador, cuando terminó. */
+  pies: PiesDePublicacion | null;
 }
 
-export const SITUACION_VACIA: Situacion = { ejecucion: null, pasos: [], marcas: [], catalogo: CATALOGO_VACIO, piezas: [] };
+export const SITUACION_VACIA: Situacion = { ejecucion: null, pasos: [], marcas: [], catalogo: CATALOGO_VACIO, piezas: [], pies: null };
+
+/** HU10 c4: cada descarga queda registrada con la versión de la marca que se usó. */
+export interface ExportacionRegistrada {
+  marca_version: number;
+}
 
 export interface FotosPorProducto {
   /** Índice del producto en el formulario → sus fotos. */
@@ -90,6 +97,8 @@ export interface Servicio {
   aprobarTodasLasPiezas(negocioId: string): Promise<void>;
   /** El dueño terminó de revisar las imágenes y sigue el armado del catálogo. */
   imagenesRevisadas(negocioId: string): Promise<void>;
+  /** HU10: registra una descarga del catálogo. El archivo se arma en el navegador. */
+  registrarExportacion(negocioId: string, tipo: TipoDeExportacion, archivo: string): Promise<ExportacionRegistrada>;
   /** Vuelve a lanzar los pasos que quedaron en cola (por ejemplo, tras un corte). */
   reanudar(negocioId: string): Promise<void>;
 }

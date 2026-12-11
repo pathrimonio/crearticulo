@@ -1,5 +1,6 @@
 import {
   colorPorRol,
+  textoDePrecio,
   textoLegibleSobre,
   type PropuestaMarca,
   type RolDeColor,
@@ -44,12 +45,7 @@ export function urlDeTipografias(marca: Pick<PropuestaMarca, 'tipografias'>): st
 
 /** Precio con la moneda del negocio, en formato peruano (S/ 45.00). */
 export function formatearPrecio(precio: number | null | undefined, moneda = 'PEN'): string {
-  if (precio === null || precio === undefined) return 'Consultar precio';
-  try {
-    return new Intl.NumberFormat('es-PE', { style: 'currency', currency: moneda }).format(precio);
-  } catch {
-    return `${moneda} ${precio.toFixed(2)}`;
-  }
+  return textoDePrecio(precio, moneda);
 }
 
 /** Datos que pinta una plantilla: el texto entra como dato, no como píxeles. */
@@ -97,3 +93,33 @@ export function estiloDeFoto(composicion: ComposicionDePlantilla): EstiloDeFoto 
     filter: filtros.join(' '),
   };
 }
+
+/**
+ * HU10: el mismo encuadre que estiloDeFoto, para dibujar la foto en un lienzo
+ * (los JPG y las imágenes del PDF). Devuelve qué parte de la foto entra en la
+ * caja, como lo haría object-fit: cover con object-position y scale.
+ */
+export function recorteDeFoto(
+  foto: { ancho: number; alto: number },
+  caja: { ancho: number; alto: number },
+  encuadre: ComposicionDePlantilla['encuadre'],
+): { x: number; y: number; ancho: number; alto: number } {
+  const escala = Math.max(caja.ancho / foto.ancho, caja.alto / foto.alto);
+  const dx = (caja.ancho - foto.ancho * escala) * encuadre.centro_x;
+  const dy = (caja.alto - foto.alto * escala) * encuadre.centro_y;
+  const zoom = Math.max(1, encuadre.zoom);
+  // El zoom crece desde el punto de encuadre: se ve una caja más chica alrededor de él.
+  const origenX = encuadre.centro_x * caja.ancho;
+  const origenY = encuadre.centro_y * caja.alto;
+  const x0 = origenX * (1 - 1 / zoom);
+  const y0 = origenY * (1 - 1 / zoom);
+  return {
+    x: (x0 - dx) / escala,
+    y: (y0 - dy) / escala,
+    ancho: caja.ancho / zoom / escala,
+    alto: caja.alto / zoom / escala,
+  };
+}
+
+// El PDF, los JPG y la hoja de cálculo (HU10) están en '@crearticulo/templates/descargas',
+// aparte, para que la web los cargue solo al llegar a las descargas.

@@ -11,7 +11,7 @@ import {
 import { variable } from './http.ts';
 
 /** Agentes que ya tienen su función desplegada. Los demás quedan en cola hasta su iteración. */
-export const AGENTES_CON_FUNCION: Agente[] = ['estratega', 'taxonomo', 'redactor', 'disenador'];
+export const AGENTES_CON_FUNCION: Agente[] = ['estratega', 'taxonomo', 'redactor', 'disenador', 'maquetador'];
 
 /**
  * Cuántos pasos por producto corren a la vez. Cada paso, al terminar, lanza el

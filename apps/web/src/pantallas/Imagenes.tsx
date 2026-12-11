@@ -192,7 +192,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
 
       {revisadas && (
         <p role="status" className="rounded-lg bg-green-50 p-4 ring-1 ring-green-200">
-          Aprobaste las imágenes. Lo siguiente es armar el catálogo en PDF, las imágenes para redes y la lista en Excel; esa parte llega en la próxima versión.
+          Aprobaste las imágenes. Con ellas armamos tus descargas: el catálogo en PDF, una imagen por producto y la lista en Excel.
         </p>
       )}
 
