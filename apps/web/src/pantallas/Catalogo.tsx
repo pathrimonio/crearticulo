@@ -567,6 +567,10 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
     </ul>
   );
   const fichaAbierta = catalogo.fichas.find((f) => f.producto_id === abierta);
+  // Si la ficha abierta sale del catálogo (por ejemplo, al quitarla), la hoja se cierra y no vuelve a abrirse sola.
+  useEffect(() => {
+    if (abierta && !fichaAbierta) setAbierta(null);
+  }, [abierta, fichaAbierta]);
   const enOrden = (fichas: Ficha[]) => [...fichas].sort((a, b) => ordenDe(a.producto_id) - ordenDe(b.producto_id));
 
   if (secciones.length === 0 && catalogo.fichas.length === 0) {
