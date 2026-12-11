@@ -43,7 +43,7 @@ Qué crea:
   políticas en `storage.objects` que solo miran ese bucket.
 - Las tablas `ejecuciones`, `pasos_agente` y `marcas` en la publicación de
   Realtime, para el avance en vivo, y `piezas` desde la iteración 3.
-- Iteración 3 (`20261211130000_crearticulo_imagenes.sql`): la columna
+- Iteración 3 (`20261211163741_crearticulo_imagenes.sql`, aplicada): la columna
   `piezas.composicion` (encuadre, luz, color y fondo de cada imagen), dos
   índices, la plantilla `catalogo-producto` y `piezas` en Realtime.
 
