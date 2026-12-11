@@ -102,6 +102,22 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
     expect((await servicio.negocioActual())?.redes).toEqual(redes);
   });
 
+  it('US-CRE-17: el dueño quita un producto del catálogo y lo vuelve a agregar, sin perderlo', async () => {
+    const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo: 'no' });
+    const negocio = await servicio.crearNegocio(AltaNegocio.parse(negocioDemo), {});
+    const [primero, segundo] = negocio.productos;
+    await servicio.cambiarEstadoDeProducto(negocio.id, segundo!.id, 'retirado');
+    const sinElSegundo = await servicio.negocioActual();
+    expect(sinElSegundo?.productos.map((p) => p.id)).not.toContain(segundo!.id);
+    expect(sinElSegundo?.productos[0]?.id).toBe(primero!.id);
+    expect(sinElSegundo?.retirados?.map((p) => p.id)).toEqual([segundo!.id]);
+    await servicio.cambiarEstadoDeProducto(negocio.id, segundo!.id, 'activo');
+    const otraVez = await servicio.negocioActual();
+    expect(otraVez?.productos).toHaveLength(negocio.productos.length);
+    expect(otraVez?.retirados).toEqual([]);
+    await expect(servicio.cambiarEstadoDeProducto(negocio.id, 'no-existe', 'retirado')).rejects.toThrow(/producto/);
+  });
+
   it('no deja aprobar dos veces la misma versión ni rechazar sin comentario', async () => {
     const { servicio, negocio, esperarA } = await preparar();
     const s = await esperarA(esperaMarca);

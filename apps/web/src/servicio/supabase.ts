@@ -202,8 +202,8 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { branding_previo: branding, redes_sociales: redes, ...datosDelNegocio } = negocio;
       const logoRuta = (branding as { logo_ruta?: string } | null)?.logo_ruta;
       const { data: productos } = await db.from('productos')
-        .select('id, tipo, nombre, precio, es_comercial, marca_modelo, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
-        .eq('negocio_id', negocio.id).eq('estado', 'activo').order('orden');
+        .select('id, tipo, nombre, precio, estado, es_comercial, marca_modelo, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
+        .eq('negocio_id', negocio.id).in('estado', ['activo', 'retirado']).order('orden');
       const conFotos = await Promise.all((productos ?? []).map(async (p) => {
         // La foto de la marca que aprobó el dueño, o la primera que subió él (US-CRE-21).
         const foto = fotoParaDisenar(p.fotos as FotoDelProducto[]);
@@ -211,13 +211,16 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
           id: p.id, tipo: p.tipo === 'servicio' ? 'servicio' : 'producto', nombre: p.nombre,
           precio: p.precio === null ? null : Number(p.precio), foto_url: foto ? await firmar(foto.ruta) : null,
           es_comercial: Boolean(p.es_comercial), marca_modelo: p.marca_modelo ?? null,
+          retirado: p.estado === 'retirado',
         };
       }));
+      const sinMarca = ({ retirado: _, ...producto }: (typeof conFotos)[number]) => producto;
       return {
         ...datosDelNegocio,
         redes: RedesSociales.catch({}).parse(redes ?? {}),
         logo_url: logoRuta ? await firmar(logoRuta) : null,
-        productos: conFotos,
+        productos: conFotos.filter((p) => !p.retirado).map(sinMarca),
+        retirados: conFotos.filter((p) => p.retirado).map(sinMarca),
       } as NegocioGuardado;
     },
     async crearNegocio(alta, fotos: FotosPorProducto, logo) {
@@ -277,6 +280,10 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       }).eq('id', negocioId);
       if (e2) throw e2;
       return firmar(ruta);
+    },
+    async cambiarEstadoDeProducto(negocioId, productoId, estado) {
+      const { error } = await db.from('productos').update({ estado }).eq('id', productoId).eq('negocio_id', negocioId);
+      if (error) throw new Error(estado === 'retirado' ? 'No pudimos quitar el producto. Intenta de nuevo.' : 'No pudimos volver a agregar el producto. Intenta de nuevo.');
     },
     async guardarRedes(negocioId, redes) {
       const limpias = RedesSociales.parse(redes);

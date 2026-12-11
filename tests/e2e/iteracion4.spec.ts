@@ -168,3 +168,22 @@ test('HU10 y US-CRE-16: el Revisor avisa lo que falta confirmar antes de descarg
   await expect(revision).toContainText('que escribimos sin que tú lo dijeras');
   await expect(revision.getByText('Revisar', { exact: true }).first()).toBeVisible();
 });
+
+test('US-CRE-17: con el catálogo armado, el dueño quita un producto de las descargas y lo vuelve a agregar', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  await expect(descargas).toContainText('3 productos y servicios');
+  const catalogo = page.getByRole('region', { name: 'Catálogo' });
+  await catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' }).getByRole('button', { name: 'Quitar del catálogo' }).click();
+  await expect(catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' })).toHaveCount(0);
+  const quitados = catalogo.getByRole('region', { name: 'Quitaste del catálogo' });
+  await expect(quitados).toContainText('Pie de manzana');
+  await expect(descargas).toContainText('2 productos y servicios');
+
+  const { bytes } = await bajar(page, 'Descargar lista en Excel');
+  const hoja = strFromU8(unzipSync(new Uint8Array(bytes))['xl/worksheets/sheet1.xml']!);
+  expect(hoja).not.toContain('Pie de manzana');
+
+  await quitados.getByRole('button', { name: 'Volver a agregar' }).click();
+  await expect(catalogo.getByRole('article', { name: 'Ficha de Pie de manzana' })).toBeVisible();
+  await expect(descargas).toContainText('3 productos y servicios');
+});

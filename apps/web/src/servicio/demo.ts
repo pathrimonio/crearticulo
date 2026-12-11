@@ -100,12 +100,14 @@ interface EstadoDemo {
   imagenes_encontradas: ImagenEncontrada[];
   /** US-CRE-21: lo que dejó cada paso del Buscador (paso_id → salida). */
   salidas: Record<string, SalidaBuscador>;
+  /** US-CRE-17: productos que el dueño quitó del catálogo. */
+  retirados: string[];
 }
 
 const vacio = (): EstadoDemo => ({
   alta: null, negocio: null, ejecucion: null, pasos: [], marcas: [], aprobaciones: [], fallos_simulados: 0,
   reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {}, piezas: [], pies: null, exportaciones: [],
-  imagenes_encontradas: [], salidas: {},
+  imagenes_encontradas: [], salidas: {}, retirados: [],
 });
 
 /** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
@@ -610,7 +612,14 @@ export function crearServicioDemo(
       emitir();
     },
     async negocioActual() {
-      return estado.negocio;
+      if (!estado.negocio) return null;
+      // US-CRE-17: la lista interna no cambia (los pasos de la demo van por posición); solo se reparte al leerla.
+      const fuera = new Set(estado.retirados);
+      return {
+        ...estado.negocio,
+        productos: estado.negocio.productos.filter((p) => !fuera.has(p.id)),
+        retirados: estado.negocio.productos.filter((p) => fuera.has(p.id)),
+      };
     },
     async crearNegocio(alta: AltaNegocio, fotos: FotosPorProducto, logo?: File | null) {
       const datos = AltaNegocio.parse(alta);
@@ -652,6 +661,13 @@ export function crearServicioDemo(
       }
       emitir();
       return url;
+    },
+    async cambiarEstadoDeProducto(_negocioId, productoId, nuevo) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('No encontré ese producto');
+      estado.retirados = nuevo === 'retirado'
+        ? [...new Set([...estado.retirados, productoId])]
+        : estado.retirados.filter((id) => id !== productoId);
+      emitir();
     },
     async guardarRedes(_negocioId, redes) {
       if (!estado.negocio) throw new Error('Todavía no hay negocio');
