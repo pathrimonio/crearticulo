@@ -124,11 +124,13 @@ test('FIA-5: revisión de imágenes', async ({ page }) => {
   await imagenes.scrollIntoViewIfNeeded();
   await capturar(page, 'FIA-5-01-revision-de-imagenes');
 
-  await page.getByRole('article', { name: 'Pie de manzana' }).getByRole('button', { name: 'Pedir otra' }).click();
-  await page.getByLabel('¿Qué cambiarías?').fill('Que se vea el pie entero');
+  // La torta tiene foto: se puede pedir otra versión. El pie y la mesa van sin foto.
+  const torta = imagenes.getByRole('article', { name: 'Torta de chocolate con fudge' });
+  await torta.getByRole('button', { name: 'Pedir otra' }).click();
+  await page.getByLabel('¿Qué cambiarías?').fill('Que se vea la torta entera');
   await capturar(page, 'FIA-5-02-pedir-otra-imagen');
   await page.getByRole('button', { name: 'Pedir otra versión' }).click();
-  await expect(page.getByRole('article', { name: 'Pie de manzana' })).toContainText('como pediste');
+  await expect(torta).toContainText('como pediste');
   await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
   await expect(page.getByText('Aprobaste las imágenes')).toBeVisible();
