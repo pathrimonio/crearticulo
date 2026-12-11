@@ -15,8 +15,8 @@ import { ProductoRecortado } from './Recortado.tsx';
 const v = (nombre: string) => `var(--${nombre})`;
 
 /**
- * El sello del negocio: su logo, el que subió al iniciar, sobre un fondo claro
- * para que se lea con sus propios colores. Sin logo (o si no se puede cargar),
+ * El sello del negocio: su logo, el que subió al iniciar, recortado en círculo
+ * (la imagen llena el círculo, sobre blanco por si tiene partes transparentes). Sin logo (o si no se puede cargar),
  * sus iniciales en la tipografía de títulos, sobre el color de acento; y si
  * se le pasa alElegirLogo, encima un botón para subir el logo ahí mismo.
  */
@@ -40,8 +40,8 @@ export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl', alEle
         className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-white ring-2 ring-offset-2 ${tamano}`}
         style={anillo}
       >
-        {/* El logo ocupa el 72 % del sello, para que entre entero también en el círculo. */}
-        <img src={logoUrl!} alt={`Logo de ${nombre}`} className="h-[72%] w-[72%] object-contain" onError={() => setLogoRoto(logoUrl!)} />
+        {/* El logo llena el sello y el círculo lo recorta, como una máscara. */}
+        <img src={logoUrl!} alt={`Logo de ${nombre}`} className="h-full w-full object-cover" onError={() => setLogoRoto(logoUrl!)} />
       </span>
     );
   }

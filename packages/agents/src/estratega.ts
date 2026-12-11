@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ErrorDeAgente } from './errores.ts';
+import { paletaConColores } from './colores.ts';
 import {
   BrandingPrevio,
   describirErrores,
@@ -170,6 +171,18 @@ export interface ResultadoEstratega {
  * cumple, le pide una corrección una sola vez, diciéndole qué falló. Si
  * tampoco cumple, falla y el coordinador decide si reintenta el paso.
  */
+/**
+ * La primera propuesta lleva los colores que trajo el dueño (los de su logo
+ * o los que escribió) en sus usos principales, aunque el modelo los haya
+ * movido o cambiado. Las versiones que siguen atienden sus comentarios.
+ */
+function conLosColoresDelDueno(propuesta: PropuestaMarca, entrada: EntradaEstratega): PropuestaMarca {
+  const colores = entrada.branding_previo?.colores ?? [];
+  if (entrada.versiones_anteriores.length > 0 || colores.length === 0) return propuesta;
+  const conColores = paletaConColores(propuesta, colores);
+  return PropuestaMarca.safeParse(conColores).success ? conColores : propuesta;
+}
+
 export async function proponerMarca(entradaSinValidar: unknown, cliente: ClienteModelo): Promise<ResultadoEstratega> {
   const lectura = EntradaEstratega.safeParse(entradaSinValidar);
   if (!lectura.success) {
@@ -195,7 +208,9 @@ export async function proponerMarca(entradaSinValidar: unknown, cliente: Cliente
       continue;
     }
     const resultado = PropuestaMarca.safeParse(datos);
-    if (resultado.success && resultado.data.presentacion) return { propuesta: resultado.data, llamadas: llamada };
+    if (resultado.success && resultado.data.presentacion) {
+      return { propuesta: conLosColoresDelDueno(resultado.data, entrada), llamadas: llamada };
+    }
     ultimoError = resultado.success
       ? [`Falta "presentacion": elige el estilo (${ESTILOS_DE_PRESENTACION.join(', ')}), la densidad, las esquinas y el motivo`]
       : describirErrores(resultado.error);

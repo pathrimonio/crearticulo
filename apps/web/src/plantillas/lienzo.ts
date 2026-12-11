@@ -269,19 +269,23 @@ export async function dibujarPieza(
 }
 
 /**
- * El logo del negocio en PNG, para el sello del PDF. Pasar por un lienzo lo
- * deja en un formato que el PDF lee, venga como venga, y lo achica si es muy
- * grande. Si no se puede leer, null: el sello lleva las iniciales.
+ * El logo del negocio en PNG cuadrado, para el sello del PDF. Pasar por un
+ * lienzo lo deja en un formato que el PDF lee, venga como venga, y lo achica
+ * si es muy grande. Si no se puede leer, null: el sello lleva las iniciales.
  */
 export async function logoEnPng(url: string | null | undefined, ladoMaximo = 512): Promise<Uint8Array | null> {
   if (!url) return null;
   try {
     const imagen = await cargarFoto(url);
-    const escala = Math.min(1, ladoMaximo / Math.max(imagen.naturalWidth, imagen.naturalHeight));
+    // Cuadrado, tomado del centro: el PDF lo recorta en círculo como una máscara.
+    const corte = Math.min(imagen.naturalWidth, imagen.naturalHeight);
+    const lado = Math.max(1, Math.round(Math.min(corte, ladoMaximo)));
     const lienzo = document.createElement('canvas');
-    lienzo.width = Math.max(1, Math.round(imagen.naturalWidth * escala));
-    lienzo.height = Math.max(1, Math.round(imagen.naturalHeight * escala));
-    lienzo.getContext('2d')!.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+    lienzo.width = lado;
+    lienzo.height = lado;
+    lienzo.getContext('2d')!.drawImage(
+      imagen, (imagen.naturalWidth - corte) / 2, (imagen.naturalHeight - corte) / 2, corte, corte, 0, 0, lado, lado,
+    );
     const blob = await new Promise<Blob | null>((resolver) => lienzo.toBlob(resolver, 'image/png'));
     return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
   } catch {

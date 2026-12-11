@@ -4,6 +4,8 @@ import {
   edicionManualDisponible,
   edicionOfrecidaTrasRechazos,
   ESTILO_DE_PRESENTACION,
+  paletaConColores,
+  sePuedeQuitarColor,
   ESTILOS_DE_PRESENTACION,
   presentacionDe,
   PropuestaMarca,
@@ -17,6 +19,7 @@ import { FichaEjemplo } from '../plantillas/FichaEjemplo.tsx';
 import { PaginaCatalogo } from '../plantillas/PaginaCatalogo.tsx';
 import type { NegocioGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { Aviso, Boton } from '../componentes/ui.tsx';
+import { coloresDelLogo } from '../plantillas/coloresDelLogo.ts';
 
 const ESTADO_DE_VERSION = { propuesta: 'por revisar', aprobada: 'aprobada', rechazada: 'con cambios pedidos' } as const;
 
@@ -75,6 +78,13 @@ function EditorManual({ negocio, base, alGuardar, alCancelar }: {
   const [marca, setMarca] = useState<PropuestaMarca>(base);
   const [errores, setErrores] = useState<string[]>([]);
   const lectura = useMemo(() => PropuestaMarca.safeParse(marca), [marca]);
+  // Los colores del logo, para armar la paleta con ellos en un toque.
+  const [coloresLogo, setColoresLogo] = useState<string[]>([]);
+  useEffect(() => {
+    let vigente = true;
+    void coloresDelLogo(negocio.logo_url).then((c) => { if (vigente) setColoresLogo(c); });
+    return () => { vigente = false; };
+  }, [negocio.logo_url]);
 
   async function guardar() {
     if (!lectura.success) {
@@ -108,9 +118,34 @@ function EditorManual({ negocio, base, alGuardar, alCancelar }: {
             >
               {ROLES_DE_COLOR.map((rol) => <option key={rol} value={rol}>{rol}</option>)}
             </select>
+            {sePuedeQuitarColor(marca.paleta, i) && (
+              <button
+                type="button"
+                className="shrink-0 rounded-lg px-2 py-1 text-stone-400 hover:bg-red-50 hover:text-red-700"
+                aria-label={`Quitar el color ${color.nombre}`}
+                title="Quitar este color"
+                onClick={() => setMarca({ ...marca, paleta: marca.paleta.filter((_, j) => j !== i) })}
+              >
+                ✕
+              </button>
+            )}
           </div>
         ))}
       </div>
+      {coloresLogo.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-stone-50 p-3 text-sm ring-1 ring-stone-200">
+          <span className="flex -space-x-1" aria-hidden="true">
+            {coloresLogo.map((c) => <span key={c} className="h-6 w-6 rounded-full ring-2 ring-white" style={{ background: c }} />)}
+          </span>
+          <span className="min-w-0 flex-1 text-stone-700">Los colores de tu logo</span>
+          <Boton variante="secundario" tamano="sm" onClick={() => setMarca(paletaConColores(marca, coloresLogo))}>
+            Usar los colores de mi logo
+          </Boton>
+        </div>
+      )}
+      {marca.paleta.length > 4 && (
+        <p className="ayuda -mt-2">El primario, el fondo y el texto se quedan. Los demás colores los puedes quitar con la ✕.</p>
+      )}
       <div className="grid gap-3 sm:grid-cols-2">
         {(['titulos', 'cuerpo'] as const).map((uso) => (
           <label key={uso} className="etiqueta">{uso === 'titulos' ? 'Tipografía de títulos' : 'Tipografía del texto'}

@@ -93,7 +93,7 @@ const titulos = (marca: Pick<PropuestaMarca, 'tipografias'>, tamano: number, pes
 const cuerpo = (marca: Pick<PropuestaMarca, 'tipografias'>, tamano: number, peso = 500) =>
   `${peso} ${Math.round(tamano)}px "${marca.tipografias.cuerpo}", system-ui, sans-serif`;
 
-/** El sello del negocio: su logo sobre un círculo blanco o, sin logo, sus iniciales sobre el acento. */
+/** El sello del negocio: su logo recortado en círculo o, sin logo, sus iniciales sobre el acento. */
 function sello(ctx: CanvasRenderingContext2D, cx: number, cy: number, radio: number, logo: HTMLImageElement | null, nombre: string, marca: DatosDePieza['marca'], c: Colores) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.18)';
@@ -105,10 +105,15 @@ function sello(ctx: CanvasRenderingContext2D, cx: number, cy: number, radio: num
   ctx.fill();
   ctx.restore();
   if (logo) {
-    const caja = radio * 1.3;
-    const escala = Math.min(caja / logo.naturalWidth, caja / logo.naturalHeight);
-    const [ancho, alto] = [logo.naturalWidth * escala, logo.naturalHeight * escala];
-    ctx.drawImage(logo, cx - ancho / 2, cy - alto / 2, ancho, alto);
+    // Máscara circular: el logo llena el círculo y lo que sobra queda fuera.
+    const lado = Math.min(logo.naturalWidth, logo.naturalHeight);
+    const [sx, sy] = [(logo.naturalWidth - lado) / 2, (logo.naturalHeight - lado) / 2];
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, radio, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(logo, sx, sy, lado, lado, cx - radio, cy - radio, radio * 2, radio * 2);
+    ctx.restore();
     return;
   }
   const letras = monograma(nombre);
