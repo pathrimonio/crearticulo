@@ -161,7 +161,10 @@ test('US-CRE-14: el plan de difusión trae de 10 a 14 publicaciones y se descarg
   expect(calendario.bytes.toString().match(/BEGIN:VEVENT/g)).toHaveLength(cantidad);
 });
 
-test('HU10: los datos sin confirmar se avisan antes de descargar', async ({ page }) => {
+test('HU10 y US-CRE-16: el Revisor avisa lo que falta confirmar antes de descargar', async ({ page }) => {
   const descargas = await hastaLasDescargas(page);
-  await expect(descargas).toContainText('no confirmaste');
+  const revision = descargas.getByRole('region', { name: 'Revisión antes de compartir' });
+  await expect(revision).toContainText('antes de compartir');
+  await expect(revision).toContainText('que escribimos sin que tú lo dijeras');
+  await expect(revision.getByText('Revisar', { exact: true }).first()).toBeVisible();
 });

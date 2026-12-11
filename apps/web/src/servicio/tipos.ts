@@ -10,6 +10,8 @@ export interface ProductoGuardado {
   /** US-CRE-21: lo fabrica otra empresa; el Buscador trae fotos y datos de su marca. */
   es_comercial?: boolean;
   marca_modelo?: string | null;
+  /** US-CRE-16: la foto no la tomó el dueño (es la de la marca): las piezas dicen "Imagen ilustrativa". */
+  foto_ilustrativa?: boolean;
 }
 
 export interface NegocioGuardado {
@@ -90,7 +92,10 @@ export function conFotosDeLaMarca(negocio: NegocioGuardado, situacion: Situacion
   if (Object.keys(situacion.fotos_de_la_marca).length === 0) return negocio;
   return {
     ...negocio,
-    productos: negocio.productos.map((p) => ({ ...p, foto_url: situacion.fotos_de_la_marca[p.id] ?? p.foto_url })),
+    productos: negocio.productos.map((p) => {
+      const deLaMarca = situacion.fotos_de_la_marca[p.id];
+      return deLaMarca ? { ...p, foto_url: deLaMarca, foto_ilustrativa: true } : p;
+    }),
   };
 }
 

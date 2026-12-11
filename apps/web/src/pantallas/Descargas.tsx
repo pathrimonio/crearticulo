@@ -17,6 +17,7 @@ import {
   hojaDelPlan,
   hojasDelCatalogo,
   nombreDeArchivo,
+  revisarCatalogo,
   todosLosProductos,
   type CatalogoExportable,
   type PublicacionPlaneada,
@@ -27,6 +28,7 @@ import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/form
 import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
+import { RevisionDelCatalogo } from './Revision.tsx';
 
 const LADO_EN_PDF = 720;
 
@@ -133,7 +135,11 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   const composicionDe = (producto: ProductoGuardado): Composicion =>
     piezas.find((p) => p.producto_id === producto.id)?.composicion
       ?? (producto.foto_url ? composicionOriginal('original') : composicionSinFoto());
-  const porConfirmar = datosPorConfirmar(catalogo.fichas).reduce((total, f) => total + f.datos.length, 0);
+  // US-CRE-16: lo que el Revisor le pide mirar al dueño antes de compartir.
+  const observaciones = revisarCatalogo(exportable, {
+    porConfirmar: Object.fromEntries(datosPorConfirmar(catalogo.fichas).map((f) => [f.producto_id, f.datos.length])),
+    ilustrativas: negocio.productos.filter((p) => p.foto_ilustrativa).map((p) => p.id),
+  });
   const productos = todosLosProductos(exportable);
 
   async function imagenDe(id: string, lado?: number) {
@@ -268,12 +274,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         </p>
       </header>
 
-      {porConfirmar > 0 && (
-        <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:p-4">
-          Quedan {porConfirmar} {porConfirmar === 1 ? 'dato' : 'datos'} que escribimos por nuestra cuenta y no confirmaste.
-          Salen en las descargas tal como están; puedes corregirlos en las fichas, más abajo, y descargar de nuevo.
-        </p>
-      )}
+      <RevisionDelCatalogo observaciones={observaciones} />
 
       <ul className="grid gap-3 md:grid-cols-3">
         {formatos.map((f) => (

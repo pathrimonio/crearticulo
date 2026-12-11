@@ -118,6 +118,27 @@ function pintarRecorte(ctx: CanvasRenderingContext2D, lado: number, imagen: HTML
   ctx.restore();
 }
 
+/** El aviso de que la foto no es del dueño, en la esquina de abajo a la derecha de la foto. */
+export const TEXTO_ILUSTRATIVA = 'Imagen ilustrativa';
+
+function avisoDeIlustrativa(ctx: CanvasRenderingContext2D, lado: number, marca: Pick<PropuestaMarca, 'tipografias'>) {
+  const tamano = Math.round(lado * 0.02);
+  ctx.save();
+  ctx.font = `600 ${tamano}px "${marca.tipografias.cuerpo}", system-ui, sans-serif`;
+  const ancho = ctx.measureText(TEXTO_ILUSTRATIVA).width + tamano * 1.2;
+  const alto = tamano * 1.8;
+  const [derecha, abajo] = [lado * 0.93 - lado * 0.015, lado * 0.76 - lado * 0.015];
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+  ctx.beginPath();
+  ctx.roundRect(derecha - ancho, abajo - alto, ancho, alto, alto / 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(TEXTO_ILUSTRATIVA, derecha - ancho / 2, abajo - alto / 2);
+  ctx.restore();
+}
+
 function dibujar(
   ctx: CanvasRenderingContext2D,
   lado: number,
@@ -139,6 +160,7 @@ function dibujar(
       etiqueta: recorte.fondo === 'color' ? color('color-primario', '#000000') : color('color-acento', '#000000'),
       sobreEtiqueta: recorte.fondo === 'color' ? color('color-sobre-primario', '#FFFFFF') : color('color-sobre-acento', '#FFFFFF'),
     });
+    if (producto.foto_ilustrativa) avisoDeIlustrativa(ctx, lado, marca);
     return;
   }
   ctx.fillStyle = color(`color-${composicion.fondo}`, color('color-fondo', '#FFFFFF'));
@@ -155,6 +177,7 @@ function dibujar(
     ctx.filter = estiloDeFoto(composicion).filter;
     ctx.drawImage(foto, r.x, r.y, r.ancho, r.alto, caja.x, caja.y, caja.ancho, caja.alto);
     ctx.filter = 'none';
+    if (producto.foto_ilustrativa) avisoDeIlustrativa(ctx, lado, marca);
   } else {
     ctx.fillStyle = color('color-secundario', '#EEEEEE');
     ctx.fillRect(caja.x, caja.y, caja.ancho, caja.alto);
