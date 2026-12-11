@@ -347,7 +347,6 @@ Reglas:
 - En "avisos" pon solo problemas reales: foto borrosa, muy oscura, el producto cortado, otra cosa ocupa el cuadro, hay texto o una marca de agua, o se ve la cara de una persona. Si no hay, deja la lista vacía.
 - Si hay un comentario del dueño sobre la propuesta anterior, atiéndelo, y haz que la nueva se vea distinta a simple vista: cambia el encuadre (zoom o centro), el fondo o los ajustes según lo que pidió. No repitas la propuesta anterior.
 - No puedes cambiar lo que aparece en la foto: no pones otros lugares o paisajes detrás, no agregas ni quitas objetos o personas y no cambias el ángulo de la cámara. Si el comentario pide algo así, haz el cambio posible más cercano y explícalo en "avisos" en una frase: qué no se puede con esta foto y que puede subir una foto que ya lo muestre.
-- Si hay un comentario del dueño sobre la propuesta anterior, atiéndelo.
 - Si te paso preferencias del dueño para este tipo de producto, síguelas: repite lo que aprobó, evita lo que no le gustó y atiende lo que pidió antes, mientras tenga sentido para esta foto. El comentario sobre la propuesta anterior manda sobre las preferencias. Si las seguiste, dilo en la nota en pocas palabras.
 - Escribe en español neutro.`;
 
