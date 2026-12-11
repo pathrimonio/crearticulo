@@ -21,7 +21,15 @@ the following".
 
 ## 2. Aplicar la migración
 
-Archivo: `supabase/migrations/20261211000100_crearticulo_esquema.sql`.
+Archivo: `supabase/migrations/20261211102823_crearticulo_esquema.sql`.
+
+Estado: aplicada al proyecto del portal el 2026-12-11 (versión `20261211102823`).
+El nombre del archivo usa esa misma versión para que `supabase db push` la
+reconozca como ya aplicada.
+
+Pendiente de aplicar (pide el sí antes):
+`supabase/migrations/20261211120000_crearticulo_search_path.sql`, que fija el
+`search_path` de las dos funciones de disparador que marcó el asesor de seguridad.
 
 Qué crea:
 - El schema `crearticulo` con 16 tablas, todas con RLS.
