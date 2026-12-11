@@ -433,7 +433,8 @@ describe('US-CRE-21: descripción, productos de marca y fotos encontradas (demo)
     expect(busquedas[0]).toMatchObject({ agente: 'buscador', tipo: 'busqueda', costo_usd: 0.008 });
     const listos = fichas.pasos.filter((p) => p.estado === 'listo').length;
     expect(costos.filter((c) => c.servicio === 'gemini')).toHaveLength(listos);
-    expect(costos.every((c) => c.costo_usd !== null && c.costo_usd > 0)).toBe(true);
+    // Los textos van con la clave gratuita: cuestan 0 y quedan marcados.
+    expect(costos.filter((c) => c.servicio === 'gemini').every((c) => c.gratuita === true && c.costo_usd === 0)).toBe(true);
   });
 
   it('una foto se usa solo si el dueño la elige, y solo una por producto', async () => {

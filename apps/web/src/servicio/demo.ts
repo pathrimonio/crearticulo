@@ -529,8 +529,9 @@ export function crearServicioDemo(
   }
 
   /**
-   * Lo que suele costar cada paso en el servidor, para que la demo muestre la
-   * cuenta de costos. Son tokens típicos con los precios reales de la tabla.
+   * Lo que suele usar cada paso en el servidor, para que la demo muestre la
+   * cuenta de costos. Los textos van con la clave gratuita de Gemini: se
+   * anotan con sus tokens típicos y costo 0.
    */
   function anotarCostoDeEjemplo(paso: PasoAgente) {
     if (paso.estado !== 'listo') return;
@@ -539,7 +540,8 @@ export function crearServicioDemo(
     const tokens = { estratega: [1500, 2500], taxonomo: [1200, 800], buscador: [3500, 500], redactor: [2000, 2500], disenador: [1800, 600], maquetador: [1500, 1200] }[paso.agente as string] ?? [1000, 500];
     anotarCosto({
       agente: paso.agente, servicio: 'gemini', tipo: 'texto', modelo,
-      costo_usd: costoDeTextoGemini({ modelo, tokens_entrada: tokens[0]!, tokens_salida: tokens[1]! }), created_at: ahora(),
+      costo_usd: costoDeTextoGemini({ modelo, tokens_entrada: tokens[0]!, tokens_salida: tokens[1]!, gratuita: true }),
+      gratuita: true, created_at: ahora(),
     });
   }
 

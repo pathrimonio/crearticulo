@@ -13,8 +13,9 @@ import { Insignia } from './ui.tsx';
 
 /**
  * El nivel de detalle: qué modelo de Gemini escribe las fichas y cuál genera
- * las escenas. Muestra lo que cuesta cada nivel por producto, para elegir con
- * el número a la vista, y avisa si la clave de Gemini no tiene un modelo.
+ * las escenas. Las fichas van con la clave gratuita y las escenas con la de
+ * pago. Muestra lo que cuesta cada nivel por producto, para elegir con el
+ * número a la vista, y avisa si una clave de Gemini no tiene un modelo.
  */
 export function ElegirNivel({ valor, alCambiar, disponibles, nombre = 'Nivel de detalle', deshabilitado = false }: {
   valor: NivelDeDetalle;
@@ -51,7 +52,7 @@ export function ElegirNivel({ valor, alCambiar, disponibles, nombre = 'Nivel de 
                 {falta.length > 0 && <Insignia tono="atencion">Sin {falta.join(' ni ')} con tu clave</Insignia>}
               </span>
               <span id={`nivel-${nivel}-detalle`} className={elegido ? 'text-stone-200' : 'text-stone-600'}>{datos.descripcion}</span>
-              <span className="font-semibold">Ficha: {montoEnDolares(costo.ficha)}</span>
+              <span className="font-semibold">Ficha: {datos.fichas.gratis ? 'gratis' : montoEnDolares(costo.ficha)}</span>
               <span className="font-semibold">Cada escena: {montoEnDolares(costo.escena)}</span>
               <span className={`text-xs ${elegido ? 'text-stone-300' : 'text-stone-500'}`}>
                 Con {TOPE_DE_ESCENAS} escenas, unos {montoEnDolares(costo.total)} por producto
@@ -64,7 +65,7 @@ export function ElegirNivel({ valor, alCambiar, disponibles, nombre = 'Nivel de 
         })}
       </div>
       <p className="text-xs text-stone-500">
-        Precios de la API de Gemini en dólares, revisados el {PRECIOS_REVISADOS_EL}. La ficha es un estimado; Google cobra a tu cuenta de facturación.
+        Las fichas y los demás textos usan tu clave gratuita de Gemini; solo las escenas usan la de pago. Precios en dólares, revisados el {PRECIOS_REVISADOS_EL}; Google cobra las escenas a tu cuenta de facturación.
       </p>
     </div>
   );

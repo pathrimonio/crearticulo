@@ -61,6 +61,7 @@ export function Costos({ servicio, negocioId, pasosListos }: { servicio: Servici
 
           <p className="text-xs text-stone-500">
             Precios de Google y Tavily del {COSTOS_REVISADOS_EL}. Tavily regala 1000 búsquedas al mes y aquí se cuentan sin ese descuento.
+            {total.gratuitas > 0 && ` ${total.gratuitas} ${total.gratuitas === 1 ? 'llamada de texto usó' : 'llamadas de texto usaron'} tu clave gratuita de Gemini y no ${total.gratuitas === 1 ? 'cuesta' : 'cuestan'}.`}
             {total.sin_precio > 0 && ` ${total.sin_precio} ${total.sin_precio === 1 ? 'llamada usó un modelo' : 'llamadas usaron modelos'} sin precio conocido y no suman al total.`}
             {servicio.modo === 'demo' && ' En la demo no se llama a ninguna API: los montos son de ejemplo.'}
           </p>

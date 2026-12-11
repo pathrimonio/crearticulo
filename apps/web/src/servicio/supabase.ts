@@ -313,7 +313,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     async costos(negocioId) {
       // RLS: el dueño solo lee los costos de su negocio.
       const { data, error } = await db.from('costos_api')
-        .select('agente, servicio, tipo, modelo, costo_usd, created_at')
+        .select('agente, servicio, tipo, modelo, costo_usd, gratuita, created_at')
         .eq('negocio_id', negocioId)
         .order('created_at', { ascending: false })
         .limit(5000);
