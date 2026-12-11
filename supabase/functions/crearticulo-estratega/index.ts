@@ -11,13 +11,56 @@ import {
 import { aplicarEvento } from '../_shared/coordinacion.ts';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
-import { clienteModelo } from '../_shared/modelo.ts';
+import { clienteModelo, modeloElegido } from '../_shared/modelo.ts';
+
+/**
+ * Prueba de conexión con Gemini: un negocio inventado, una propuesta de marca
+ * y nada guardado en la base. Solo responde a la clave de servicio, así que
+ * se lanza desde el panel de Supabase (Edge Functions → Test, rol service_role)
+ * con el cuerpo {"prueba": true}.
+ */
+const NEGOCIO_DE_PRUEBA = {
+  nombre: 'Panadería de prueba',
+  frase: 'Pan de masa madre horneado cada mañana',
+  rubro: 'Panadería',
+  moneda: 'PEN',
+  redes_sociales: {},
+};
+const PRODUCTOS_DE_PRUEBA = [
+  { nombre: 'Pan de masa madre', precio: 12 },
+  { nombre: 'Croissant de mantequilla', precio: 5 },
+  { nombre: 'Galletas de avena', precio: 8 },
+];
+
+async function probarModelo(): Promise<Response> {
+  const inicio = Date.now();
+  try {
+    const entrada = construirEntradaEstratega(NegocioEntrada.parse(NEGOCIO_DE_PRUEBA), PRODUCTOS_DE_PRUEBA, []);
+    const { propuesta, llamadas } = await proponerMarca(entrada, clienteModelo('MODELO_MARCA'));
+    return json({
+      ok: true,
+      modelo: modeloElegido('MODELO_MARCA'),
+      llamadas,
+      milisegundos: Date.now() - inicio,
+      colores: propuesta.paleta.length,
+      tono_voz: propuesta.tono_voz,
+    });
+  } catch (e) {
+    return json({
+      ok: false,
+      modelo: modeloElegido('MODELO_MARCA'),
+      error: e instanceof Error ? e.message : String(e),
+    }, 502);
+  }
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (!esLlamadaInterna(req)) return error('Solo el coordinador puede llamar a este agente', 403);
 
-  const { paso_id: pasoId } = await req.json().catch(() => ({})) as { paso_id?: string };
+  const cuerpo = await req.json().catch(() => ({})) as { paso_id?: string; prueba?: boolean };
+  if (cuerpo.prueba === true) return probarModelo();
+  const pasoId = cuerpo.paso_id;
   if (!pasoId) return error('Falta paso_id');
 
   const db = supabaseServicio();

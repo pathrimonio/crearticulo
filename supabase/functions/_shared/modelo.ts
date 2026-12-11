@@ -17,7 +17,10 @@ export const MODELOS_POR_DEFECTO = {
  * portal ya usa (secreto GEMINI_API_KEY). La clave vive solo en los secretos
  * de Supabase.
  */
+export function modeloElegido(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO): string {
+  return Deno.env.get(variableDeModelo)?.trim() || MODELOS_POR_DEFECTO[variableDeModelo];
+}
+
 export function clienteModelo(variableDeModelo: keyof typeof MODELOS_POR_DEFECTO): ClienteModelo {
-  const modelo = Deno.env.get(variableDeModelo)?.trim() || MODELOS_POR_DEFECTO[variableDeModelo];
-  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo });
+  return clienteGemini({ clave: variable('GEMINI_API_KEY'), modelo: modeloElegido(variableDeModelo) });
 }

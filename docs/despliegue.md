@@ -72,6 +72,14 @@ supabase functions deploy crearticulo-coordinador --project-ref bdwaxgeahswmayly
 supabase functions deploy crearticulo-estratega --project-ref bdwaxgeahswmaylyxjon
 ```
 
+### Probar que Gemini responde
+
+Sin guardar nada en la base: en Supabase → Edge Functions →
+`crearticulo-estratega` → **Test**, elegir el rol `service_role`, método POST y
+el cuerpo `{"prueba": true}`. La respuesta trae `ok`, el modelo usado y cuántos
+colores propuso. Si falla, trae el error de Gemini (por ejemplo, una clave
+inválida o una cuota agotada).
+
 ## 4. Auth: enlace mágico
 
 En **Authentication → URL Configuration → Redirect URLs**, agregar la dirección
