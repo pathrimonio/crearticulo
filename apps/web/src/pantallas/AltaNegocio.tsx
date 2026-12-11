@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { AltaNegocio as EsquemaAlta, DESCRIPCION_MAXIMA, describirErroresDelAlta, validarFoto } from '@crearticulo/agents';
 import {
   borradorAAlta,
@@ -10,9 +10,8 @@ import {
   type BorradorAlta,
   type TipoDeFila,
 } from '../borrador.ts';
+import { Aviso, Boton } from '../componentes/ui.tsx';
 import type { FotosPorProducto, NegocioGuardado, Servicio } from '../servicio/tipos.ts';
-
-const campo = 'mt-1 block w-full rounded-md border border-stone-300 px-3 py-2 focus:border-stone-500 focus:outline-none';
 
 /** HU01: el dueño ingresa su negocio, lo que vende (productos o servicios, con foto) y, si tiene, su branding previo. */
 export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear: (n: NegocioGuardado) => void }) {
@@ -22,6 +21,12 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [conBranding, setConBranding] = useState(borrador.colores.length > 0 || borrador.notas_branding !== '');
+  const refErrores = useRef<HTMLDivElement>(null);
+
+  // Al aparecer errores, se llevan a la vista para que el dueño sepa qué corregir.
+  useEffect(() => {
+    if (errores.length > 0) refErrores.current?.scrollIntoView({ block: 'center' });
+  }, [errores]);
 
   // Cada cambio queda en el borrador local.
   useEffect(() => guardarBorrador(localStorage, borrador), [borrador]);
@@ -34,7 +39,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     const archivos = Array.from(lista ?? []);
     const rechazos = archivos.map(validarFoto).filter((m): m is string => m !== null);
     setErrores(rechazos);
-    setFotos((f) => ({ ...f, [i]: archivos.filter((a) => validarFoto(a) === null) }));
+    setFotos((f) => ({ ...f, [i]: [...(f[i] ?? []), ...archivos.filter((a) => validarFoto(a) === null)] }));
   }
 
   function quitarProducto(i: number) {
@@ -78,178 +83,280 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     }
   }
 
+  const conDatos = borrador.productos.filter(filaConDatos).length;
+  const negocioListo = [borrador.nombre, borrador.frase, borrador.rubro].every((t) => t.trim() !== '');
+
   return (
-    <form onSubmit={enviar} className="mx-auto max-w-2xl space-y-8 p-6" noValidate>
-      <header>
-        <h1 className="text-3xl font-bold">Cuéntanos de tu negocio</h1>
-        <p className="mt-1 text-stone-600">Con esto armamos tu marca y tu catálogo. Lo que escribes se guarda solo en este navegador mientras tanto.</p>
+    <form onSubmit={enviar} className="mx-auto max-w-3xl space-y-6 px-4 pt-8 sm:px-6 sm:pt-12" noValidate>
+      <header className="space-y-3">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">Empecemos</p>
+        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Cuéntanos de tu negocio</h1>
+        <p className="max-w-2xl text-stone-600">Con esto armamos tu marca y tu catálogo. Lo que escribes se guarda solo en este navegador mientras tanto.</p>
+        <ol aria-label="Partes del formulario" className="flex flex-wrap gap-2 pt-1 text-xs font-medium">
+          <li className={`rounded-full px-3 py-1 ${negocioListo ? 'bg-emerald-100 text-emerald-800' : 'bg-white text-stone-600 ring-1 ring-stone-200'}`}>
+            1 · Tu negocio{negocioListo ? ' ✓' : ''}
+          </li>
+          <li className={`rounded-full px-3 py-1 ${conDatos > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-white text-stone-600 ring-1 ring-stone-200'}`}>
+            2 · Lo que vendes{conDatos > 0 ? ` (${conDatos})` : ''}
+          </li>
+          <li className="rounded-full bg-white px-3 py-1 text-stone-600 ring-1 ring-stone-200">3 · Tu identidad (opcional)</li>
+        </ol>
       </header>
 
-      <fieldset className="space-y-4">
-        <legend className="text-lg font-semibold">Tu negocio</legend>
-        <label className="block">Nombre del negocio
-          <input className={campo} value={borrador.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />
+      <Seccion numero={1} titulo="Tu negocio" detalle="Lo esencial para que la marca hable como tú.">
+        <label className="etiqueta">Nombre del negocio
+          <input className="campo" autoComplete="organization" value={borrador.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />
         </label>
-        <label className="block">Frase que lo describe
-          <input className={campo} value={borrador.frase} placeholder="Postres caseros hechos con fruta de temporada" onChange={(e) => cambiar({ frase: e.target.value })} />
+        <label className="etiqueta">Frase que lo describe
+          <input className="campo" value={borrador.frase} placeholder="Postres caseros hechos con fruta de temporada" onChange={(e) => cambiar({ frase: e.target.value })} />
         </label>
-        <div className="grid grid-cols-2 gap-4">
-          <label className="block">Rubro
-            <input className={campo} value={borrador.rubro} placeholder="Repostería" onChange={(e) => cambiar({ rubro: e.target.value })} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="etiqueta">Rubro
+            <input className="campo" value={borrador.rubro} placeholder="Repostería" onChange={(e) => cambiar({ rubro: e.target.value })} />
           </label>
-          <label className="block">Moneda
-            <select className={campo} value={borrador.moneda} onChange={(e) => cambiar({ moneda: e.target.value })}>
+          <label className="etiqueta">Moneda
+            <select className="campo" value={borrador.moneda} onChange={(e) => cambiar({ moneda: e.target.value })}>
               <option value="PEN">Soles (S/)</option>
               <option value="USD">Dólares (US$)</option>
             </select>
           </label>
         </div>
-        <label className="block">¿A quién le vendes? (opcional)
-          <input className={campo} value={borrador.publico} onChange={(e) => cambiar({ publico: e.target.value })} />
+        <label className="etiqueta">¿A quién le vendes? <span className="font-normal text-stone-500">(opcional)</span>
+          <input className="campo" value={borrador.publico} placeholder="Familias de Arequipa que celebran en casa" onChange={(e) => cambiar({ publico: e.target.value })} />
         </label>
-        <div className="grid grid-cols-2 gap-4">
-          <label className="block">Instagram (opcional)
-            <input className={campo} value={borrador.instagram} placeholder="@tunegocio" onChange={(e) => cambiar({ instagram: e.target.value })} />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="etiqueta">Instagram <span className="font-normal text-stone-500">(opcional)</span>
+            <input className="campo" value={borrador.instagram} placeholder="@tunegocio" onChange={(e) => cambiar({ instagram: e.target.value })} />
           </label>
-          <label className="block">WhatsApp (opcional)
-            <input className={campo} value={borrador.whatsapp} onChange={(e) => cambiar({ whatsapp: e.target.value })} />
+          <label className="etiqueta">WhatsApp <span className="font-normal text-stone-500">(opcional)</span>
+            <input className="campo" type="tel" inputMode="tel" autoComplete="tel" value={borrador.whatsapp} placeholder="999 999 999" onChange={(e) => cambiar({ whatsapp: e.target.value })} />
           </label>
         </div>
-      </fieldset>
+      </Seccion>
 
-      <fieldset className="space-y-3">
-        <legend className="text-lg font-semibold">Lo que vendes</legend>
-        <p className="text-sm text-stone-600">Pueden ser productos, servicios o ambos. El precio es opcional.</p>
-        {borrador.productos.map((producto, i) => {
-          const clase = producto.tipo === 'servicio' ? 'servicio' : 'producto';
-          const Clase = clase === 'servicio' ? 'Servicio' : 'Producto';
-          return (
-          <div key={i} className="grid grid-cols-12 items-end gap-3 rounded-md bg-white p-3 ring-1 ring-stone-200">
-            <label className="col-span-12 block text-sm sm:col-span-2">Tipo {i + 1}
-              <select
-                className={campo}
-                value={clase}
-                onChange={(e) => {
-                  const tipo = e.target.value as TipoDeFila;
-                  // Un servicio no es de marca comercial.
-                  cambiarProducto(i, tipo === 'servicio' ? { tipo, es_comercial: false } : { tipo });
-                }}
-              >
-                <option value="producto">Producto</option>
-                <option value="servicio">Servicio</option>
-              </select>
-            </label>
-            <label className="col-span-12 block text-sm sm:col-span-4">{Clase} {i + 1}
-              <input className={campo} value={producto.nombre} onChange={(e) => cambiarProducto(i, { nombre: e.target.value })} />
-            </label>
-            <label className="col-span-5 block text-sm sm:col-span-2">Precio
-              <input className={campo} inputMode="decimal" placeholder="Opcional" value={producto.precio} onChange={(e) => cambiarProducto(i, { precio: e.target.value })} />
-            </label>
-            <label className="col-span-6 block text-sm sm:col-span-3">Fotos del {clase} {i + 1}
-              <input
-                className="mt-1 block w-full text-sm"
-                type="file"
-                multiple
-                accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
-                onChange={(e) => elegirFotos(i, e.target.files)}
-              />
-            </label>
-            <button type="button" className="col-span-1 pb-2 text-stone-500 hover:text-red-700" aria-label={`Quitar ${clase} ${i + 1}`} onClick={() => quitarProducto(i)} disabled={borrador.productos.length === 1}>
-              ✕
-            </button>
-            <label className="col-span-12 block text-sm">Descripción del {clase} {i + 1} (opcional)
-              <textarea
-                className={campo}
-                rows={2}
-                maxLength={DESCRIPCION_MAXIMA}
-                value={producto.descripcion}
-                placeholder={clase === 'servicio'
-                  ? 'Qué incluye, cuánto dura, dónde se hace…'
-                  : 'Qué es, de qué está hecho, tamaño o presentación, para quién es…'}
-                onChange={(e) => cambiarProducto(i, { descripcion: e.target.value })}
-              />
-            </label>
-            {clase === 'producto' && (
-              <div className="col-span-12 space-y-2">
-                <label className="flex items-start gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={producto.es_comercial}
-                    onChange={(e) => cambiarProducto(i, { es_comercial: e.target.checked })}
+      <Seccion numero={2} titulo="Lo que vendes" detalle="Pueden ser productos, servicios o ambos. El precio es opcional y las fotos ayudan mucho.">
+        <ul className="space-y-4">
+          {borrador.productos.map((producto, i) => {
+            const clase = producto.tipo === 'servicio' ? 'servicio' : 'producto';
+            const Clase = clase === 'servicio' ? 'Servicio' : 'Producto';
+            return (
+              <li key={i} className="space-y-4 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200 sm:p-5">
+                <div className="flex items-center gap-3">
+                  <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">{i + 1}</span>
+                  <label className="etiqueta flex items-center gap-2">
+                    <span className="sr-only">Tipo {i + 1}</span>
+                    <select
+                      className="campo mt-0 w-auto py-1.5 text-sm"
+                      value={clase}
+                      onChange={(e) => {
+                        const tipo = e.target.value as TipoDeFila;
+                        // Un servicio no es de marca comercial.
+                        cambiarProducto(i, tipo === 'servicio' ? { tipo, es_comercial: false } : { tipo });
+                      }}
+                    >
+                      <option value="producto">Producto</option>
+                      <option value="servicio">Servicio</option>
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    className="ml-auto inline-flex h-9 items-center gap-1 rounded-lg px-2.5 text-sm font-medium text-stone-500 hover:bg-red-50 hover:text-red-700 disabled:invisible"
+                    aria-label={`Quitar ${clase} ${i + 1}`}
+                    onClick={() => quitarProducto(i)}
+                    disabled={borrador.productos.length === 1}
+                  >
+                    <span aria-hidden="true">✕</span> <span aria-hidden="true" className="hidden sm:inline">Quitar</span>
+                  </button>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
+                  <label className="etiqueta">{Clase} {i + 1}
+                    <input className="campo" value={producto.nombre} placeholder={clase === 'servicio' ? 'Mesa de postres para eventos' : 'Torta de chocolate con fudge'} onChange={(e) => cambiarProducto(i, { nombre: e.target.value })} />
+                  </label>
+                  <label className="etiqueta">Precio
+                    <span className="relative block">
+                      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3.5 mt-1.5 flex items-center text-sm text-stone-500">{borrador.moneda === 'USD' ? 'US$' : 'S/'}</span>
+                      <input className={`campo ${borrador.moneda === 'USD' ? 'pl-12' : 'pl-9'}`} inputMode="decimal" placeholder="Opcional" value={producto.precio} onChange={(e) => cambiarProducto(i, { precio: e.target.value })} />
+                    </span>
+                  </label>
+                </div>
+                <label className="etiqueta">Descripción del {clase} {i + 1} <span className="font-normal text-stone-500">(opcional)</span>
+                  <textarea
+                    className="campo"
+                    rows={2}
+                    maxLength={DESCRIPCION_MAXIMA}
+                    value={producto.descripcion}
+                    placeholder={clase === 'servicio'
+                      ? 'Qué incluye, cuánto dura, dónde se hace…'
+                      : 'Qué es, de qué está hecho, tamaño o presentación, para quién es…'}
+                    onChange={(e) => cambiarProducto(i, { descripcion: e.target.value })}
                   />
-                  <span>
-                    Es un producto de marca comercial (lo fabrica otra empresa y se vende en tiendas)
-                    <span className="block text-xs text-stone-500">Buscamos sus fotos y datos en la página de la marca. Tú decides qué se usa.</span>
-                  </span>
                 </label>
-                {producto.es_comercial && (
-                  <div className="grid grid-cols-12 gap-3 rounded-md bg-stone-50 p-3">
-                    <label className="col-span-12 block text-sm sm:col-span-5">Marca y modelo
-                      <input className={campo} value={producto.marca_modelo} placeholder="Samsung Galaxy A15 128 GB" onChange={(e) => cambiarProducto(i, { marca_modelo: e.target.value })} />
+                <SelectorDeFotos
+                  etiqueta={`Fotos del ${clase} ${i + 1}`}
+                  archivos={fotos[i] ?? []}
+                  alElegir={(lista) => elegirFotos(i, lista)}
+                  alQuitar={(j) => setFotos((f) => ({ ...f, [i]: (f[i] ?? []).filter((_, k) => k !== j) }))}
+                />
+                {clase === 'producto' && (
+                  <div className="space-y-3">
+                    <label className="flex items-start gap-3 text-sm">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4"
+                        checked={producto.es_comercial}
+                        onChange={(e) => cambiarProducto(i, { es_comercial: e.target.checked })}
+                      />
+                      <span>
+                        Es un producto de marca comercial (lo fabrica otra empresa y se vende en tiendas)
+                        <span className="block text-xs text-stone-500">Buscamos sus fotos y datos en la página de la marca. Tú decides qué se usa.</span>
+                      </span>
                     </label>
-                    <label className="col-span-12 block text-sm sm:col-span-7">Página del producto en el sitio de la marca (opcional)
-                      <input className={campo} type="url" inputMode="url" value={producto.enlace_oficial} placeholder="https://www.marca.com/producto" onChange={(e) => cambiarProducto(i, { enlace_oficial: e.target.value })} />
-                    </label>
+                    {producto.es_comercial && (
+                      <div className="grid gap-4 rounded-xl bg-white p-3 ring-1 ring-stone-200 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                        <label className="etiqueta">Marca y modelo
+                          <input className="campo" value={producto.marca_modelo} placeholder="Samsung Galaxy A15 128 GB" onChange={(e) => cambiarProducto(i, { marca_modelo: e.target.value })} />
+                        </label>
+                        <label className="etiqueta">Página del producto en el sitio de la marca <span className="font-normal text-stone-500">(opcional)</span>
+                          <input className="campo" type="url" inputMode="url" value={producto.enlace_oficial} placeholder="https://www.marca.com/producto" onChange={(e) => cambiarProducto(i, { enlace_oficial: e.target.value })} />
+                        </label>
+                      </div>
+                    )}
                   </div>
                 )}
-              </div>
-            )}
-          </div>
-          );
-        })}
-        <div className="flex flex-wrap gap-4">
-          <button type="button" className="text-sm font-semibold text-stone-700 underline" onClick={() => cambiar({ productos: [...borrador.productos, filaVacia('producto')] })}>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex flex-wrap gap-2">
+          <Boton variante="secundario" tamano="sm" icono={<span aria-hidden="true">＋</span>} onClick={() => cambiar({ productos: [...borrador.productos, filaVacia('producto')] })}>
             Agregar otro producto
-          </button>
-          <button type="button" className="text-sm font-semibold text-stone-700 underline" onClick={() => cambiar({ productos: [...borrador.productos, filaVacia('servicio')] })}>
+          </Boton>
+          <Boton variante="secundario" tamano="sm" icono={<span aria-hidden="true">＋</span>} onClick={() => cambiar({ productos: [...borrador.productos, filaVacia('servicio')] })}>
             Agregar un servicio
-          </button>
+          </Boton>
         </div>
-        <p className="text-xs text-stone-500">Fotos JPG, PNG o HEIC de hasta 10 MB. Si recargas la página, el texto se conserva pero las fotos hay que volver a elegirlas.</p>
-      </fieldset>
+        <p className="ayuda">Fotos JPG, PNG o HEIC de hasta 10 MB. Si recargas la página, el texto se conserva pero las fotos hay que volver a elegirlas.</p>
+      </Seccion>
 
-      <fieldset className="space-y-3">
-        <legend className="text-lg font-semibold">¿Ya tienes logo o colores?</legend>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={conBranding} onChange={(e) => setConBranding(e.target.checked)} />
+      <Seccion numero={3} titulo="¿Ya tienes logo o colores?" detalle="Si ya tienes una identidad, la respetamos. Si no, la creamos contigo.">
+        <label className="flex items-center gap-3 font-medium">
+          <input type="checkbox" className="h-5 w-5" checked={conBranding} onChange={(e) => setConBranding(e.target.checked)} />
           Sí, quiero que la marca los respete
         </label>
         {conBranding && (
-          <div className="space-y-3 rounded-md bg-white p-3 ring-1 ring-stone-200">
-            <div className="flex flex-wrap items-center gap-2">
-              {borrador.colores.map((color, i) => (
-                <span key={i} className="flex items-center gap-1">
-                  <input type="color" aria-label={`Color ${i + 1}`} value={color} onChange={(e) => cambiar({ colores: borrador.colores.map((c, j) => (j === i ? e.target.value.toUpperCase() : c)) })} />
-                  <button type="button" aria-label={`Quitar color ${i + 1}`} onClick={() => cambiar({ colores: borrador.colores.filter((_, j) => j !== i) })}>✕</button>
-                </span>
-              ))}
-              {borrador.colores.length < 6 && (
-                <button type="button" className="text-sm underline" onClick={() => cambiar({ colores: [...borrador.colores, '#8C3B2E'] })}>Agregar color</button>
-              )}
+          <div className="space-y-4 rounded-xl bg-stone-50 p-4 ring-1 ring-stone-200">
+            <div>
+              <p className="etiqueta">Tus colores</p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {borrador.colores.map((color, i) => (
+                  <span key={i} className="flex items-center gap-1 rounded-full bg-white py-1 pl-1 pr-2 ring-1 ring-stone-200">
+                    <input type="color" className="h-8 w-8 cursor-pointer rounded-full border-0 bg-transparent p-0" aria-label={`Color ${i + 1}`} value={color} onChange={(e) => cambiar({ colores: borrador.colores.map((c, j) => (j === i ? e.target.value.toUpperCase() : c)) })} />
+                    <span className="font-mono text-xs text-stone-600">{color}</span>
+                    <button type="button" className="ml-1 rounded px-1 text-stone-400 hover:text-red-700" aria-label={`Quitar color ${i + 1}`} onClick={() => cambiar({ colores: borrador.colores.filter((_, j) => j !== i) })}>✕</button>
+                  </span>
+                ))}
+                {borrador.colores.length < 6 && (
+                  <Boton variante="secundario" tamano="sm" onClick={() => cambiar({ colores: [...borrador.colores, '#8C3B2E'] })}>Agregar color</Boton>
+                )}
+              </div>
             </div>
-            <label className="block text-sm">Tipografías que ya usas (opcional, separadas por coma)
-              <input className={campo} value={borrador.tipografias} onChange={(e) => cambiar({ tipografias: e.target.value })} />
+            <label className="etiqueta">Tipografías que ya usas <span className="font-normal text-stone-500">(opcional, separadas por coma)</span>
+              <input className="campo" value={borrador.tipografias} onChange={(e) => cambiar({ tipografias: e.target.value })} />
             </label>
-            <label className="block text-sm">Algo más sobre tu marca (opcional)
-              <textarea className={campo} rows={2} value={borrador.notas_branding} onChange={(e) => cambiar({ notas_branding: e.target.value })} />
+            <label className="etiqueta">Algo más sobre tu marca <span className="font-normal text-stone-500">(opcional)</span>
+              <textarea className="campo" rows={2} value={borrador.notas_branding} onChange={(e) => cambiar({ notas_branding: e.target.value })} />
             </label>
-            <label className="block text-sm">Logo (opcional)
-              <input className="mt-1 block text-sm" type="file" accept="image/jpeg,image/png" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} />
+            <label className="etiqueta">Logo <span className="font-normal text-stone-500">(opcional)</span>
+              <input className="mt-1.5 block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-900 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white" type="file" accept="image/jpeg,image/png" onChange={(e) => setLogo(e.target.files?.[0] ?? null)} />
             </label>
           </div>
         )}
-      </fieldset>
+      </Seccion>
 
       {errores.length > 0 && (
-        <ul role="alert" className="space-y-1 rounded-md bg-red-50 p-3 text-sm text-red-800">
-          {errores.map((e) => <li key={e}>{e}</li>)}
-        </ul>
+        <div ref={refErrores} tabIndex={-1} className="outline-none">
+          <Aviso tono="error" titulo="Revisa estos datos antes de seguir">
+            <ul role="alert" className="list-disc space-y-1 pl-4">
+              {errores.map((e) => <li key={e}>{e}</li>)}
+            </ul>
+          </Aviso>
+        </div>
       )}
 
-      <button type="submit" disabled={enviando} className="w-full rounded-md bg-stone-900 px-4 py-3 font-semibold text-white disabled:opacity-60">
-        {enviando ? 'Guardando…' : 'Crear mi marca'}
-      </button>
+      <div className="sticky bottom-0 z-10 -mx-4 border-t border-stone-200 bg-stone-100/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-stone-500">Al seguir, el Estratega arma tu marca. Luego la revisas y la apruebas.</p>
+          <Boton type="submit" tamano="lg" cargando={enviando} className="w-full sm:w-auto">
+            {enviando ? 'Guardando…' : 'Crear mi marca'}
+          </Boton>
+        </div>
+      </div>
     </form>
+  );
+}
+
+/** Una parte numerada del formulario. */
+function Seccion({ numero, titulo, detalle, children }: { numero: number; titulo: string; detalle: string; children: ReactNode }) {
+  return (
+    <fieldset className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-900/10 sm:p-6">
+      <legend className="sr-only">{titulo}</legend>
+      <div aria-hidden="true" className="flex items-start gap-3">
+        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-sm font-bold text-orange-800">{numero}</span>
+        <div>
+          <p className="text-lg font-semibold leading-tight">{titulo}</p>
+          <p className="text-sm text-stone-600">{detalle}</p>
+        </div>
+      </div>
+      {children}
+    </fieldset>
+  );
+}
+
+/** Elige fotos tocando o arrastrándolas, y las muestra en miniatura para quitar alguna. */
+function SelectorDeFotos({ etiqueta, archivos, alElegir, alQuitar }: {
+  etiqueta: string;
+  archivos: File[];
+  alElegir: (lista: FileList | null) => void;
+  alQuitar: (indice: number) => void;
+}) {
+  const [arrastrando, setArrastrando] = useState(false);
+  const urls = useMemo(() => archivos.map((a) => URL.createObjectURL(a)), [archivos]);
+  useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
+  return (
+    <div className="space-y-2">
+      <label
+        className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-5 text-center transition focus-within:border-stone-900 focus-within:ring-2 focus-within:ring-orange-400 ${arrastrando ? 'border-stone-900 bg-white' : 'border-stone-300 bg-white/60 hover:border-stone-400 hover:bg-white'}`}
+        onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
+        onDragLeave={() => setArrastrando(false)}
+        onDrop={(e) => { e.preventDefault(); setArrastrando(false); alElegir(e.dataTransfer.files); }}
+      >
+        <span className="text-sm font-semibold text-stone-800">{etiqueta}</span>
+        <span className="text-xs text-stone-500">Toca para elegirlas o arrástralas aquí</span>
+        <input
+          className="sr-only"
+          type="file"
+          multiple
+          accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
+          onChange={(e) => alElegir(e.target.files)}
+        />
+      </label>
+      {archivos.length > 0 && (
+        <ul aria-label={`${archivos.length} foto${archivos.length === 1 ? '' : 's'} elegida${archivos.length === 1 ? '' : 's'}`} className="flex flex-wrap gap-2">
+          {archivos.map((archivo, j) => (
+            <li key={`${archivo.name}-${j}`} className="group relative h-16 w-16 overflow-hidden rounded-lg bg-stone-200 ring-1 ring-stone-300">
+              <img src={urls[j]} alt="" className="h-full w-full object-cover" />
+              <button
+                type="button"
+                onClick={() => alQuitar(j)}
+                aria-label={`Quitar la foto ${archivo.name}`}
+                className="absolute right-0.5 top-0.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-stone-900/80 text-xs text-white"
+              >
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

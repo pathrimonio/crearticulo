@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSPropertie
 import { ETAPAS, presentacionDe, type Marca } from '@crearticulo/agents';
 import { fondoDePanel, variablesDeMarca } from '@crearticulo/templates';
 import { Avance } from '../componentes/Avance.tsx';
+import { Girando } from '../componentes/ui.tsx';
 import { useTipografias } from '../plantillas/Marca.tsx';
 import { CabeceraDeMarca, FranjaDePaleta } from '../plantillas/Fichas.tsx';
 import { conFotosDeLaMarca, SITUACION_VACIA, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
@@ -94,6 +95,14 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   const aprobada = situacion.marcas.find((m) => m.estado === 'aprobada');
   const etapa = situacion.ejecucion?.etapa;
   const conCatalogo = etapa !== undefined && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('estructura');
+  const conImagenes = etapa !== undefined && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('imagenes');
+  const conDescargas = etapa !== undefined && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('exportacion');
+  const atajos = [
+    situacion.marcas.length > 0 && { ancla: 'marca', nombre: 'Marca' },
+    conDescargas && { ancla: 'descargas', nombre: 'Descargas' },
+    conImagenes && { ancla: 'imagenes', nombre: 'Imágenes' },
+    conCatalogo && { ancla: 'catalogo', nombre: 'Catálogo' },
+  ].filter((a): a is { ancla: string; nombre: string } => Boolean(a));
 
   // La identidad de la marca viste todo el panel: colores, tipografías y, si es claro, su fondo.
   const marca = marcaDelPanel(situacion.marcas);
@@ -118,23 +127,45 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       <div className="mx-auto max-w-5xl space-y-8 px-4 pt-6 sm:px-6">
         <Avance situacion={situacion} alReintentar={() => void servicio.reintentar(negocio.id)} />
 
-        {aprobada && etapa !== 'aprobacion_marca' && etapa !== 'marca' ? (
-          <HojaDeMarca marca={aprobada} />
-        ) : (
-          situacion.marcas.length > 0 && <VistaMarca servicio={servicio} negocio={negocio} situacion={situacion} />
+        {atajos.length > 1 && (
+          <nav aria-label="Ir a una parte" className="sticky top-2 z-20 -mx-1 overflow-x-auto rounded-full bg-white/90 p-1 shadow-sm ring-1 ring-black/10 backdrop-blur">
+            <ul className="flex w-max gap-1 text-sm font-medium">
+              {atajos.map((a) => (
+                <li key={a.ancla}>
+                  <a href={`#${a.ancla}`} className="block rounded-full px-3.5 py-1.5 text-stone-700 hover:bg-stone-100 hover:text-stone-900">{a.nombre}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
         )}
 
-        {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('exportacion') && (
-          <Suspense fallback={<p role="status" className="text-stone-600">Preparando tus descargas…</p>}>
-            <Descargas servicio={servicio} negocio={negocio} situacion={situacion} />
-          </Suspense>
+        <div id="marca" className="scroll-mt-20">
+          {aprobada && etapa !== 'aprobacion_marca' && etapa !== 'marca' ? (
+            <HojaDeMarca marca={aprobada} />
+          ) : (
+            situacion.marcas.length > 0 && <VistaMarca servicio={servicio} negocio={negocio} situacion={situacion} />
+          )}
+        </div>
+
+        {conDescargas && (
+          <div id="descargas" className="scroll-mt-20">
+            <Suspense fallback={<p className="flex items-center gap-2 rounded-2xl bg-white p-4 text-stone-600 ring-1 ring-black/10"><Girando /> Preparando tus descargas…</p>}>
+              <Descargas servicio={servicio} negocio={negocio} situacion={situacion} />
+            </Suspense>
+          </div>
         )}
 
-        {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('imagenes') && (
-          <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
+        {conImagenes && (
+          <div id="imagenes" className="scroll-mt-20">
+            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
+          </div>
         )}
 
-        {conCatalogo && <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} />}
+        {conCatalogo && (
+          <div id="catalogo" className="scroll-mt-20">
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} />
+          </div>
+        )}
       </div>
     </div>
   );

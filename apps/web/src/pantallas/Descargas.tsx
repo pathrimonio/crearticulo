@@ -1,3 +1,4 @@
+import { Aviso, BarraDeAvance, Boton } from '../componentes/ui.tsx';
 import { useMemo, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
 import {
@@ -95,8 +96,9 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
   if (!ejecucion || !aprobada) return null;
   if (ejecucion.etapa === 'exportacion') {
     return (
-      <section aria-label="Descargas" className="rounded-lg bg-white p-4 ring-1 ring-stone-200">
+      <section aria-label="Descargas" className="space-y-2 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/10 sm:p-6">
         <h2 className="text-2xl font-semibold">Tus descargas</h2>
+        {ejecucion.estado !== 'fallida' && <BarraDeAvance valor={null} etiqueta="Preparando tus descargas" className="text-stone-900" />}
         <p role="status" className="text-stone-600">
           {ejecucion.estado === 'fallida'
             ? 'No pudimos escribir los textos para redes. Pide intentarlo de nuevo arriba.'
@@ -117,7 +119,8 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
   async function imagenDe(id: string, lado?: number) {
     const producto = productoDe(id);
     if (!producto) throw new Error('No encontré ese producto');
-    return dibujarPieza(producto, composicionDe(producto), aprobada!, negocio.moneda, lado);
+    const recorte = piezas.find((p) => p.producto_id === producto.id)?.recorte_url ?? null;
+    return dibujarPieza(producto, composicionDe(producto), aprobada!, negocio.moneda, lado, recorte);
   }
 
   /** Arma el archivo, registra la descarga y recién entonces la guarda. */
@@ -175,12 +178,17 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
     return { bytes: blob, sinFoto: sin_foto ? 1 : 0 };
   });
 
-  const boton = 'rounded-md px-4 py-2 font-semibold disabled:opacity-50';
+  const formatos = [
+    { clave: 'pdf', icono: '▤', titulo: 'Catálogo en PDF', detalle: 'Portada, secciones y una ficha por producto, listo para enviar por WhatsApp o imprimir.', accion: pdf, texto: 'Descargar catálogo en PDF', armando: 'Armando el PDF…', principal: true },
+    { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Un JPG cuadrado por producto y los textos para publicar, en un .zip.', accion: zip, texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
+    { clave: 'xlsx', icono: '▥', titulo: 'Lista en Excel', detalle: 'Nombre, precio, sección y tags de cada producto, para tu inventario o tienda en línea.', accion: xlsx, texto: 'Descargar lista en Excel', armando: 'Armando el Excel…', principal: false },
+  ] as const;
   return (
     <section aria-label="Descargas" className="space-y-4">
       <header className="space-y-1">
-        <h2 className="text-2xl font-semibold">Tu catálogo está listo</h2>
-        <p className="text-stone-600">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Maquetador</p>
+        <h2 className="text-2xl font-semibold sm:text-3xl">Tu catálogo está listo</h2>
+        <p className="max-w-3xl text-stone-600">
           {exportable.secciones.length} {exportable.secciones.length === 1 ? 'sección' : 'secciones'} y {productos.length}{' '}
           {productos.length === 1 ? 'producto o servicio' : 'productos y servicios'}, con la versión {aprobada.version} de tu marca.
           Los archivos se arman en tu navegador.
@@ -188,28 +196,40 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
       </header>
 
       {porConfirmar > 0 && (
-        <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
+        <p className="rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200 sm:p-4">
           Quedan {porConfirmar} {porConfirmar === 1 ? 'dato' : 'datos'} que escribimos por nuestra cuenta y no confirmaste.
           Salen en las descargas tal como están; puedes corregirlos en las fichas, más abajo, y descargar de nuevo.
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2 rounded-lg bg-stone-900 p-4">
-        <button type="button" disabled={ocupado !== null} onClick={() => void pdf()} className={`${boton} bg-white text-stone-900`}>
-          {ocupado === 'pdf' ? 'Armando el PDF…' : 'Descargar catálogo en PDF'}
-        </button>
-        <button type="button" disabled={ocupado !== null} onClick={() => void zip()} className={`${boton} text-white ring-1 ring-white/60`}>
-          {ocupado === 'zip' ? 'Armando las imágenes…' : 'Descargar imágenes (JPG)'}
-        </button>
-        <button type="button" disabled={ocupado !== null} onClick={() => void xlsx()} className={`${boton} text-white ring-1 ring-white/60`}>
-          {ocupado === 'xlsx' ? 'Armando el Excel…' : 'Descargar lista en Excel'}
-        </button>
-      </div>
-      {aviso && <p role="status" className="rounded-lg bg-green-50 p-3 text-sm ring-1 ring-green-200">{aviso}</p>}
-      {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <ul className="grid gap-3 md:grid-cols-3">
+        {formatos.map((f) => (
+          <li key={f.clave} className={`flex flex-col gap-3 rounded-2xl p-4 shadow-sm ring-1 sm:p-5 ${f.principal ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white text-stone-900 ring-black/10'}`}>
+            <span aria-hidden="true" className={`inline-flex h-10 w-10 items-center justify-center rounded-xl text-xl ${f.principal ? 'bg-white/10' : 'bg-stone-100'}`}>{f.icono}</span>
+            <div className="flex-1 space-y-1">
+              <h3 className="font-semibold">{f.titulo}</h3>
+              <p className={`text-sm ${f.principal ? 'text-stone-300' : 'text-stone-600'}`}>{f.detalle}</p>
+            </div>
+            <Boton
+              variante={f.principal ? 'claro' : 'principal'}
+              cargando={ocupado === f.clave}
+              disabled={ocupado !== null}
+              onClick={() => void f.accion()}
+              className="w-full"
+            >
+              {ocupado === f.clave ? f.armando : f.texto}
+            </Boton>
+          </li>
+        ))}
+      </ul>
+      {aviso && <p role="status" className="rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-950 ring-1 ring-emerald-200 sm:p-4">{aviso}</p>}
+      {error && <Aviso tono="error" role="alert">{error}</Aviso>}
 
-      <div className="space-y-3 rounded-lg bg-white p-4 ring-1 ring-stone-200">
-        <h3 className="text-lg font-semibold">Textos para redes</h3>
+      <div className="space-y-3 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
+        <div>
+          <h3 className="text-lg font-semibold">Textos para redes</h3>
+          <p className="text-sm text-stone-600">Copia cada texto junto a su imagen. Están escritos con el tono de tu marca.</p>
+        </div>
         {exportable.origen_de_pies === 'respaldo' && (
           <p className="text-sm text-stone-500">Algunos textos salieron de una plantilla porque no pudimos escribirlos a tiempo. Revísalos antes de publicar.</p>
         )}
@@ -220,10 +240,9 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
             {seccion.productos.map((p) => (
               <article key={p.id} aria-label={`Texto de ${p.nombre}`} className="space-y-1 pl-3">
                 <PieDePublicacion titulo={p.nombre} texto={p.pie} />
-                <button type="button" disabled={ocupado !== null} onClick={() => void jpg(p.id, p.nombre)}
-                  className="rounded-md px-2 py-1 text-xs font-semibold ring-1 ring-stone-300 disabled:opacity-50">
+                <Boton tamano="sm" variante="secundario" cargando={ocupado === `jpg-${p.id}`} disabled={ocupado !== null} onClick={() => void jpg(p.id, p.nombre)}>
                   {ocupado === `jpg-${p.id}` ? 'Armando…' : 'Descargar su JPG'}
-                </button>
+                </Boton>
               </article>
             ))}
           </section>

@@ -1,5 +1,5 @@
 import type { Acceso } from './acceso.ts';
-import type { AltaNegocio, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, FondoDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -47,7 +47,12 @@ export interface PiezaGuardada {
   /** null: falta decidir; true: aprobada; false: el dueño pidió otra. */
   aprobada: boolean | null;
   created_at: string;
+  /** Dirección para ver el producto recortado (PNG con transparencia), si el dueño lo recortó. */
+  recorte_url?: string | null;
 }
+
+/** Recortar el producto de una pieza, cambiarle el fondo de marca o quitar el recorte (null). */
+export type CambioDeRecorte = { png?: Blob; metodo?: 'modelo' | 'rapido'; fondo: FondoDeRecorte } | null;
 
 /** Todo lo que la pantalla del dueño necesita para mostrar el avance, la marca y el catálogo. */
 export interface Situacion {
@@ -113,6 +118,8 @@ export interface Servicio extends Acceso {
   decidirImagenEncontrada(negocioId: string, imagenId: string, decision: DecisionDeImagenEncontrada): Promise<void>;
   /** El dueño da por revisadas las fichas y sigue la etapa de imágenes. */
   fichasRevisadas(negocioId: string): Promise<void>;
+  /** El dueño recorta el producto en su navegador y elige un fondo de su marca. */
+  guardarRecorte(negocioId: string, piezaId: string, cambio: CambioDeRecorte): Promise<void>;
   /** HU09: aprobar una imagen, volver a la foto original o pedir otra con un comentario. */
   decidirPieza(negocioId: string, piezaId: string, decision: DecisionDePieza, comentario?: string): Promise<void>;
   /** HU09: aprueba de una vez todas las imágenes que falta decidir. */

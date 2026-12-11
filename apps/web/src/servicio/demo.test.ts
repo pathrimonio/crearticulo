@@ -243,6 +243,28 @@ describe('Iteración 3 en modo demo: imágenes', () => {
     expect(s.pasos.some((p) => p.agente === 'maquetador')).toBe(true);
   });
 
+  it('el dueño recorta un producto, le cambia el fondo de marca y quita el recorte', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    let s = await esperarA(imagenesListas);
+    const piezaDe = (x: Situacion) => x.piezas.find((p) => p.producto_id === negocio.productos[0]!.id)!;
+    const id = piezaDe(s).id;
+
+    await expect(servicio.guardarRecorte(negocio.id, id, { fondo: 'color' })).rejects.toThrow(/Primero recorta/);
+    await servicio.guardarRecorte(negocio.id, id, { png: new Blob(['png'], { type: 'image/png' }), metodo: 'rapido', fondo: 'estudio' });
+    s = await esperarA((x) => piezaDe(x).composicion.recorte?.fondo === 'estudio');
+    expect(piezaDe(s).recorte_url).toMatch(/^blob:/);
+    const ruta = piezaDe(s).composicion.recorte!.ruta;
+
+    await servicio.guardarRecorte(negocio.id, id, { fondo: 'superficie' });
+    s = await esperarA((x) => piezaDe(x).composicion.recorte?.fondo === 'superficie');
+    expect(piezaDe(s).composicion.recorte!.ruta).toBe(ruta);
+    expect(piezaDe(s).aprobada).toBeNull();
+
+    await servicio.guardarRecorte(negocio.id, id, null);
+    s = await esperarA((x) => !piezaDe(x).composicion.recorte);
+    expect(piezaDe(s).recorte_url ?? null).toBeNull();
+  });
+
   it('un producto sin foto no puede volver a la original', async () => {
     const { servicio, negocio, esperarA } = await hastaLasImagenes();
     const s = await esperarA(imagenesListas);
