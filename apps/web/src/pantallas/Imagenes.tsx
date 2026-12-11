@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ETAPAS, motivoDeEspera, piezasPorDecidir, type DecisionDePieza } from '@crearticulo/agents';
+import { ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
 import { ConMarca } from '../plantillas/Marca.tsx';
 import { PiezaProducto } from '../plantillas/PiezaProducto.tsx';
 import type { NegocioGuardado, PiezaGuardada, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
@@ -66,6 +66,9 @@ function TarjetaDePieza({ pieza, producto, moneda, rehaciendo, decidible, alDeci
       <p className="text-sm text-stone-600">
         <span className="font-medium">{ORIGEN[composicion.origen]}.</span> {composicion.motivo ?? composicion.nota}
       </p>
+      {composicion.preferencias && (
+        <p className="text-xs text-stone-500">{textoDePreferenciasUsadas(composicion.preferencias)}</p>
+      )}
       {composicion.avisos.length > 0 && (
         <ul className="space-y-1 rounded-md bg-amber-50 p-2 text-sm text-amber-900">
           {composicion.avisos.map((aviso) => <li key={aviso}>{aviso}</li>)}
@@ -106,6 +109,9 @@ function TarjetaDePieza({ pieza, producto, moneda, rehaciendo, decidible, alDeci
               className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1"
             />
           </label>
+          <p className="text-xs text-stone-500">
+            Lo tendremos en cuenta también en las próximas imágenes de {producto.tipo === 'servicio' ? 'servicios' : 'productos'} como este.
+          </p>
           <div className="flex gap-2">
             <button type="submit" disabled={ocupado || !comentario.trim()} className="rounded-md bg-stone-900 px-3 py-1 text-sm font-semibold text-white disabled:opacity-50">
               Pedir otra versión
