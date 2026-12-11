@@ -12,6 +12,12 @@ export interface ProductoDelFormulario {
   tipo: TipoDeFila;
   nombre: string;
   precio: string;
+  /** Qué es, cómo es, qué incluye: lo que el dueño quiere contar. */
+  descripcion: string;
+  /** Un producto de una marca que existe en el mercado. Solo para productos. */
+  es_comercial: boolean;
+  marca_modelo: string;
+  enlace_oficial: string;
 }
 
 export interface BorradorAlta {
@@ -42,7 +48,14 @@ export const borradorVacio = (): BorradorAlta => ({
   productos: [filaVacia()],
 });
 
-export const filaVacia = (tipo: TipoDeFila = 'producto'): ProductoDelFormulario => ({ tipo, nombre: '', precio: '' });
+export const filaVacia = (tipo: TipoDeFila = 'producto'): ProductoDelFormulario => ({
+  tipo, nombre: '', precio: '', descripcion: '', es_comercial: false, marca_modelo: '', enlace_oficial: '',
+});
+
+/** ¿El dueño escribió algo en la fila? Las filas vacías no se guardan. */
+export function filaConDatos(p: ProductoDelFormulario): boolean {
+  return [p.nombre, p.precio, p.descripcion, p.marca_modelo, p.enlace_oficial].some((t) => t.trim() !== '');
+}
 
 type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -51,11 +64,18 @@ export function leerBorrador(almacen: Almacen): BorradorAlta {
     const guardado = JSON.parse(almacen.getItem(CLAVE_BORRADOR) ?? 'null') as Partial<BorradorAlta> | null;
     if (!guardado || typeof guardado !== 'object') return borradorVacio();
     const productos = Array.isArray(guardado.productos) && guardado.productos.length > 0
-      ? guardado.productos.map((p) => ({
-        tipo: (p?.tipo === 'servicio' ? 'servicio' : 'producto') as TipoDeFila,
-        nombre: String(p?.nombre ?? ''),
-        precio: String(p?.precio ?? ''),
-      }))
+      ? guardado.productos.map((p) => {
+        const tipo = (p?.tipo === 'servicio' ? 'servicio' : 'producto') as TipoDeFila;
+        return {
+          tipo,
+          nombre: String(p?.nombre ?? ''),
+          precio: String(p?.precio ?? ''),
+          descripcion: String(p?.descripcion ?? ''),
+          es_comercial: tipo === 'producto' && p?.es_comercial === true,
+          marca_modelo: String(p?.marca_modelo ?? ''),
+          enlace_oficial: String(p?.enlace_oficial ?? ''),
+        };
+      })
       : borradorVacio().productos;
     return { ...borradorVacio(), ...guardado, productos };
   } catch {
@@ -91,8 +111,20 @@ export function borradorAAlta(b: BorradorAlta) {
         : undefined,
     },
     productos: b.productos
-      .filter((p) => p.nombre.trim() !== '' || p.precio.trim() !== '')
-      .map((p) => ({ tipo: p.tipo, nombre: p.nombre, precio: leerPrecio(p.precio) })),
+      .filter(filaConDatos)
+      .map((p) => {
+        // La marca y el enlace solo cuentan si el producto está marcado como comercial.
+        const comercial = p.tipo === 'producto' && p.es_comercial;
+        return {
+          tipo: p.tipo,
+          nombre: p.nombre,
+          precio: leerPrecio(p.precio),
+          notas_dueno: p.descripcion.trim() || undefined,
+          es_comercial: comercial,
+          marca_modelo: comercial ? p.marca_modelo.trim() || undefined : undefined,
+          enlace_oficial: comercial ? p.enlace_oficial.trim() || undefined : undefined,
+        };
+      }),
   };
 }
 

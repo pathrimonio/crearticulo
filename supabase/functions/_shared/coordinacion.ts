@@ -11,7 +11,7 @@ import {
 import { variable } from './http.ts';
 
 /** Agentes que ya tienen su función desplegada. Los demás quedan en cola hasta su iteración. */
-export const AGENTES_CON_FUNCION: Agente[] = ['estratega', 'taxonomo', 'redactor', 'disenador', 'maquetador'];
+export const AGENTES_CON_FUNCION: Agente[] = ['estratega', 'taxonomo', 'buscador', 'redactor', 'disenador', 'maquetador'];
 
 /**
  * Cuántos pasos por producto corren a la vez. Cada paso, al terminar, lanza el
@@ -75,13 +75,16 @@ async function ejecutarAccion(db: SupabaseClient<any, any, any>, ejecucion: Fila
       return;
     }
     case 'encolar_por_producto': {
-      const { data: productos, error: e1 } = await db
+      let consulta = db
         .from('productos')
         .select('id')
         .eq('negocio_id', ejecucion.negocio_id)
-        .eq('estado', 'activo')
-        .order('orden');
+        .eq('estado', 'activo');
+      // El Buscador solo trabaja con los productos de marca comercial; si no hay, no se encola nada.
+      if (accion.solo_comerciales) consulta = consulta.eq('es_comercial', true);
+      const { data: productos, error: e1 } = await consulta.order('orden');
       if (e1) throw e1;
+      if (accion.solo_comerciales && (!productos || productos.length === 0)) return;
       if (!productos || productos.length === 0) throw new ErrorDeTransicion('El negocio no tiene productos activos');
       const { data, error } = await db
         .from('pasos_agente')

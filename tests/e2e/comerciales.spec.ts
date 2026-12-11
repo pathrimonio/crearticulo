@@ -1,0 +1,49 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+});
+
+test('US-CRE-21: descripción, producto de marca y fotos de la marca que el dueño elige', async ({ page }) => {
+  await page.goto('/?velocidad=rapida');
+  await page.getByLabel('Nombre del negocio').fill('Celulares Ana');
+  await page.getByLabel('Frase que lo describe').fill('Celulares y accesorios con garantía');
+  await page.getByLabel('Rubro').fill('Tecnología');
+  await page.getByLabel('Producto 1', { exact: true }).fill('Celular A15');
+  await page.getByLabel('Precio').first().fill('699');
+  await page.getByLabel('Descripción del producto 1').fill('Equipo nuevo, liberado, con cargador.');
+  await page.getByLabel(/Es un producto de marca comercial/).first().check();
+  await page.getByLabel('Marca y modelo').fill('Samsung Galaxy A15');
+  await page.getByLabel(/Página del producto en el sitio de la marca/).fill('https://www.samsung.com/pe/a15/');
+  await page.getByRole('button', { name: 'Agregar otro producto' }).click();
+  await page.getByLabel('Producto 2', { exact: true }).fill('Funda artesanal');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+
+  const ficha = page.getByRole('article', { name: 'Ficha de Celular A15' });
+  await expect(ficha).toContainText('Equipo nuevo, liberado, con cargador.');
+  await expect(ficha).toContainText('Lo encontramos en samsung.com');
+  const fotos = ficha.getByRole('region', { name: 'Fotos de la marca de Celular A15' });
+  await expect(fotos).toContainText('Datos tomados de samsung.com');
+  await expect(fotos.getByRole('img')).toHaveCount(2);
+  await expect(fotos).toContainText('Sitio de la marca');
+  // La funda no es de marca: no se busca nada para ella.
+  await expect(page.getByRole('article', { name: 'Ficha de Funda artesanal' }).getByRole('region', { name: /Fotos de la marca/ })).toHaveCount(0);
+
+  await fotos.getByRole('button', { name: 'Usar esta foto' }).first().click();
+  await expect(fotos).toContainText('Usaremos esta foto');
+  await expect(fotos.getByRole('button', { name: 'Usar esta foto' })).toHaveCount(1);
+});
+
+test('US-CRE-21: un enlace sin https se explica en español', async ({ page }) => {
+  await page.goto('/?velocidad=rapida');
+  await page.getByLabel('Nombre del negocio').fill('Celulares Ana');
+  await page.getByLabel('Frase que lo describe').fill('Celulares y accesorios');
+  await page.getByLabel('Rubro').fill('Tecnología');
+  await page.getByLabel('Producto 1', { exact: true }).fill('Celular A15');
+  await page.getByLabel(/Es un producto de marca comercial/).check();
+  await page.getByLabel(/Página del producto en el sitio de la marca/).fill('http://samsung.com/a15');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await expect(page.getByRole('alert')).toContainText('Producto 1 (Celular A15), enlace de la marca: El enlace debe empezar con https://');
+});

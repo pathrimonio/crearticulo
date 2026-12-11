@@ -44,10 +44,13 @@ describe('Coordinador: inicio', () => {
 });
 
 describe('HU04: aprobar dispara al Taxónomo y nada avanza sin aprobación', () => {
-  it('aprobar pasa a la estructura y encola al Taxónomo', () => {
+  it('aprobar pasa a la estructura, encola al Taxónomo y al Buscador de los productos de marca', () => {
     const { estado, acciones } = recorrer([...hastaAprobacion, { tipo: 'marca_aprobada' }]);
     expect(estado).toMatchObject({ etapa: 'estructura', estado: 'activa' });
-    expect(acciones.at(-1)).toEqual([{ tipo: 'encolar', agente: 'taxonomo' }]);
+    expect(acciones.at(-1)).toEqual([
+      { tipo: 'encolar', agente: 'taxonomo' },
+      { tipo: 'encolar_por_producto', agente: 'buscador', solo_comerciales: true },
+    ]);
   });
 
   it('no se puede aprobar mientras el Estratega sigue trabajando', () => {
@@ -239,5 +242,42 @@ describe('Coordinador: imágenes (iteración 3)', () => {
     const { estado } = recorrer(hastaImagenes);
     expect(() => transicion(estado, { tipo: 'imagenes_revisadas', por_decidir: 0, rehaciendo: 0 })).toThrow(ErrorDeTransicion);
     expect(() => transicion(estado, { tipo: 'pieza_rehacer', producto_id: 'p1', comentario: 'x' })).toThrow(ErrorDeTransicion);
+  });
+});
+
+describe('US-CRE-21: el Buscador trabaja junto al Taxónomo', () => {
+  const enEstructura: Evento[] = [...hastaAprobacion, { tipo: 'marca_aprobada' }];
+
+  it('las fichas esperan a que terminen el Taxónomo y todas las búsquedas', () => {
+    const conBusquedas = recorrer([...enEstructura, { tipo: 'paso_listo', agente: 'taxonomo', pendientes: 2 }]);
+    expect(conBusquedas.estado).toMatchObject({ etapa: 'estructura', estado: 'activa' });
+    expect(conBusquedas.acciones.at(-1)).toEqual([]);
+
+    const unaMenos = transicion(conBusquedas.estado, { tipo: 'paso_listo', agente: 'buscador', pendientes: 1 });
+    expect(unaMenos.acciones).toEqual([]);
+    const ultima = transicion(unaMenos.estado, { tipo: 'paso_listo', agente: 'buscador', pendientes: 0 });
+    expect(ultima.estado).toMatchObject({ etapa: 'fichas', estado: 'activa' });
+    expect(ultima.acciones).toEqual([{ tipo: 'encolar_por_producto', agente: 'redactor' }]);
+  });
+
+  it('si el Buscador termina antes, el Taxónomo es quien abre las fichas', () => {
+    const { estado } = recorrer([
+      ...enEstructura,
+      { tipo: 'paso_listo', agente: 'buscador', pendientes: 1 },
+      { tipo: 'paso_listo', agente: 'taxonomo', pendientes: 0 },
+    ]);
+    expect(estado).toMatchObject({ etapa: 'fichas' });
+  });
+
+  it('sin productos de marca, el Taxónomo abre las fichas como antes', () => {
+    const { estado, acciones } = recorrer([...enEstructura, { tipo: 'paso_listo', agente: 'taxonomo' }]);
+    expect(estado).toMatchObject({ etapa: 'fichas' });
+    expect(acciones.at(-1)).toEqual([{ tipo: 'encolar_por_producto', agente: 'redactor' }]);
+  });
+
+  it('una búsqueda que termina tarde no cambia nada', () => {
+    const { estado } = recorrer([...enEstructura, { tipo: 'paso_listo', agente: 'taxonomo' }]);
+    const tarde = transicion(estado, { tipo: 'paso_listo', agente: 'buscador', pendientes: 0 });
+    expect(tarde).toEqual({ estado, acciones: [] });
   });
 });

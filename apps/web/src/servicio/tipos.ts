@@ -1,5 +1,5 @@
 import type { Acceso } from './acceso.ts';
-import type { AltaNegocio, Composicion, DecisionDePieza, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -7,6 +7,9 @@ export interface ProductoGuardado {
   nombre: string;
   precio: number | null;
   foto_url: string | null;
+  /** US-CRE-21: lo fabrica otra empresa; el Buscador trae fotos y datos de su marca. */
+  es_comercial?: boolean;
+  marca_modelo?: string | null;
 }
 
 export interface NegocioGuardado {
@@ -56,9 +59,27 @@ export interface Situacion {
   piezas: PiezaGuardada[];
   /** HU10: los pies de publicación que escribió el Maquetador, cuando terminó. */
   pies: PiesDePublicacion | null;
+  /** US-CRE-21: fotos que encontró el Buscador, con su fuente, para que el dueño decida. */
+  imagenes_encontradas: ImagenEncontrada[];
+  /** US-CRE-21: producto_id → dirección para ver la foto de la marca que aprobó el dueño. */
+  fotos_de_la_marca: Record<string, string>;
+  /** US-CRE-21: producto_id → qué encontró el Buscador (fuente o por qué no encontró nada). */
+  busquedas: Record<string, ResultadoDeBusqueda>;
 }
 
-export const SITUACION_VACIA: Situacion = { ejecucion: null, pasos: [], marcas: [], catalogo: CATALOGO_VACIO, piezas: [], pies: null };
+export const SITUACION_VACIA: Situacion = {
+  ejecucion: null, pasos: [], marcas: [], catalogo: CATALOGO_VACIO, piezas: [], pies: null,
+  imagenes_encontradas: [], fotos_de_la_marca: {}, busquedas: {},
+};
+
+/** US-CRE-21: el negocio con la foto de la marca en lugar de la del dueño, donde el dueño la aprobó. */
+export function conFotosDeLaMarca(negocio: NegocioGuardado, situacion: Situacion): NegocioGuardado {
+  if (Object.keys(situacion.fotos_de_la_marca).length === 0) return negocio;
+  return {
+    ...negocio,
+    productos: negocio.productos.map((p) => ({ ...p, foto_url: situacion.fotos_de_la_marca[p.id] ?? p.foto_url })),
+  };
+}
 
 /** HU10 c4: cada descarga queda registrada con la versión de la marca que se usó. */
 export interface ExportacionRegistrada {
@@ -88,6 +109,8 @@ export interface Servicio extends Acceso {
   editarFicha(negocioId: string, productoId: string, ficha: FichaContenido): Promise<void>;
   /** HU06: el dueño cambia un producto de sección. */
   moverProducto(negocioId: string, productoId: string, categoriaId: string): Promise<void>;
+  /** US-CRE-21: usar o descartar una foto que encontró el Buscador. Usarla la copia a las fotos del negocio. */
+  decidirImagenEncontrada(negocioId: string, imagenId: string, decision: DecisionDeImagenEncontrada): Promise<void>;
   /** El dueño da por revisadas las fichas y sigue la etapa de imágenes. */
   fichasRevisadas(negocioId: string): Promise<void>;
   /** HU09: aprobar una imagen, volver a la foto original o pedir otra con un comentario. */

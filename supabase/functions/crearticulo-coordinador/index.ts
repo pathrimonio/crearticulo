@@ -1,4 +1,4 @@
-// Coordinador (US-CRE-12, HU04, HU05, HU06, N1, HU09, HU10). Lo llama la web del dueño con su sesión.
+// Coordinador (US-CRE-12, HU04, HU05, HU06, N1, HU09, HU10, US-CRE-21). Lo llama la web del dueño con su sesión.
 // Verifica con RLS que el negocio sea suyo, registra sus decisiones en
 // aprobaciones (solo inserción) y mueve la máquina de estados.
 import { z } from 'zod';
@@ -8,11 +8,14 @@ import {
   composicionOriginal,
   Composicion,
   correccionesDeDecision,
+  DECISIONES_DE_IMAGEN_ENCONTRADA,
+  descargarImagen,
   describirErrores,
   edicionManualDisponible,
   ErrorDeTransicion,
   FichaContenido,
   fichasEditables,
+  imagenesEncontradasEditables,
   piezasPorDecidir,
   piezasVigentes,
   PropuestaMarca,
@@ -41,6 +44,13 @@ const Pedido = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('editar_ficha'), negocio_id: z.string().uuid(), producto_id: z.string().uuid(), ficha: FichaContenido }),
   z.object({ accion: z.literal('mover_producto'), negocio_id: z.string().uuid(), producto_id: z.string().uuid(), categoria_id: z.string().uuid() }),
   z.object({ accion: z.literal('fichas_revisadas'), negocio_id: z.string().uuid() }),
+  // US-CRE-21: el dueño decide si usa una foto de la marca encontrada en internet.
+  z.object({
+    accion: z.literal('decidir_imagen'),
+    negocio_id: z.string().uuid(),
+    imagen_id: z.string().uuid(),
+    decision: z.enum(DECISIONES_DE_IMAGEN_ENCONTRADA),
+  }),
   // Iteración 3: el dueño revisa las imágenes (HU09).
   z.object({
     accion: z.literal('decidir_pieza'),
@@ -226,6 +236,73 @@ async function decidirPieza(
   return json({ estado: await aplicarEvento(db, negocioId, evento), rehaciendo: pieza.producto_id });
 }
 
+const BUCKET = 'crearticulo-fotos';
+
+/**
+ * US-CRE-21: usar o descartar una foto que encontró el Buscador. Al usarla,
+ * se copia al bucket como foto ilustrativa del producto (así el catálogo no
+ * depende del sitio de la marca) y queda enlazada a su fuente. Solo una foto
+ * de la marca queda en uso por producto.
+ */
+async function decidirImagen(
+  db: ReturnType<typeof supabaseServicio>,
+  usuario: ReturnType<typeof supabaseDelUsuario>,
+  negocioId: string,
+  pedido: { imagen_id: string; decision: 'usar' | 'descartar' },
+): Promise<Response> {
+  if (!imagenesEncontradasEditables(await ultimaEjecucion(db, negocioId))) {
+    return error('Las fotos encontradas se deciden antes de preparar las imágenes del catálogo', 409);
+  }
+  const { data: imagen, error: e0 } = await db.from('imagenes_encontradas')
+    .select('id, producto_id, imagen_url, estado, foto_id')
+    .eq('id', pedido.imagen_id).eq('negocio_id', negocioId).maybeSingle();
+  if (e0) throw e0;
+  if (!imagen) return error('No encontré esa foto', 404);
+
+  if (pedido.decision === 'descartar') {
+    const { error: e1 } = await db.from('imagenes_encontradas').update({ estado: 'descartada' }).eq('id', imagen.id);
+    if (e1) throw e1;
+    if (imagen.foto_id) await db.from('fotos').update({ aprobada: false }).eq('id', imagen.foto_id);
+    const { error: e2 } = await usuario.from('aprobaciones').insert({
+      negocio_id: negocioId, entidad: 'imagen_encontrada', entidad_id: imagen.id, decision: 'rechazada',
+    });
+    if (e2) throw e2;
+    return json({ imagen_id: imagen.id, estado: 'descartada' });
+  }
+
+  if (imagen.estado === 'aprobada') return json({ imagen_id: imagen.id, estado: 'aprobada', foto_id: imagen.foto_id });
+  let descarga: Awaited<ReturnType<typeof descargarImagen>>;
+  try {
+    descarga = await descargarImagen(imagen.imagen_url);
+  } catch (e) {
+    return error(`No pudimos traer esa foto (${(e as Error).message}). Prueba con otra.`, 422);
+  }
+  const ruta = `${negocioId}/${imagen.producto_id}/internet-${crypto.randomUUID()}.${descarga.extension}`;
+  const subida = await db.storage.from(BUCKET).upload(ruta, descarga.bytes, { contentType: descarga.mime });
+  if (subida.error) throw subida.error;
+  const { data: foto, error: e1 } = await db.from('fotos').insert({
+    producto_id: imagen.producto_id, tipo: 'ilustrativa', ruta, procedencia: 'internet', aprobada: true,
+  }).select('id').single();
+  if (e1) throw e1;
+
+  // La foto de la marca que estaba en uso para este producto vuelve a quedar como propuesta.
+  const { data: anteriores, error: e2 } = await db.from('imagenes_encontradas')
+    .update({ estado: 'propuesta' })
+    .eq('producto_id', imagen.producto_id).eq('estado', 'aprobada').neq('id', imagen.id)
+    .select('foto_id');
+  if (e2) throw e2;
+  const fotosAnteriores = (anteriores ?? []).map((a) => a.foto_id).filter((id): id is string => Boolean(id));
+  if (fotosAnteriores.length > 0) await db.from('fotos').update({ aprobada: false }).in('id', fotosAnteriores);
+
+  const { error: e3 } = await db.from('imagenes_encontradas').update({ estado: 'aprobada', foto_id: foto.id }).eq('id', imagen.id);
+  if (e3) throw e3;
+  const { error: e4 } = await usuario.from('aprobaciones').insert({
+    negocio_id: negocioId, entidad: 'imagen_encontrada', entidad_id: imagen.id, decision: 'aprobada',
+  });
+  if (e4) throw e4;
+  return json({ imagen_id: imagen.id, estado: 'aprobada', foto_id: foto.id });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return error('Método no permitido', 405);
@@ -323,6 +400,9 @@ Deno.serve(async (req) => {
 
       case 'decidir_pieza':
         return await decidirPieza(db, usuario, negocio.id, pedido);
+
+      case 'decidir_imagen':
+        return await decidirImagen(db, usuario, negocio.id, pedido);
 
       case 'aprobar_todas': {
         const ejecucion = await ultimaEjecucion(db, negocio.id);

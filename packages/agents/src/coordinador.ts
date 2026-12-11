@@ -20,6 +20,13 @@ import { ErrorDeTransicion } from './errores.ts';
  *   (N1). Cuando no queda ninguna pendiente, el dueño revisa las fichas.
  * - Cuando el dueño da por revisadas las fichas, sigue la etapa de imágenes.
  *
+ * Productos de marca comercial:
+ * - Con la marca aprobada, mientras el Taxónomo ordena el catálogo, el
+ *   Buscador investiga cada producto marcado como comercial (fotos de la marca
+ *   y características). Las fichas empiezan cuando terminaron los dos, para que
+ *   el Redactor use lo encontrado. Si no hay productos comerciales, no se
+ *   encola nada y todo sigue como antes.
+ *
  * Reglas de la iteración 3:
  * - El Diseñador prepara una pieza por producto (HU07). Cuando no queda
  *   ninguna pendiente, el dueño revisa las imágenes (HU09).
@@ -62,7 +69,13 @@ export const RECHAZOS_ANTES_DE_EDICION_MANUAL = 3;
 export type MotivoDeEspera = 'aprobar_marca' | 'revisar_fichas' | 'revisar_imagenes';
 
 /** Agentes que hacen un paso por cada producto o servicio. */
-export const AGENTES_POR_PRODUCTO: Agente[] = ['redactor', 'disenador'];
+export const AGENTES_POR_PRODUCTO: Agente[] = ['buscador', 'redactor', 'disenador'];
+
+/**
+ * Agentes que trabajan a la vez en la etapa de estructura. Las fichas empiezan
+ * cuando no queda ningún paso suyo sin terminar.
+ */
+export const AGENTES_DE_ESTRUCTURA: Agente[] = ['taxonomo', 'buscador'];
 
 export interface EstadoCoordinador {
   etapa: Etapa;
@@ -75,7 +88,10 @@ export type Evento =
   | {
       tipo: 'paso_listo';
       agente: Agente;
-      /** Para los agentes que trabajan por producto: cuántos pasos suyos faltan terminar. */
+      /**
+       * Para los agentes que trabajan por producto: cuántos pasos suyos faltan
+       * terminar. Para el Taxónomo y el Buscador: cuántos pasos de los dos.
+       */
       pendientes?: number;
     }
   | { tipo: 'paso_fallo'; agente: Agente; producto_id?: string | null; intentos: number; max_intentos: number; error?: string }
@@ -94,8 +110,11 @@ export type Evento =
 
 export type Accion =
   | { tipo: 'encolar'; agente: Agente; feedback?: string }
-  /** Un paso por cada producto activo del negocio. */
-  | { tipo: 'encolar_por_producto'; agente: Agente }
+  /**
+   * Un paso por cada producto activo del negocio. Con solo_comerciales, solo
+   * para los productos de marca comercial; si no hay ninguno, no se encola nada.
+   */
+  | { tipo: 'encolar_por_producto'; agente: Agente; solo_comerciales?: boolean }
   /** Un paso para un solo producto, con lo que pidió el dueño. */
   | { tipo: 'encolar_producto'; agente: Agente; producto_id: string; feedback?: string }
   | { tipo: 'reintentar'; agente: Agente; producto_id?: string | null }
@@ -143,8 +162,12 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
           acciones: [{ tipo: 'esperar_dueno', motivo: 'aprobar_marca' }],
         };
       }
-      if (evento.agente === 'taxonomo') {
+      if (evento.agente === 'taxonomo' || evento.agente === 'buscador') {
+        // Una búsqueda que termina tarde (por ejemplo, tras un reintento) ya no cambia nada.
+        if (evento.agente === 'buscador' && actual.etapa !== 'estructura') return { estado: actual, acciones: [] };
         exigir(actual.etapa === 'estructura', 'El Taxónomo terminó fuera de la etapa de estructura');
+        // Las fichas esperan a que terminen el Taxónomo y todas las búsquedas.
+        if ((evento.pendientes ?? 0) > 0) return { estado: actual, acciones: [] };
         return {
           estado: { ...actual, etapa: 'fichas', estado: 'activa' },
           acciones: [{ tipo: 'encolar_por_producto', agente: 'redactor' }],
@@ -206,7 +229,10 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
       exigir(actual.etapa === 'aprobacion_marca', 'No hay una marca esperando aprobación');
       return {
         estado: { ...actual, etapa: 'estructura', estado: 'activa' },
-        acciones: [{ tipo: 'encolar', agente: 'taxonomo' }],
+        acciones: [
+          { tipo: 'encolar', agente: 'taxonomo' },
+          { tipo: 'encolar_por_producto', agente: 'buscador', solo_comerciales: true },
+        ],
       };
 
     case 'marca_rechazada': {

@@ -9,6 +9,7 @@ import {
   type CorreccionDeImagen,
   construirEntradaDisenador,
   disenarPieza,
+  fotoParaDisenar,
   resumirPreferencias,
   TAMANO_MAXIMO_PARA_ANALIZAR,
   tipoDeImagen,
@@ -55,8 +56,9 @@ Deno.serve(async (req) => {
       db.from('productos').select('tipo, nombre').eq('id', productoId).single(),
       db.from('marcas').select('id, estilo, paleta').eq('negocio_id', paso.negocio_id).eq('estado', 'aprobada')
         .order('version', { ascending: false }).limit(1).single(),
-      db.from('fotos').select('id, ruta').eq('producto_id', productoId).eq('tipo', 'original')
-        .order('created_at', { ascending: true }).limit(1),
+      // La foto de la marca que aprobó el dueño, o si no hay, la que él subió (US-CRE-21).
+      db.from('fotos').select('id, ruta, tipo, procedencia, aprobada, created_at').eq('producto_id', productoId)
+        .in('tipo', ['original', 'ilustrativa']),
       db.from('fichas').select('producto_id, version, categoria_id').eq('producto_id', productoId),
       // Lo que el dueño corrigió antes en sus imágenes: las más recientes alcanzan.
       db.from('correcciones_imagen').select('clase, categoria_id, tipo_oferta, comentario, composicion, created_at')
@@ -96,7 +98,7 @@ Deno.serve(async (req) => {
       preferencias,
     });
 
-    const foto = fotos?.[0] ?? null;
+    const foto = fotoParaDisenar(fotos ?? []);
     let composicion: Composicion;
     let llamadas = 0;
     let aviso: string | undefined;

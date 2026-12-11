@@ -1,7 +1,7 @@
 // Redactor de fichas (N1, US-CRE-11). El coordinador lanza un paso por cada
 // producto o servicio. Escribe su ficha en el tono de la marca aprobada, con
 // la sección y los tags del Taxónomo, y marca lo que el dueño debe confirmar.
-import { construirEntradaRedactor, escribirFicha } from '@crearticulo/agents';
+import { construirEntradaRedactor, escribirFicha, investigacionDelPaso } from '@crearticulo/agents';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
 import { clienteModelo } from '../_shared/modelo.ts';
@@ -29,17 +29,21 @@ Deno.serve(async (req) => {
       { data: taxonomo, error: e4 },
       { data: tags, error: e5 },
       { data: fichas, error: e6 },
+      { data: busqueda, error: e8 },
     ] = await Promise.all([
       db.from('negocios').select('nombre, rubro, moneda, publico').eq('id', paso.negocio_id).single(),
-      db.from('productos').select('tipo, nombre, precio, notas_dueno').eq('id', productoId).single(),
+      db.from('productos').select('tipo, nombre, precio, notas_dueno, es_comercial, marca_modelo').eq('id', productoId).single(),
       db.from('marcas').select('tono_voz, estilo').eq('negocio_id', paso.negocio_id).eq('estado', 'aprobada')
         .order('version', { ascending: false }).limit(1).single(),
       db.from('pasos_agente').select('salida').eq('ejecucion_id', paso.ejecucion_id).eq('agente', 'taxonomo')
         .eq('estado', 'listo').order('created_at', { ascending: false }).limit(1).maybeSingle(),
       db.from('producto_tags').select('tags(nombre)').eq('producto_id', productoId),
       db.from('fichas').select('version').eq('producto_id', productoId),
+      // Lo que encontró el Buscador, si el producto es de marca comercial (US-CRE-21).
+      db.from('pasos_agente').select('salida').eq('ejecucion_id', paso.ejecucion_id).eq('agente', 'buscador')
+        .eq('producto_id', productoId).eq('estado', 'listo').order('created_at', { ascending: false }).limit(1).maybeSingle(),
     ]);
-    if (e1 || e2 || e3 || e4 || e5 || e6) throw e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e6;
+    if (e1 || e2 || e3 || e4 || e5 || e6 || e8) throw e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e6 ?? e8;
 
     const categoriaId = (taxonomo?.salida as { asignaciones?: Record<string, string> } | null)?.asignaciones?.[productoId] ?? null;
     let seccion: string | null = null;
@@ -55,6 +59,7 @@ Deno.serve(async (req) => {
       producto: { ...producto, precio: producto.precio === null ? null : Number(producto.precio) },
       seccion,
       tags: (tags ?? []).map((t) => (t.tags as unknown as { nombre: string }).nombre),
+      investigacion: investigacionDelPaso(busqueda?.salida),
     });
     const { ficha, llamadas } = await escribirFicha(entrada, clienteModelo('MODELO_MARCA'));
 
