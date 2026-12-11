@@ -93,3 +93,19 @@ test('FIA-1 en el celular', async ({ page }) => {
   await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
   await capturar(page, 'FIA-1-08-propuesta-en-celular');
 });
+
+test('FIA-8: catálogo en secciones con las fichas para revisar', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?velocidad=rapida');
+  await llenarNegocio(page);
+  await page.getByRole('button', { name: 'Agregar un servicio' }).click();
+  await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');
+  await capturar(page, 'FIA-8-01-fichas-por-seccion');
+
+  const pie = page.getByRole('article', { name: 'Ficha de Pie de manzana' });
+  await pie.getByRole('button', { name: 'Editar ficha' }).click();
+  await capturar(page, 'FIA-8-02-editar-ficha');
+});

@@ -13,6 +13,12 @@ import { ErrorDeTransicion } from './errores.ts';
  * - Tras 3 rechazos se ofrece editar la marca a mano (HU05).
  * - Un paso que falla se reintenta hasta su máximo de intentos; después la
  *   ejecución queda fallida y se avisa al dueño (US-CRE-12).
+ *
+ * Reglas de la iteración 2:
+ * - Con la marca aprobada, el Taxónomo ordena el catálogo (HU06).
+ * - Después, el Redactor escribe una ficha por producto, cada una en su paso
+ *   (N1). Cuando no queda ninguna pendiente, el dueño revisa las fichas.
+ * - Cuando el dueño da por revisadas las fichas, sigue la etapa de imágenes.
  */
 
 export const ETAPAS = [
@@ -44,6 +50,11 @@ export type Agente = (typeof AGENTES)[number];
 
 export const RECHAZOS_ANTES_DE_EDICION_MANUAL = 3;
 
+export type MotivoDeEspera = 'aprobar_marca' | 'revisar_fichas';
+
+/** Agentes que hacen un paso por cada producto o servicio. */
+export const AGENTES_POR_PRODUCTO: Agente[] = ['redactor', 'disenador'];
+
 export interface EstadoCoordinador {
   etapa: Etapa;
   estado: EstadoEjecucion;
@@ -52,18 +63,30 @@ export interface EstadoCoordinador {
 
 export type Evento =
   | { tipo: 'iniciar' }
-  | { tipo: 'paso_listo'; agente: Agente }
-  | { tipo: 'paso_fallo'; agente: Agente; intentos: number; max_intentos: number; error?: string }
+  | {
+      tipo: 'paso_listo';
+      agente: Agente;
+      /** Para los agentes que trabajan por producto: cuántos pasos suyos faltan terminar. */
+      pendientes?: number;
+    }
+  | { tipo: 'paso_fallo'; agente: Agente; producto_id?: string | null; intentos: number; max_intentos: number; error?: string }
   | { tipo: 'marca_aprobada' }
   | { tipo: 'marca_rechazada'; comentario: string }
   | { tipo: 'pedir_otra_propuesta' }
   | { tipo: 'marca_manual' }
+  | { tipo: 'fichas_revisadas' }
+  /** El dueño pide intentar de nuevo lo que falló, sin empezar desde cero. */
+  | { tipo: 'reintentar_fallidos' }
   | { tipo: 'cancelar' };
 
 export type Accion =
   | { tipo: 'encolar'; agente: Agente; feedback?: string }
-  | { tipo: 'reintentar'; agente: Agente }
-  | { tipo: 'esperar_dueno'; motivo: 'aprobar_marca' }
+  /** Un paso por cada producto activo del negocio. */
+  | { tipo: 'encolar_por_producto'; agente: Agente }
+  | { tipo: 'reintentar'; agente: Agente; producto_id?: string | null }
+  /** Vuelve a poner en cola, con los intentos en cero, todos los pasos fallidos de la ejecución. */
+  | { tipo: 'reintentar_fallidos' }
+  | { tipo: 'esperar_dueno'; motivo: MotivoDeEspera }
   | { tipo: 'ofrecer_edicion_manual' }
   | { tipo: 'avisar_fallo'; agente: Agente; error?: string };
 
@@ -86,6 +109,10 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
   }
 
   exigir(actual !== null, 'No hay una ejecución en curso');
+  if (evento.tipo === 'reintentar_fallidos') {
+    exigir(actual.estado === 'fallida', 'No hay nada que reintentar');
+    return { estado: { ...actual, estado: 'activa' }, acciones: [{ tipo: 'reintentar_fallidos' }] };
+  }
   exigir(actual.estado === 'activa' || actual.estado === 'espera_dueno',
     `La ejecución está ${actual.estado} y no admite cambios`);
 
@@ -101,13 +128,34 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
           acciones: [{ tipo: 'esperar_dueno', motivo: 'aprobar_marca' }],
         };
       }
-      // Las etapas siguientes llegan en la iteración 2.
+      if (evento.agente === 'taxonomo') {
+        exigir(actual.etapa === 'estructura', 'El Taxónomo terminó fuera de la etapa de estructura');
+        return {
+          estado: { ...actual, etapa: 'fichas', estado: 'activa' },
+          acciones: [{ tipo: 'encolar_por_producto', agente: 'redactor' }],
+        };
+      }
+      if (evento.agente === 'redactor') {
+        exigir(actual.etapa === 'fichas', 'El Redactor terminó fuera de la etapa de fichas');
+        // Dos fichas pueden terminar a la vez: la segunda ya no cambia nada.
+        if (actual.estado === 'espera_dueno' || (evento.pendientes ?? 0) > 0) return { estado: actual, acciones: [] };
+        return {
+          estado: { ...actual, estado: 'espera_dueno' },
+          acciones: [{ tipo: 'esperar_dueno', motivo: 'revisar_fichas' }],
+        };
+      }
+      // Las etapas de imágenes y exportación llegan en las iteraciones 3 y 4.
       throw new ErrorDeTransicion(`Todavía no se coordina al agente ${evento.agente}`);
 
     case 'paso_fallo':
       exigir(actual.estado === 'activa', 'Llegó un fallo de agente con la ejecución detenida');
       if (evento.intentos < evento.max_intentos) {
-        return { estado: actual, acciones: [{ tipo: 'reintentar', agente: evento.agente }] };
+        return {
+          estado: actual,
+          acciones: [evento.producto_id
+            ? { tipo: 'reintentar', agente: evento.agente, producto_id: evento.producto_id }
+            : { tipo: 'reintentar', agente: evento.agente }],
+        };
       }
       return {
         estado: { ...actual, estado: 'fallida' },
@@ -145,6 +193,14 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
         acciones: [{ tipo: 'encolar', agente: 'estratega' }],
       };
 
+    case 'fichas_revisadas':
+      exigir(actual.etapa === 'fichas' && actual.estado === 'espera_dueno',
+        'Las fichas todavía se están escribiendo');
+      return {
+        estado: { ...actual, etapa: 'imagenes', estado: 'activa' },
+        acciones: [{ tipo: 'encolar_por_producto', agente: 'disenador' }],
+      };
+
     case 'marca_manual':
       exigir(actual.etapa === 'aprobacion_marca', 'La marca solo se edita a mano mientras espera aprobación');
       return {
@@ -152,6 +208,20 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
         acciones: [{ tipo: 'esperar_dueno', motivo: 'aprobar_marca' }],
       };
   }
+}
+
+/** Qué espera del dueño la ejecución, si espera algo. */
+export function motivoDeEspera(estado: EstadoCoordinador | null): MotivoDeEspera | null {
+  if (!estado || estado.estado !== 'espera_dueno') return null;
+  if (estado.etapa === 'aprobacion_marca') return 'aprobar_marca';
+  if (estado.etapa === 'fichas') return 'revisar_fichas';
+  return null;
+}
+
+/** Desde la etapa de fichas en adelante, el dueño puede editar fichas y mover productos de sección. */
+export function fichasEditables(estado: EstadoCoordinador | null): boolean {
+  if (!estado) return false;
+  return ETAPAS.indexOf(estado.etapa) >= ETAPAS.indexOf('fichas') && estado.estado !== 'cancelada';
 }
 
 export function edicionManualDisponible(estado: EstadoCoordinador): boolean {

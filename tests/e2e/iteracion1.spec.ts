@@ -74,7 +74,7 @@ test('HU01 a HU04 y US-CRE-12: del alta a la marca aprobada, viendo el avance', 
   // HU04: aprobar pasa a la siguiente etapa.
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
   await expect(page.getByRole('status')).toContainText('Tu marca quedó aprobada');
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Taxónomo: en cola');
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Taxónomo');
 });
 
 test('HU05: pedir cambios da otra versión, se conservan las anteriores y tras 3 rechazos se edita a mano', async ({ page }) => {

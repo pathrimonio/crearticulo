@@ -37,3 +37,23 @@ describe('US-CRE-12: el dueño ve en qué paso está cada agente', () => {
     expect(r.titulo).toBe('Tu marca espera tu visto bueno');
   });
 });
+
+describe('US-CRE-12: los agentes por producto se resumen en una línea', () => {
+  const paso = (i: number, estado: PasoAgente['estado'], intentos = 1, error: string | null = null): PasoAgente => ({
+    id: `r${i}`, agente: 'redactor', producto_id: `p${i}`, estado, intentos, max_intentos: 3, error, created_at: `2026-12-11T10:00:0${i}Z`,
+  });
+
+  it('cuenta cuántas fichas están listas', () => {
+    const r = resumirAvance({ etapa: 'fichas', estado: 'activa', rechazos_marca: 0 }, [paso(1, 'listo'), paso(2, 'trabajando'), paso(3, 'en_cola')]);
+    expect(r.lineas).toHaveLength(1);
+    expect(r.lineas[0]!.texto).toBe('Redactor de fichas escribe la ficha de cada producto (1 de 3 listos)');
+    expect(r.titulo).toBe('Escribiendo las fichas');
+  });
+
+  it('con todas listas dice listo, y si una no pudo terminar lo avisa', () => {
+    expect(resumirAvance(null, [paso(1, 'listo'), paso(2, 'listo')]).lineas[0]!.texto).toBe('Redactor de fichas: listo (2 de 2)');
+    const r = resumirAvance(null, [paso(1, 'listo'), paso(2, 'fallo', 3, 'sin respuesta')]);
+    expect(r.lineas[0]).toMatchObject({ estado: 'fallo', texto: 'Redactor de fichas: no pudo terminar 1 de 2 (sin respuesta)' });
+    expect(r.hayFallo).toBe(true);
+  });
+});

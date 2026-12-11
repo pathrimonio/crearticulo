@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, type EstadoCoordinador, type Marca, type PasoAgente } from '@crearticulo/agents';
-import type { FotosPorProducto, NegocioGuardado, Servicio, Situacion } from './tipos.ts';
+import { AltaNegocio, fichasVigentes, type EstadoCoordinador, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, Servicio, Situacion } from './tipos.ts';
 
 /**
  * Servicio real: Supabase (Auth con enlace mágico, Postgres con RLS, Storage
@@ -12,6 +12,11 @@ const BUCKET = 'crearticulo-fotos';
 export function crearServicioSupabase(url: string, claveAnonima: string): Servicio {
   // Crearticulo vive en el schema "crearticulo" del proyecto del portal y usa sus mismas cuentas.
   const db: SupabaseClient<any, any, any> = createClient(url, claveAnonima, { db: { schema: SCHEMA } });
+
+  // Fichas y categorías no se publican por Realtime: cada ficha nueva del
+  // Redactor llega junto con el cambio de su paso, y tras una edición del
+  // dueño se vuelve a leer a mano.
+  const refrescos = new Set<() => void>();
 
   async function coordinador(cuerpo: Record<string, unknown>) {
     const { error } = await db.functions.invoke('crearticulo-coordinador', { body: cuerpo });
@@ -40,6 +45,29 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       ejecucion: ejecucion as EstadoCoordinador | null,
       pasos: (pasos ?? []) as PasoAgente[],
       marcas: (marcas ?? []) as Marca[],
+      catalogo: await catalogo(negocioId),
+    };
+  }
+
+  /** HU06 y N1: secciones, fichas vigentes y tags. RLS solo deja ver lo del propio negocio. */
+  async function catalogo(negocioId: string): Promise<Catalogo> {
+    const { data: productos } = await db.from('productos').select('id').eq('negocio_id', negocioId);
+    const ids = (productos ?? []).map((p) => p.id as string);
+    if (ids.length === 0) return { categorias: [], fichas: [], tags: {} };
+    const [{ data: categorias }, { data: fichas }, { data: tags }] = await Promise.all([
+      db.from('categorias').select('id, nombre, orden, padre_id').eq('negocio_id', negocioId).order('orden'),
+      db.from('fichas').select('*').in('producto_id', ids),
+      db.from('producto_tags').select('producto_id, tags(nombre)').in('producto_id', ids),
+    ]);
+    const tagsDe: Record<string, string[]> = {};
+    for (const fila of tags ?? []) {
+      const nombre = (fila.tags as unknown as { nombre: string } | null)?.nombre;
+      if (nombre) (tagsDe[fila.producto_id as string] ??= []).push(nombre);
+    }
+    return {
+      categorias: (categorias ?? []) as CategoriaGuardada[],
+      fichas: fichasVigentes((fichas ?? []) as Ficha[]),
+      tags: tagsDe,
     };
   }
 
@@ -129,6 +157,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         void situacion(negocioId).then((s) => activo && alCambiar(s));
       };
       refrescar();
+      refrescos.add(refrescar);
       // RLS también filtra lo que llega por Realtime: solo cambios de su negocio.
       const canal = db.channel(`avance-${negocioId}`)
         .on('postgres_changes', { event: '*', schema: SCHEMA, table: 'ejecuciones', filter: `negocio_id=eq.${negocioId}` }, refrescar)
@@ -137,11 +166,12 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         .subscribe();
       return () => {
         activo = false;
+        refrescos.delete(refrescar);
         void db.removeChannel(canal);
       };
     },
     async reintentar(negocioId) {
-      await coordinador({ accion: 'iniciar', negocio_id: negocioId });
+      await coordinador({ accion: 'reintentar', negocio_id: negocioId });
     },
     async aprobarMarca(negocioId, marcaId) {
       await coordinador({ accion: 'aprobar_marca', negocio_id: negocioId, marca_id: marcaId });
@@ -154,6 +184,20 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     },
     async guardarMarcaManual(negocioId, marca) {
       await coordinador({ accion: 'marca_manual', negocio_id: negocioId, marca });
+    },
+    async editarFicha(negocioId, productoId, ficha) {
+      await coordinador({ accion: 'editar_ficha', negocio_id: negocioId, producto_id: productoId, ficha });
+      for (const refrescar of refrescos) refrescar();
+    },
+    async moverProducto(negocioId, productoId, categoriaId) {
+      await coordinador({ accion: 'mover_producto', negocio_id: negocioId, producto_id: productoId, categoria_id: categoriaId });
+      for (const refrescar of refrescos) refrescar();
+    },
+    async fichasRevisadas(negocioId) {
+      await coordinador({ accion: 'fichas_revisadas', negocio_id: negocioId });
+    },
+    async reanudar(negocioId) {
+      await coordinador({ accion: 'reanudar', negocio_id: negocioId });
     },
   };
 }

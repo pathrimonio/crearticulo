@@ -1,14 +1,24 @@
 import {
   AltaNegocio,
+  aplanarClasificacion,
+  clasificarCatalogo,
   clienteGrabado,
   construirEntradaEstratega,
+  construirEntradaRedactor,
+  construirEntradaTaxonomo,
   edicionManualDisponible,
+  escribirFicha,
+  ErrorDeTransicion,
+  fichasEditables,
+  FichaContenido,
+  normalizarTag,
   proponerMarca,
   transicion,
   versionSiguiente,
   type Agente,
   type EstadoCoordinador,
   type Evento,
+  type Ficha,
   type Marca,
   type PasoAgente,
   type PropuestaMarca,
@@ -16,20 +26,27 @@ import {
 import v1 from '../../../../fixtures/demo/respuestas/estratega-v1.json';
 import v2 from '../../../../fixtures/demo/respuestas/estratega-v2.json';
 import v3 from '../../../../fixtures/demo/respuestas/estratega-v3.json';
-import type { FotosPorProducto, NegocioGuardado, Servicio, Situacion } from './tipos.ts';
+import negocioDeEjemplo from '../../../../fixtures/demo/negocio.json';
+import taxonomoGrabado from '../../../../fixtures/demo/respuestas/taxonomo.json';
+import redactorGrabado from '../../../../fixtures/demo/respuestas/redactor.json';
+import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, Servicio, Situacion } from './tipos.ts';
 
 /**
- * Modo demo: todo vive en el navegador (localStorage) y el Estratega responde
+ * Modo demo: todo vive en el navegador (localStorage) y los agentes responden
  * con las respuestas de ejemplo de fixtures/demo. Usa la misma máquina de
  * estados del coordinador que el servidor, así la demo se comporta igual.
+ * Si el negocio cargado no es el de ejemplo, el Taxónomo y el Redactor arman
+ * una respuesta sencilla a partir de lo que escribió el dueño.
  *
  * Opciones por la dirección: ?velocidad=rapida (para las pruebas),
- * ?simular_fallo=1 (el primer intento del Estratega falla y se reintenta) y
- * ?simular_fallo=siempre (todos los intentos fallan).
+ * ?simular_fallo=1 (el primer intento del Estratega falla y se reintenta),
+ * ?simular_fallo=siempre (todos los intentos del Estratega fallan) y
+ * ?simular_fallo=ficha (la ficha del segundo producto falla hasta que el
+ * dueño pide intentar de nuevo).
  */
 
 const CLAVE = 'crearticulo:demo';
-type SimularFallo = 'no' | 'una_vez' | 'siempre';
+type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha';
 const RESPUESTAS = [v1, v2, v3].map((r) => JSON.stringify(r));
 
 interface EstadoDemo {
@@ -38,21 +55,69 @@ interface EstadoDemo {
   ejecucion: EstadoCoordinador | null;
   pasos: PasoAgente[];
   marcas: Marca[];
-  aprobaciones: { entidad_id: string; decision: string; comentario: string | null; created_at: string }[];
+  aprobaciones: { entidad: string; entidad_id: string; decision: string; comentario: string | null; created_at: string }[];
   fallos_simulados: number;
+  reintentos_del_dueno: number;
+  categorias: CategoriaGuardada[];
+  /** Todas las versiones de cada ficha. */
+  fichas: Ficha[];
+  tags: Record<string, string[]>;
+  /** producto_id → categoría que le dio el Taxónomo. */
+  asignaciones: Record<string, string>;
 }
 
 const vacio = (): EstadoDemo => ({
   alta: null, negocio: null, ejecucion: null, pasos: [], marcas: [], aprobaciones: [], fallos_simulados: 0,
+  reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {},
 });
+
+/** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
+function esElNegocioDeEjemplo(alta: AltaNegocio): boolean {
+  const nombres = negocioDeEjemplo.productos.map((p) => p.nombre);
+  return alta.productos.length === nombres.length && alta.productos.every((p, i) => p.nombre === nombres[i]);
+}
+
+/** Clasificación sencilla para un negocio cualquiera: una sección por tipo. */
+function clasificacionDeRespaldo(alta: AltaNegocio) {
+  const servicios = alta.productos.some((p) => p.tipo === 'servicio');
+  const productos = alta.productos.some((p) => p.tipo === 'producto');
+  const secciones = [
+    ...(productos ? [{ nombre: 'Productos', subcategorias: [] }] : []),
+    ...(servicios ? [{ nombre: 'Servicios', subcategorias: [] }] : []),
+  ];
+  const rubro = normalizarTag(alta.negocio.rubro) || 'catálogo';
+  return {
+    secciones,
+    productos: alta.productos.map((p, indice) => {
+      const palabra = normalizarTag(p.nombre.split(/\s+/).find((w) => w.length > 3) ?? p.nombre);
+      const tags = [...new Set([rubro, p.tipo, palabra, 'catálogo'])].slice(0, 4);
+      return { indice, seccion: p.tipo === 'servicio' ? 'Servicios' : 'Productos', subcategoria: null, tags };
+    }),
+  };
+}
+
+/** Ficha sencilla para un negocio cualquiera, marcada para que el dueño la revise. */
+function fichaDeRespaldo(alta: AltaNegocio, indice: number, seccion: string | null) {
+  const producto = alta.productos[indice]!;
+  return {
+    nombre: producto.nombre,
+    descripcion: `${producto.nombre}, de ${alta.negocio.nombre}. ${alta.negocio.frase}`,
+    caracteristicas: [
+      producto.tipo === 'servicio' ? `Servicio de ${alta.negocio.rubro.toLowerCase()}` : `Producto de ${alta.negocio.rubro.toLowerCase()}`,
+      `Ofrecido por ${alta.negocio.nombre}`,
+      `En la sección ${seccion ?? 'principal'} del catálogo`,
+    ],
+    no_confirmados: [{ dato: 'Toda la descripción', motivo: 'En el modo demo la ficha sale de una plantilla: revísala y complétala' }],
+  };
+}
 
 function opciones() {
   const parametros = new URLSearchParams(globalThis.location?.search ?? '');
   return {
     pausa: parametros.get('velocidad') === 'rapida' ? 40 : 700,
-    simularFallo: (parametros.get('simular_fallo') === 'siempre'
-      ? 'siempre'
-      : parametros.get('simular_fallo') === '1' ? 'una_vez' : 'no') as SimularFallo,
+    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha' } as Record<string, SimularFallo>)[
+      parametros.get('simular_fallo') ?? ''
+    ] ?? 'no',
   };
 }
 
@@ -84,12 +149,38 @@ export function crearServicioDemo(
         productos: estado.negocio.productos.map((p) => ({ ...p, foto_url: null })),
       },
     }));
-    const situacion: Situacion = {
+    const situacion = foto();
+    for (const oyente of oyentes) oyente(situacion);
+  }
+
+  function foto(): Situacion {
+    return {
       ejecucion: estado.ejecucion && { ...estado.ejecucion },
       pasos: estado.pasos.map((p) => ({ ...p })),
       marcas: estado.marcas.map((m) => ({ ...m })),
+      catalogo: {
+        categorias: estado.categorias.map((c) => ({ ...c })),
+        fichas: vigentes().map((f) => structuredClone(f)),
+        tags: structuredClone(estado.tags),
+      },
     };
-    for (const oyente of oyentes) oyente(situacion);
+  }
+
+  function vigentes(): Ficha[] {
+    const ultimas = new Map<string, Ficha>();
+    for (const f of estado.fichas) {
+      const actual = ultimas.get(f.producto_id);
+      if (!actual || f.version > actual.version) ultimas.set(f.producto_id, f);
+    }
+    return [...ultimas.values()];
+  }
+
+  function nuevoPaso(agente: Agente, productoId: string | null = null): PasoAgente {
+    const paso: PasoAgente = {
+      id: nuevoId(), agente, producto_id: productoId, estado: 'en_cola', intentos: 0, max_intentos: 3, created_at: ahora(),
+    };
+    estado.pasos.push(paso);
+    return paso;
   }
 
   function aplicar(evento: Evento) {
@@ -98,22 +189,30 @@ export function crearServicioDemo(
     estado.ejecucion = nuevo;
     for (const accion of acciones) {
       if (accion.tipo === 'encolar') {
-        const paso: PasoAgente = {
-          id: nuevoId(), agente: accion.agente, estado: 'en_cola', intentos: 0, max_intentos: 3, created_at: ahora(),
-        };
-        estado.pasos.push(paso);
-        if (accion.agente === 'estratega') void correrEstratega(paso.id);
-      } else if (accion.tipo === 'reintentar') {
+        void correr(nuevoPaso(accion.agente).id);
+      } else if (accion.tipo === 'encolar_por_producto') {
+        for (const producto of estado.negocio?.productos ?? []) void correr(nuevoPaso(accion.agente, producto.id).id);
+      } else if (accion.tipo === 'reintentar' || accion.tipo === 'reintentar_fallidos') {
         for (const paso of estado.pasos) {
-          if (paso.agente === accion.agente && paso.estado === 'fallo') {
-            paso.estado = 'en_cola';
-            // Se lanza en el siguiente turno, cuando el intento fallido ya terminó.
-            setTimeout(() => void correrEstratega(paso.id), 0);
-          }
+          if (paso.estado !== 'fallo') continue;
+          if (accion.tipo === 'reintentar' && (paso.agente !== accion.agente || (accion.producto_id && paso.producto_id !== accion.producto_id))) continue;
+          paso.estado = 'en_cola';
+          if (accion.tipo === 'reintentar_fallidos') paso.intentos = 0;
+          // Se lanza en el siguiente turno, cuando el intento fallido ya terminó.
+          setTimeout(() => void correr(paso.id), 0);
         }
       }
     }
     emitir();
+  }
+
+  /** Igual que en el servidor: si dos pasos terminan juntos, el segundo no mueve nada. */
+  function aplicarSinChoque(evento: Evento) {
+    try {
+      aplicar(evento);
+    } catch (e) {
+      if (!(e instanceof ErrorDeTransicion)) throw e;
+    }
   }
 
   function actualizarPaso(id: string, cambios: Partial<PasoAgente>) {
@@ -123,31 +222,97 @@ export function crearServicioDemo(
     return paso;
   }
 
-  async function correrEstratega(pasoId: string) {
-    if (enCurso.has(pasoId)) return;
+  /** Agentes que tienen respuesta en la demo. Los demás quedan en cola, como en el servidor. */
+  const AGENTES_DE_LA_DEMO: Agente[] = ['estratega', 'taxonomo', 'redactor'];
+
+  async function correr(pasoId: string) {
+    const paso = estado.pasos.find((p) => p.id === pasoId);
+    if (!paso || !AGENTES_DE_LA_DEMO.includes(paso.agente) || enCurso.has(pasoId)) return;
     enCurso.add(pasoId);
     try {
-      await pasoDelEstratega(pasoId);
+      await esperar(pausa);
+      if (paso.estado !== 'en_cola') return;
+      paso.estado = 'trabajando';
+      paso.intentos += 1;
+      emitir();
+      await esperar(pausa * 2);
+      if (debeFallar(paso)) {
+        estado.fallos_simulados += 1;
+        actualizarPaso(pasoId, { estado: 'fallo', error: 'el servicio no respondió a tiempo' });
+        aplicarSinChoque({
+          tipo: 'paso_fallo', agente: paso.agente, producto_id: paso.producto_id ?? null,
+          intentos: paso.intentos, max_intentos: paso.max_intentos, error: paso.error ?? undefined,
+        });
+        return;
+      }
+      if (paso.agente === 'estratega') await pasoDelEstratega(pasoId);
+      else if (paso.agente === 'taxonomo') await pasoDelTaxonomo(pasoId);
+      else await pasoDelRedactor(paso);
     } finally {
       enCurso.delete(pasoId);
     }
   }
 
-  async function pasoDelEstratega(pasoId: string) {
-    await esperar(pausa);
-    const paso = actualizarPaso(pasoId, { estado: 'trabajando' });
-    if (!paso || !estado.alta) return;
-    paso.intentos += 1;
-    emitir();
-    await esperar(pausa * 2);
-
-    if (simularFallo === 'siempre' || (simularFallo === 'una_vez' && estado.fallos_simulados === 0)) {
-      estado.fallos_simulados += 1;
-      actualizarPaso(pasoId, { estado: 'fallo', error: 'el servicio no respondió a tiempo' });
-      aplicar({ tipo: 'paso_fallo', agente: 'estratega', intentos: paso.intentos, max_intentos: paso.max_intentos, error: paso.error ?? undefined });
-      return;
+  function debeFallar(paso: PasoAgente): boolean {
+    if (paso.agente === 'estratega') {
+      return simularFallo === 'siempre' || (simularFallo === 'una_vez' && estado.fallos_simulados === 0);
     }
+    if (paso.agente === 'redactor' && simularFallo === 'ficha') {
+      return paso.producto_id === estado.negocio?.productos[1]?.id && estado.reintentos_del_dueno === 0;
+    }
+    return false;
+  }
 
+  async function pasoDelTaxonomo(pasoId: string) {
+    const alta = estado.alta!;
+    const respuesta = esElNegocioDeEjemplo(alta) ? taxonomoGrabado : clasificacionDeRespaldo(alta);
+    const aprobada = estado.marcas.find((m) => m.estado === 'aprobada');
+    const { clasificacion } = await clasificarCatalogo(
+      construirEntradaTaxonomo(alta.negocio, alta.productos, aprobada?.tono_voz),
+      clienteGrabado([JSON.stringify(respuesta)]),
+    );
+    const { categorias, categoriaDe, tagsDe } = aplanarClasificacion(clasificacion);
+    const idDe = new Map(categorias.map((c) => [c.clave, nuevoId()]));
+    estado.categorias = categorias.map((c) => ({
+      id: idDe.get(c.clave)!, nombre: c.nombre, orden: c.orden, padre_id: c.padre ? idDe.get(c.padre)! : null,
+    }));
+    estado.tags = {};
+    estado.asignaciones = {};
+    estado.negocio!.productos.forEach((p, i) => {
+      estado.tags[p.id] = tagsDe.get(i) ?? [];
+      estado.asignaciones[p.id] = idDe.get(categoriaDe.get(i)!)!;
+    });
+    actualizarPaso(pasoId, { estado: 'listo', error: null });
+    aplicarSinChoque({ tipo: 'paso_listo', agente: 'taxonomo' });
+  }
+
+  async function pasoDelRedactor(paso: PasoAgente) {
+    const alta = estado.alta!;
+    const indice = estado.negocio!.productos.findIndex((p) => p.id === paso.producto_id);
+    const categoriaId = estado.asignaciones[paso.producto_id!] ?? null;
+    const categoria = estado.categorias.find((c) => c.id === categoriaId);
+    const padre = categoria?.padre_id ? estado.categorias.find((c) => c.id === categoria.padre_id) : null;
+    const seccion = categoria ? (padre ? `${padre.nombre} > ${categoria.nombre}` : categoria.nombre) : null;
+    const respuesta = esElNegocioDeEjemplo(alta) ? redactorGrabado[indice] : fichaDeRespaldo(alta, indice, seccion);
+    const aprobada = estado.marcas.find((m) => m.estado === 'aprobada')!;
+    const { ficha } = await escribirFicha(
+      construirEntradaRedactor({
+        negocio: alta.negocio, marca: aprobada, producto: alta.productos[indice]!, seccion, tags: estado.tags[paso.producto_id!],
+      }),
+      clienteGrabado([JSON.stringify(respuesta)]),
+    );
+    const anteriores = estado.fichas.filter((f) => f.producto_id === paso.producto_id);
+    estado.fichas.push({
+      ...ficha, id: nuevoId(), producto_id: paso.producto_id!, version: versionSiguiente(anteriores),
+      categoria_id: categoriaId, origen: 'agente', created_at: ahora(),
+    });
+    actualizarPaso(paso.id, { estado: 'listo', error: null });
+    const pendientes = estado.pasos.filter((p) => p.agente === 'redactor' && p.estado !== 'listo').length;
+    aplicarSinChoque({ tipo: 'paso_listo', agente: 'redactor', pendientes });
+  }
+
+  async function pasoDelEstratega(pasoId: string) {
+    if (!estado.alta) return;
     const delAgente = estado.marcas.filter((m) => m.origen === 'agente').length;
     const respuesta = RESPUESTAS[Math.min(delAgente, RESPUESTAS.length - 1)]!;
     const entrada = construirEntradaEstratega(estado.alta.negocio, estado.alta.productos, estado.marcas);
@@ -159,9 +324,9 @@ export function crearServicioDemo(
 
   // Si la página se recargó a mitad de un paso, se retoma.
   for (const paso of estado.pasos) {
-    if (paso.agente === 'estratega' && (paso.estado === 'en_cola' || paso.estado === 'trabajando')) {
+    if (AGENTES_DE_LA_DEMO.includes(paso.agente) && (paso.estado === 'en_cola' || paso.estado === 'trabajando')) {
       paso.estado = 'en_cola';
-      void correrEstratega(paso.id);
+      void correr(paso.id);
     }
   }
 
@@ -181,8 +346,25 @@ export function crearServicioDemo(
     return marca;
   }
 
-  function registrar(entidadId: string, decision: string, comentario: string | null = null) {
-    estado.aprobaciones.push({ entidad_id: entidadId, decision, comentario, created_at: ahora() });
+  function registrar(entidadId: string, decision: string, comentario: string | null = null, entidad = 'marca') {
+    estado.aprobaciones.push({ entidad, entidad_id: entidadId, decision, comentario, created_at: ahora() });
+  }
+
+  /** Igual que el coordinador: cada cambio del dueño es una versión nueva de la ficha, hecha a mano. */
+  function nuevaVersionDeFicha(productoId: string, cambios: { contenido?: FichaContenido; categoria_id?: string }, comentario: string | null) {
+    if (!fichasEditables(estado.ejecucion)) throw new Error('Las fichas se pueden editar cuando el Redactor ya las escribió');
+    const anterior = vigentes().find((f) => f.producto_id === productoId);
+    if (!anterior) throw new Error('Ese producto todavía no tiene ficha');
+    const contenido = cambios.contenido ? FichaContenido.parse(cambios.contenido) : {
+      nombre: anterior.nombre, descripcion: anterior.descripcion, caracteristicas: anterior.caracteristicas, no_confirmados: anterior.no_confirmados,
+    };
+    const nueva: Ficha = {
+      ...structuredClone(contenido), id: nuevoId(), producto_id: productoId, version: anterior.version + 1,
+      categoria_id: cambios.categoria_id ?? anterior.categoria_id, origen: 'manual', created_at: ahora(),
+    };
+    estado.fichas.push(nueva);
+    registrar(nueva.id, 'editada', comentario, 'ficha');
+    emitir();
   }
 
   function propuestaPendiente(marcaId: string): Marca {
@@ -235,11 +417,12 @@ export function crearServicioDemo(
     },
     observar(_negocioId, alCambiar) {
       oyentes.add(alCambiar);
-      alCambiar({ ejecucion: estado.ejecucion, pasos: [...estado.pasos], marcas: [...estado.marcas] });
+      alCambiar(foto());
       return () => oyentes.delete(alCambiar);
     },
     async reintentar() {
-      aplicar({ tipo: 'iniciar' });
+      estado.reintentos_del_dueno += 1;
+      aplicar({ tipo: 'reintentar_fallidos' });
     },
     async aprobarMarca(_negocioId, marcaId) {
       const marca = propuestaPendiente(marcaId);
@@ -269,6 +452,20 @@ export function crearServicioDemo(
       const marca = agregarMarca(propuesta, 'manual');
       registrar(marca.id, 'editada');
       aplicar({ tipo: 'marca_manual' });
+    },
+    async editarFicha(_negocioId, productoId, ficha) {
+      nuevaVersionDeFicha(productoId, { contenido: ficha }, null);
+    },
+    async moverProducto(_negocioId, productoId, categoriaId) {
+      const categoria = estado.categorias.find((c) => c.id === categoriaId);
+      if (!categoria) throw new Error('No encontré esa sección');
+      nuevaVersionDeFicha(productoId, { categoria_id: categoriaId }, `Movido a la sección ${categoria.nombre}`);
+    },
+    async fichasRevisadas() {
+      aplicar({ tipo: 'fichas_revisadas' });
+    },
+    async reanudar() {
+      for (const paso of estado.pasos) if (paso.estado === 'en_cola') void correr(paso.id);
     },
   };
 }

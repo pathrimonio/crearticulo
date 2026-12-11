@@ -54,6 +54,16 @@ Dos funciones, con prefijo para no chocar con las del portal:
 
 - `crearticulo-coordinador`: la llama la web con la sesión del dueño.
 - `crearticulo-estratega`: solo la llama el coordinador con la clave de servicio.
+- `crearticulo-taxonomo` (iteración 2): ordena el catálogo en secciones y tags. Solo la llama el coordinador. Usa `MODELO_RAPIDO`.
+- `crearticulo-redactor` (iteración 2): escribe la ficha de cada producto, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_MARCA`.
+
+La iteración 2 no cambia la base de datos: las tablas de categorías, tags y
+fichas ya estaban en la primera migración. Al desplegarla hay que publicar las
+dos funciones nuevas y volver a publicar el coordinador (acciones para editar
+fichas, mover productos, dar por revisadas las fichas, reintentar lo que falló y
+reanudar pasos en cola). Los negocios que ya tenían la marca aprobada tienen al
+Taxónomo en cola: la web pide reanudarlo sola cuando el paso lleva más de 90
+segundos esperando.
 
 Secretos que necesitan (Supabase → Edge Functions → Secrets):
 
@@ -75,6 +85,8 @@ Despliegue con la CLI, desde la raíz del repositorio:
 ```
 supabase functions deploy crearticulo-coordinador --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-estratega --project-ref bdwaxgeahswmaylyxjon
+supabase functions deploy crearticulo-taxonomo --project-ref bdwaxgeahswmaylyxjon
+supabase functions deploy crearticulo-redactor --project-ref bdwaxgeahswmaylyxjon
 ```
 
 ### Probar que Gemini responde

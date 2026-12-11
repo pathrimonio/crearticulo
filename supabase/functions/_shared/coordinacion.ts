@@ -11,7 +11,13 @@ import {
 import { variable } from './http.ts';
 
 /** Agentes que ya tienen su función desplegada. Los demás quedan en cola hasta su iteración. */
-const AGENTES_CON_FUNCION: Agente[] = ['estratega'];
+export const AGENTES_CON_FUNCION: Agente[] = ['estratega', 'taxonomo', 'redactor'];
+
+/**
+ * Cuántos pasos por producto corren a la vez. Cada paso, al terminar, lanza el
+ * siguiente que siga en cola; así 50 productos no llegan juntos al modelo.
+ */
+export const PASOS_EN_PARALELO = 3;
 
 /** Las funciones llevan el prefijo crearticulo- para no chocar con las del portal. */
 const funcionDe = (agente: Agente) => `crearticulo-${agente}`;
@@ -34,7 +40,7 @@ export async function ultimaEjecucion(db: SupabaseClient<any, any, any>, negocio
 }
 
 /** Lanza la función del agente sin esperar a que termine. */
-function invocarAgente(agente: Agente, pasoId: string): void {
+export function invocarAgente(agente: Agente, pasoId: string): void {
   if (!AGENTES_CON_FUNCION.includes(agente)) return;
   const llamada = fetch(`${variable('SUPABASE_URL')}/functions/v1/${funcionDe(agente)}`, {
     method: 'POST',
@@ -68,16 +74,45 @@ async function ejecutarAccion(db: SupabaseClient<any, any, any>, ejecucion: Fila
       invocarAgente(accion.agente, data.id);
       return;
     }
-    case 'reintentar': {
+    case 'encolar_por_producto': {
+      const { data: productos, error: e1 } = await db
+        .from('productos')
+        .select('id')
+        .eq('negocio_id', ejecucion.negocio_id)
+        .eq('estado', 'activo')
+        .order('orden');
+      if (e1) throw e1;
+      if (!productos || productos.length === 0) throw new ErrorDeTransicion('El negocio no tiene productos activos');
       const { data, error } = await db
+        .from('pasos_agente')
+        .insert(productos.map((p) => ({ ejecucion_id: ejecucion.id, agente: accion.agente, producto_id: p.id, entrada: {} })))
+        .select('id');
+      if (error) throw error;
+      for (const fila of (data ?? []).slice(0, PASOS_EN_PARALELO)) invocarAgente(accion.agente, fila.id);
+      return;
+    }
+    case 'reintentar': {
+      let consulta = db
         .from('pasos_agente')
         .update({ estado: 'en_cola' })
         .eq('ejecucion_id', ejecucion.id)
         .eq('agente', accion.agente)
+        .eq('estado', 'fallo');
+      if (accion.producto_id) consulta = consulta.eq('producto_id', accion.producto_id);
+      const { data, error } = await consulta.select('id');
+      if (error) throw error;
+      for (const fila of data ?? []) invocarAgente(accion.agente, fila.id);
+      return;
+    }
+    case 'reintentar_fallidos': {
+      const { data, error } = await db
+        .from('pasos_agente')
+        .update({ estado: 'en_cola', intentos: 0, error: null })
+        .eq('ejecucion_id', ejecucion.id)
         .eq('estado', 'fallo')
         .select('id');
       if (error) throw error;
-      for (const fila of data ?? []) invocarAgente(accion.agente, fila.id);
+      if (data && data.length > 0) await reanudarPasos(db, ejecucion.id);
       return;
     }
     // Esperar al dueño, ofrecer edición manual y avisar del fallo se ven en la
@@ -126,4 +161,42 @@ export async function aplicarEvento(db: SupabaseClient<any, any, any>, negocioId
 
   for (const accion of acciones) await ejecutarAccion(db, ejecucion, accion);
   return estado;
+}
+
+/** Lanza el siguiente paso en cola de un agente por producto, si queda alguno. */
+export async function lanzarSiguiente(db: SupabaseClient<any, any, any>, ejecucionId: string, agente: Agente): Promise<void> {
+  const { data } = await db
+    .from('pasos_agente')
+    .select('id')
+    .eq('ejecucion_id', ejecucionId)
+    .eq('agente', agente)
+    .eq('estado', 'en_cola')
+    .order('created_at')
+    .limit(1);
+  const siguiente = data?.[0];
+  if (siguiente) invocarAgente(agente, siguiente.id);
+}
+
+/**
+ * Vuelve a lanzar los pasos que quedaron en cola, por ejemplo los del Taxónomo
+ * que esperaban a que existiera su función, o los que se cortaron por un
+ * corte de red. Un paso que ya se está trabajando no se toca.
+ */
+export async function reanudarPasos(db: SupabaseClient<any, any, any>, ejecucionId: string): Promise<number> {
+  const { data, error } = await db
+    .from('pasos_agente')
+    .select('id, agente')
+    .eq('ejecucion_id', ejecucionId)
+    .eq('estado', 'en_cola')
+    .order('created_at');
+  if (error) throw error;
+  const lanzados = new Map<Agente, number>();
+  for (const paso of (data ?? []) as { id: string; agente: Agente }[]) {
+    if (!AGENTES_CON_FUNCION.includes(paso.agente)) continue;
+    const cuantos = lanzados.get(paso.agente) ?? 0;
+    if (cuantos >= PASOS_EN_PARALELO) continue;
+    lanzados.set(paso.agente, cuantos + 1);
+    invocarAgente(paso.agente, paso.id);
+  }
+  return [...lanzados.values()].reduce((a, b) => a + b, 0);
 }
