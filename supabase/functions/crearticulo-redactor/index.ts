@@ -4,7 +4,7 @@
 import { construirEntradaRedactor, escribirFicha, investigacionDelPaso } from '@crearticulo/agents';
 import { esLlamadaInterna, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
-import { clienteModelo } from '../_shared/modelo.ts';
+import { clienteDelModelo, modeloDeFichas, modeloElegido, nivelDe } from '../_shared/modelo.ts';
 import { fallarPaso, terminarPaso, tomarPaso } from '../_shared/pasos.ts';
 
 Deno.serve(async (req) => {
@@ -31,7 +31,7 @@ Deno.serve(async (req) => {
       { data: fichas, error: e6 },
       { data: busqueda, error: e8 },
     ] = await Promise.all([
-      db.from('negocios').select('nombre, rubro, moneda, publico').eq('id', paso.negocio_id).single(),
+      db.from('negocios').select('nombre, rubro, moneda, publico, nivel_detalle').eq('id', paso.negocio_id).single(),
       db.from('productos').select('tipo, nombre, precio, notas_dueno, es_comercial, marca_modelo').eq('id', productoId).single(),
       db.from('marcas').select('tono_voz, estilo').eq('negocio_id', paso.negocio_id).eq('estado', 'aprobada')
         .order('version', { ascending: false }).limit(1).single(),
@@ -54,14 +54,27 @@ Deno.serve(async (req) => {
     }
 
     const entrada = construirEntradaRedactor({
-      negocio,
+      negocio: { nombre: negocio.nombre, rubro: negocio.rubro, moneda: negocio.moneda, publico: negocio.publico },
       marca,
       producto: { ...producto, precio: producto.precio === null ? null : Number(producto.precio) },
       seccion,
       tags: (tags ?? []).map((t) => (t.tags as unknown as { nombre: string }).nombre),
       investigacion: investigacionDelPaso(busqueda?.salida),
     });
-    const { ficha, llamadas } = await escribirFicha(entrada, clienteModelo('MODELO_MARCA'));
+    // El nivel de detalle que eligió el dueño decide el modelo. Si la clave no
+    // tiene ese modelo, la ficha se escribe con el de siempre.
+    const nivel = nivelDe(negocio.nivel_detalle);
+    let modelo = modeloDeFichas(nivel);
+    let resultado;
+    try {
+      resultado = await escribirFicha(entrada, clienteDelModelo(modelo));
+    } catch (e) {
+      const deSiempre = modeloElegido('MODELO_MARCA');
+      if (modelo === deSiempre || !/Gemini respondió (400|403|404)/.test(String((e as Error)?.message))) throw e;
+      modelo = deSiempre;
+      resultado = await escribirFicha(entrada, clienteDelModelo(modelo));
+    }
+    const { ficha, llamadas } = resultado;
 
     const version = (fichas ?? []).reduce((max, f) => Math.max(max, f.version), 0) + 1;
     const { data: guardada, error: e7 } = await db.from('fichas').insert({
@@ -69,7 +82,7 @@ Deno.serve(async (req) => {
     }).select('id, version').single();
     if (e7) throw e7;
 
-    await terminarPaso(db, paso, 'redactor', { ficha_id: guardada.id, version: guardada.version, llamadas });
+    await terminarPaso(db, paso, 'redactor', { ficha_id: guardada.id, version: guardada.version, llamadas, nivel, modelo });
     return json({ ok: true, ficha_id: guardada.id, version: guardada.version });
   } catch (e) {
     return fallarPaso(db, paso, 'redactor', e, 'No se pudo escribir la ficha');

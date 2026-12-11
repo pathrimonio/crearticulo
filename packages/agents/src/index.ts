@@ -17,3 +17,5 @@ export * from './disenador.ts';
 export * from './maquetador.ts';
 export * from './buscador.ts';
 export * from './presentacion.ts';
+export * from './niveles.ts';
+export * from './escenas.ts';

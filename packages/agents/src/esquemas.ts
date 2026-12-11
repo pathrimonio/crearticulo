@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NIVEL_POR_DEFECTO, NivelDeDetalle } from './niveles.ts';
 import './errores-es.ts';
 import { contraste, CONTRASTE_MINIMO } from './contraste.ts';
 import { Presentacion } from './presentacion.ts';
@@ -104,6 +105,8 @@ export const AltaNegocio = z.object({
     .array(ProductoEntrada)
     .min(1, 'Agrega al menos un producto o servicio')
     .max(50, 'Por ahora el catálogo admite hasta 50 productos o servicios'),
+  /** Qué modelos de Gemini escriben las fichas y generan las escenas (ver niveles.ts). */
+  nivel_detalle: NivelDeDetalle.default(NIVEL_POR_DEFECTO),
 });
 export type AltaNegocio = z.infer<typeof AltaNegocio>;
 
