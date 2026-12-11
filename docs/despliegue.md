@@ -95,3 +95,8 @@ La Site URL del portal se deja como está.
    - `VITE_SUPABASE_URL`: la URL del proyecto del portal.
    - `VITE_SUPABASE_ANON_KEY`: la clave pública (anon o publishable) del portal.
 4. Desplegar. Sin esas variables la web abre en modo demo.
+
+Estado (11 de diciembre de 2026): el proyecto ya existe en Vercel con el nombre
+`crearticulo`, con la rama de producción `main` y las dos variables puestas.
+Mientras el PR #1 no se una, `main` no tiene la web y su build falla con
+"No workspaces found"; cada push a la rama del PR construye una vista previa.
