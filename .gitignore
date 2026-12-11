@@ -11,3 +11,6 @@ test-results/
 .DS_Store
 supabase/.temp/
 supabase/.branches/
+
+*.tsbuildinfo
+supabase/functions/deno.lock
