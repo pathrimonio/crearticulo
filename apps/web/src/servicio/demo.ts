@@ -33,6 +33,7 @@ import {
   type PiesDePublicacion,
   type PropuestaMarca,
 } from '@crearticulo/agents';
+import { crearAccesoDemo } from './acceso-demo.ts';
 import v1 from '../../../../fixtures/demo/respuestas/estratega-v1.json';
 import v2 from '../../../../fixtures/demo/respuestas/estratega-v2.json';
 import v3 from '../../../../fixtures/demo/respuestas/estratega-v3.json';
@@ -57,7 +58,7 @@ import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardad
  * dueño pide intentar de nuevo), ?simular_fallo=imagen (el modelo no
  * responde para la imagen del primer producto, y se usa la foto original) y
  * ?simular_fallo=textos (el modelo no responde al Maquetador, y los pies salen
- * de la plantilla).
+ * de la plantilla). ?ingreso muestra la pantalla de ingreso (ver acceso-demo.ts).
  */
 
 const CLAVE = 'crearticulo:demo';
@@ -147,6 +148,7 @@ function opciones() {
   const parametros = new URLSearchParams(globalThis.location?.search ?? '');
   return {
     pausa: parametros.get('velocidad') === 'rapida' ? 40 : 700,
+    ingreso: parametros.get('ingreso'),
     simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha', imagen: 'imagen', textos: 'textos' } as Record<string, SimularFallo>)[
       parametros.get('simular_fallo') ?? ''
     ] ?? 'no',
@@ -159,7 +161,7 @@ const nuevoId = () => crypto.randomUUID();
 
 export function crearServicioDemo(
   almacen: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = localStorage,
-  ajustes: { pausa: number; simularFallo: SimularFallo } = opciones(),
+  ajustes: { pausa: number; simularFallo: SimularFallo; ingreso?: string | null } = opciones(),
 ): Servicio {
   let estado: EstadoDemo = (() => {
     try {
@@ -171,6 +173,7 @@ export function crearServicioDemo(
   const oyentes = new Set<(s: Situacion) => void>();
   const { pausa, simularFallo } = ajustes;
   const enCurso = new Set<string>();
+  const acceso = crearAccesoDemo(almacen, ajustes.ingreso ?? null);
 
   function emitir() {
     almacen.setItem(CLAVE, JSON.stringify({
@@ -502,13 +505,11 @@ export function crearServicioDemo(
 
   return {
     modo: 'demo',
-    async correoDeSesion() {
-      return 'demo';
-    },
-    async enviarEnlace() {},
+    ...acceso,
     async salir() {
       estado = vacio();
       almacen.removeItem(CLAVE);
+      acceso.cerrarSesion();
       emitir();
     },
     async negocioActual() {

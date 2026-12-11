@@ -1,3 +1,4 @@
+import type { Acceso } from './acceso.ts';
 import type { AltaNegocio, Composicion, DecisionDePieza, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
@@ -69,10 +70,8 @@ export interface FotosPorProducto {
   [indice: number]: File[];
 }
 
-export interface Servicio {
+export interface Servicio extends Acceso {
   modo: 'demo' | 'supabase';
-  correoDeSesion(): Promise<string | null>;
-  enviarEnlace(correo: string): Promise<void>;
   salir(): Promise<void>;
   negocioActual(): Promise<NegocioGuardado | null>;
   /** HU01: guarda negocio, productos y fotos, y arranca al coordinador. */
