@@ -239,7 +239,9 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 800], ['celular',
     await page.goto('/?velocidad=rapida');
     const foto = await fotoDeProducto(page);
     await llenarNegocio(page);
-    await page.getByLabel('Fotos del producto 1').setInputFiles({ name: 'torta.png', mimeType: 'image/png', buffer: foto });
+    // La foto de prueba de 1 píxel se cambia por una con producto y fondo parejo.
+    await page.getByRole('button', { name: 'Quitar la foto torta.png' }).click();
+    await page.getByLabel('Fotos del producto 1').setInputFiles({ name: 'torta-entera.png', mimeType: 'image/png', buffer: foto });
     await page.getByRole('button', { name: 'Crear mi marca' }).click();
     await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
     await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
