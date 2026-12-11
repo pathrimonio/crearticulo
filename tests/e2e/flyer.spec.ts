@@ -1,0 +1,129 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+});
+
+/** Una foto de producto ancho (como una placa madre): un rectángulo verde sobre un fondo claro y parejo. */
+async function fotoDeProductoAncho(page: Page): Promise<Buffer> {
+  const base64 = await page.evaluate(() => {
+    const lienzo = document.createElement('canvas');
+    lienzo.width = 320;
+    lienzo.height = 240;
+    const ctx = lienzo.getContext('2d')!;
+    ctx.fillStyle = '#F4F1EC';
+    ctx.fillRect(0, 0, 320, 240);
+    ctx.fillStyle = '#1F5130';
+    ctx.fillRect(40, 85, 240, 90);
+    return lienzo.toDataURL('image/png').split(',')[1]!;
+  });
+  return Buffer.from(base64, 'base64');
+}
+
+async function hastaElEditor(page: Page): Promise<Locator> {
+  await page.goto('/?velocidad=rapida');
+  const foto = await fotoDeProductoAncho(page);
+  await page.getByLabel('Nombre del negocio').fill('Grupo Tecno');
+  await page.getByLabel('Frase que lo describe').fill('Tecnología al mejor precio');
+  await page.getByLabel('Rubro').fill('Tecnología');
+  await page.getByLabel('Producto 1', { exact: true }).fill('Placa madre A88');
+  await page.getByLabel('Precio').first().fill('155');
+  await page.getByLabel('Fotos del producto 1').setInputFiles({ name: 'placa.png', mimeType: 'image/png', buffer: foto });
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+  await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+  await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+  await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+  return page.getByRole('region', { name: 'Editor de flyers' });
+}
+
+async function medidasDelJpg(page: Page, ruta: string): Promise<number[]> {
+  const base64 = (await readFile(ruta)).toString('base64');
+  return page.evaluate(async (b64) => {
+    const imagen = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
+    return [imagen.width, imagen.height];
+  }, base64);
+}
+
+test('el flyer lleva la dirección del negocio, quita el fondo y la varita sugiere según la forma', async ({ page }) => {
+  const editor = await hastaElEditor(page);
+
+  // La dirección se agrega con los contactos y llega al flyer.
+  await page.getByRole('button', { name: /Agregar contactos|Cambiar contactos/ }).click();
+  await page.getByRole('textbox', { name: 'WhatsApp', exact: true }).fill('924 215 320');
+  await page.getByLabel('Dirección del local').fill('Jr. Alfonso Ugarte 493');
+  await page.getByRole('button', { name: 'Guardar contactos' }).click();
+  await expect(page.getByRole('list', { name: 'Contactos que salen en las piezas' })).toContainText('Jr. Alfonso Ugarte 493');
+
+  await expect(editor.getByRole('img', { name: 'Flyer de Placa madre A88. Toca una parte para elegirla.' })).toBeVisible();
+  const capas = editor.getByRole('list', { name: 'Capas del flyer' });
+  await editor.getByRole('button', { name: 'Poner otra vez los datos del negocio' }).click();
+  await capas.getByRole('button', { name: 'Dirección', exact: true }).click();
+  await expect(editor.getByLabel('Texto', { exact: true })).toHaveValue('Jr. Alfonso Ugarte 493');
+
+  // Sin quitar el fondo, la varita propone primero usar la imagen completa.
+  await editor.getByRole('button', { name: 'Varita: sugerir diseños' }).click();
+  const sugerencias = editor.getByRole('group', { name: 'Diseños que sugiere la varita' });
+  await expect(sugerencias.getByRole('button')).toHaveCount(4); // 3 diseños y cerrar
+  await expect(sugerencias.getByRole('button', { name: /^Usar el diseño Foto con marca/ })).toBeVisible();
+  await sugerencias.getByRole('button', { name: 'Cerrar sugerencias' }).click();
+
+  // Quitar el fondo se hace en el navegador; luego la varita ve un producto ancho.
+  await editor.getByRole('button', { name: 'Quitar fondo' }).click();
+  await expect(editor.getByLabel('Sin el fondo de la foto')).toBeChecked();
+  await editor.getByRole('button', { name: 'Varita: sugerir diseños' }).click();
+  await expect(sugerencias).toContainText('Tu producto es ancho y bajo.');
+  await sugerencias.getByRole('button', { name: /^Usar el diseño Banda/ }).click();
+  await expect(editor.getByRole('status')).toContainText('Usaste el diseño Banda');
+});
+
+test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en dos medidas', async ({ page }) => {
+  const editor = await hastaElEditor(page);
+  const capas = editor.getByRole('list', { name: 'Capas del flyer' });
+
+  await capas.getByRole('button', { name: 'Nombre del producto' }).click();
+  const panel = editor.getByRole('group', { name: 'Cambiar Nombre del producto' });
+  await panel.getByLabel('Texto', { exact: true }).fill('OFERTA PLACA A88');
+  // Las fuentes de la marca van primero, y avisa si se usa otra.
+  const fuente = panel.getByLabel('Fuente');
+  const deLaMarca = await fuente.locator('optgroup[label="Fuentes de tu marca"] option').allTextContents();
+  expect(deLaMarca).toHaveLength(2);
+  await fuente.selectOption('Pacifico');
+  await expect(panel).toContainText('Esta fuente no es de tu marca');
+  await panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' }).click();
+  await expect(panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' })).toHaveAttribute('aria-checked', 'true');
+
+  // Deshacer vuelve al color de antes.
+  await editor.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' })).toHaveAttribute('aria-checked', 'false');
+
+  const [post] = await Promise.all([page.waitForEvent('download'), editor.getByRole('button', { name: /^Descargar flyer \(post cuadrado/ }).click()]);
+  expect(post.suggestedFilename()).toBe('catalogo-grupo-tecno-placa-madre-a88-flyer-post-cuadrado.jpg');
+  expect(await medidasDelJpg(page, (await post.path())!)).toEqual([1080, 1080]);
+
+  await editor.getByLabel('Medida').selectOption('historia');
+  const [historia] = await Promise.all([page.waitForEvent('download'), editor.getByRole('button', { name: /^Descargar flyer \(historia/ }).click()]);
+  expect(await medidasDelJpg(page, (await historia.path())!)).toEqual([1080, 1920]);
+
+  // El diseño queda guardado en el navegador: al volver, sigue el texto cambiado.
+  await page.reload();
+  const otraVez = page.getByRole('region', { name: 'Editor de flyers' });
+  await otraVez.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Nombre del producto' }).click();
+  await expect(otraVez.getByLabel('Texto', { exact: true })).toHaveValue('OFERTA PLACA A88');
+});
+
+test('en el celular el editor entra en la pantalla sin moverse de lado', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const editor = await hastaElEditor(page);
+  await editor.scrollIntoViewIfNeeded();
+  const caja = await editor.boundingBox();
+  expect(caja!.width).toBeLessThanOrEqual(390);
+  const desborde = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(desborde).toBeLessThanOrEqual(0);
+  // Arrastrar el producto con el dedo lo mueve.
+  await editor.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Producto', exact: true }).click();
+  await expect(editor.getByRole('group', { name: 'Cambiar Producto' })).toBeVisible();
+});

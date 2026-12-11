@@ -357,3 +357,37 @@ test('El sitio ocupa la pantalla de lado a lado', async ({ page }) => {
   expect(caja!.width).toBeGreaterThan(1700);
   await capturar(page, 'FIA-8-10-panel-a-lo-ancho');
 });
+
+for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular', 390, 844]] as const) {
+  test(`FIA-9: editor de flyers por capas en ${dispositivo}`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.goto('/?velocidad=rapida');
+    await llenarNegocio(page);
+    await page.getByRole('button', { name: 'Crear mi marca' }).click();
+    await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+    await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+
+    await page.getByRole('button', { name: /Agregar contactos|Cambiar contactos/ }).click();
+    await page.getByRole('textbox', { name: 'WhatsApp', exact: true }).fill('999 888 777');
+    await page.getByLabel('Dirección del local').fill('Calle Mercaderes 210, Arequipa');
+    await page.getByRole('button', { name: 'Guardar contactos' }).click();
+
+    const editor = page.getByRole('region', { name: 'Editor de flyers' });
+    await editor.getByRole('button', { name: 'Poner otra vez los datos del negocio' }).click();
+    await editor.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-10-editor-flyer-${dispositivo}.png` });
+
+    await editor.getByRole('button', { name: 'Varita: sugerir diseños' }).click();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-11-varita-${dispositivo}.png` });
+    await editor.getByRole('group', { name: 'Diseños que sugiere la varita' }).getByRole('button').first().click();
+
+    await editor.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Precio', exact: true }).click();
+    await page.waitForTimeout(300);
+    await editor.screenshot({ path: `capturas/FIA-9-12-capa-precio-${dispositivo}.png` });
+  });
+}

@@ -20,6 +20,7 @@ const PISTA: Record<RedSocial, string> = {
 export function ContactosDelNegocio({ redes, alGuardar }: { redes: RedesSociales | null | undefined; alGuardar: (redes: RedesSociales) => Promise<void> }) {
   const [editando, setEditando] = useState(false);
   const [borrador, setBorrador] = useState<Record<RedSocial, string>>(() => valores(redes));
+  const [direccion, setDireccion] = useState(redes?.direccion ?? '');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const lineas = lineasDeContacto(redes);
@@ -29,7 +30,7 @@ export function ContactosDelNegocio({ redes, alGuardar }: { redes: RedesSociales
     setError(null);
     try {
       const limpias = Object.fromEntries(REDES_DEL_NEGOCIO.map((r) => [r, borrador[r].trim() || undefined]));
-      await alGuardar(limpias as RedesSociales);
+      await alGuardar({ ...limpias, direccion: direccion.trim() || undefined } as RedesSociales);
       setEditando(false);
     } catch (e) {
       setError(`No se pudieron guardar tus contactos: ${(e as Error).message}`);
@@ -43,19 +44,20 @@ export function ContactosDelNegocio({ redes, alGuardar }: { redes: RedesSociales
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-lg font-semibold">Tus contactos en las piezas</h3>
-          <p className="text-sm text-stone-600">Salen en cada imagen para redes y en el catálogo en PDF, para que te escriban.</p>
+          <p className="text-sm text-stone-600">Salen en cada imagen para redes y en el catálogo en PDF, para que te escriban. La dirección sale en tus flyers.</p>
         </div>
         {!editando && (
-          <Boton tamano="sm" variante="secundario" onClick={() => { setBorrador(valores(redes)); setEditando(true); }}>
-            {lineas.length > 0 ? 'Cambiar contactos' : 'Agregar contactos'}
+          <Boton tamano="sm" variante="secundario" onClick={() => { setBorrador(valores(redes)); setDireccion(redes?.direccion ?? ''); setEditando(true); }}>
+            {lineas.length > 0 || redes?.direccion ? 'Cambiar contactos' : 'Agregar contactos'}
           </Boton>
         )}
       </div>
-      {!editando && (lineas.length > 0 ? (
+      {!editando && (lineas.length > 0 || redes?.direccion ? (
         <ul aria-label="Contactos que salen en las piezas" className="flex flex-wrap gap-2 text-sm">
           {lineas.map((l) => (
             <li key={l.red} className="rounded-full bg-stone-100 px-3 py-1"><span className="font-semibold">{l.etiqueta}</span> {l.texto}</li>
           ))}
+          {redes?.direccion && <li className="rounded-full bg-stone-100 px-3 py-1"><span className="font-semibold">Dirección</span> {redes.direccion}</li>}
         </ul>
       ) : (
         <p className="text-sm text-amber-800">Todavía no hay contactos: las piezas salen sin WhatsApp ni redes.</p>
@@ -78,6 +80,16 @@ export function ContactosDelNegocio({ redes, alGuardar }: { redes: RedesSociales
                 />
               </label>
             ))}
+            <label className="etiqueta sm:col-span-2">Dirección del local
+              <input
+                className="campo"
+                value={direccion}
+                placeholder="Jr. Ejemplo 123, Lima"
+                autoComplete="street-address"
+                maxLength={160}
+                onChange={(e) => setDireccion(e.target.value)}
+              />
+            </label>
           </div>
           <div className="flex flex-wrap gap-2">
             <Boton type="submit" tamano="sm" cargando={guardando}>Guardar contactos</Boton>
