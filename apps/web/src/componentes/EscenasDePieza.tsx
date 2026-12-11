@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { IDEA_MAXIMA, montoEnDolares, NIVELES, quedanEscenas, TOPE_DE_ESCENAS, type NivelDeDetalle } from '@crearticulo/agents';
 import type { EscenaConUrl } from '../servicio/tipos.ts';
 import { Aviso, Boton } from './ui.tsx';
+import { VisorDeImagen } from './VisorDeImagen.tsx';
 
 /**
  * Escenas con IA de un producto: Gemini lo pone en un ambiente de la marca y
@@ -23,6 +24,7 @@ export function EscenasDePieza({ nombre, escenas, nivel, enUso, sinFoto, alCrear
   const [creando, setCreando] = useState(false);
   const [usando, setUsando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [viendo, setViendo] = useState<number | null>(null);
   const quedan = quedanEscenas(escenas);
   const listas = escenas.filter((e) => e.estado === 'lista' && e.url);
   const fallida = [...escenas].reverse().find((e) => e.estado === 'fallida');
@@ -64,9 +66,14 @@ export function EscenasDePieza({ nombre, escenas, nivel, enUso, sinFoto, alCrear
         <ul className="grid grid-cols-3 gap-2">
           {listas.map((escena, i) => (
             <li key={escena.id} className="space-y-1">
-              <a href={escena.url!} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-lg ring-1 ring-black/10">
+              <button
+                type="button"
+                onClick={() => setViendo(i)}
+                aria-label={`Ver la escena ${i + 1} en pantalla completa`}
+                className="block w-full overflow-hidden rounded-lg ring-1 ring-black/10 transition hover:ring-2 hover:ring-stone-400"
+              >
                 <img src={escena.url!} alt={`Escena ${i + 1} de ${nombre}`} className="aspect-square w-full object-cover" />
-              </a>
+              </button>
               {enUso === escena.id ? (
                 <Boton tamano="sm" variante="secundario" className="w-full" disabled={usando} onClick={() => void usar(null)} aria-label={`Dejar de usar la escena ${i + 1}`}>
                   En uso
@@ -116,6 +123,28 @@ export function EscenasDePieza({ nombre, escenas, nivel, enUso, sinFoto, alCrear
         </Boton>
       )}
       {error && <Aviso tono="error" role="alert">{error}</Aviso>}
+      {viendo !== null && listas.length > 0 && (
+        <VisorDeImagen
+          titulo={`Escenas de ${nombre}`}
+          inicial={viendo}
+          alCerrar={() => setViendo(null)}
+          imagenes={listas.map((escena, i) => ({
+            id: escena.id,
+            url: escena.url!,
+            alt: `Escena ${i + 1} de ${nombre} en pantalla completa`,
+            nombre: `${nombre} escena ${i + 1}`,
+          }))}
+          acciones={(imagen, i) => enUso === imagen.id ? (
+            <Boton variante="claro" disabled={usando} onClick={() => void usar(null)} aria-label={`Dejar de usar la escena ${i + 1}`}>
+              En uso
+            </Boton>
+          ) : (
+            <Boton variante="claro" disabled={usando} onClick={() => void usar(imagen.id)} aria-label={`Usar la escena ${i + 1} en el catálogo`}>
+              Usar en el catálogo
+            </Boton>
+          )}
+        />
+      )}
     </section>
   );
 }

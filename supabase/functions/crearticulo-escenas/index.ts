@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
   const { negocio_id: negocioId, producto_id: productoId, idea } = pedido.data;
 
   // RLS: solo el dueño ve su negocio.
-  const { data: negocio } = await usuario.from('negocios').select('id, nombre, rubro, nivel_detalle').eq('id', negocioId).maybeSingle();
+  const { data: negocio } = await usuario.from('negocios').select('id, nombre, rubro, frase, nivel_detalle').eq('id', negocioId).maybeSingle();
   if (!negocio) return error('No encontramos tu negocio', 403);
 
   const db = supabaseServicio();
@@ -116,7 +116,7 @@ Deno.serve(async (req) => {
       modelo,
       referencia,
       instrucciones: instruccionesDeEscena({
-        negocio: { nombre: negocio.nombre, rubro: negocio.rubro },
+        negocio: { nombre: negocio.nombre, rubro: negocio.rubro, frase: negocio.frase },
         marca: { estilo: marca.estilo, paleta: marca.paleta as { rol: string; hex: string }[] },
         producto: { nombre: producto.nombre, tipo: producto.tipo },
         idea,
