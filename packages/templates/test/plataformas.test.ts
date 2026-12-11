@@ -43,7 +43,7 @@ describe('US-CRE-22: formatos por plataforma', () => {
   it('cada plataforma tiene sus formatos con la medida oficial', () => {
     for (const p of PLATAFORMAS) expect(formatosDe(p).length).toBeGreaterThan(0);
     expect(FORMATOS_DE_PLATAFORMA).toHaveLength(Object.keys(FORMATO_DE_PLATAFORMA).length);
-    const medida = (f: keyof typeof FORMATO_DE_PLATAFORMA) => [FORMATO_DE_PLATAFORMA[f].ancho, FORMATO_DE_PLATAFORMA[f].alto];
+    const medida = (f: keyof typeof FORMATO_DE_PLATAFORMA): [number, number] => [FORMATO_DE_PLATAFORMA[f].ancho, FORMATO_DE_PLATAFORMA[f].alto];
     expect(medida('ig-post')).toEqual([1080, 1350]);
     expect(medida('ig-historia')).toEqual([1080, 1920]);
     expect(medida('fb-portada')).toEqual([1702, 630]);
