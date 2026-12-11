@@ -60,6 +60,7 @@ Funciones, con prefijo para no chocar con las del portal:
 - `crearticulo-taxonomo` (iteración 2): ordena el catálogo en secciones y tags. Solo la llama el coordinador. Usa `MODELO_RAPIDO`.
 - `crearticulo-redactor` (iteración 2): escribe la ficha de cada producto, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_MARCA`.
 - `crearticulo-disenador` (iteración 3): mira la foto original de cada producto y decide el encuadre, la luz, el color y el fondo de la marca, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_RAPIDO`, que ve imágenes.
+- `crearticulo-maquetador` (iteración 4): escribe los pies de publicación de la portada, de cada sección y de cada producto, en una sola llamada. Si el modelo no responde, los arma con una plantilla. Solo la llama el coordinador. Usa `MODELO_MARCA`.
 
 La iteración 2 no cambia la base de datos: las tablas de categorías, tags y
 fichas ya estaban en la primera migración. Al desplegarla hay que publicar las
@@ -76,6 +77,15 @@ original, pedir otra con un comentario, aprobar todas y dar por revisadas las
 imágenes). El Diseñador no genera ni edita píxeles: la foto original queda
 igual y la plantilla aplica el encuadre y los ajustes con CSS. Quitar el fondo
 de la foto necesitaría un servicio de pago y queda fuera hasta aprobar su costo.
+
+La iteración 4 no cambia la base: `piezas.pie_publicacion` y `exportaciones` ya
+estaban en la primera migración. Al desplegarla hay que publicar
+`crearticulo-maquetador` y volver a publicar el coordinador (acción para
+registrar cada descarga con la versión de la marca). El PDF, los JPG y la hoja
+de cálculo se arman en el navegador del dueño y no se suben: el bucket de fotos
+solo acepta imágenes, y en `exportaciones.ruta` queda el nombre del archivo.
+Los pies de la portada y de las secciones quedan en la salida del paso del
+Maquetador; los de cada producto, también en su pieza.
 
 Secretos que necesitan (Supabase → Edge Functions → Secrets):
 
@@ -100,6 +110,7 @@ supabase functions deploy crearticulo-estratega --project-ref bdwaxgeahswmaylyxj
 supabase functions deploy crearticulo-taxonomo --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-redactor --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-disenador --project-ref bdwaxgeahswmaylyxjon
+supabase functions deploy crearticulo-maquetador --project-ref bdwaxgeahswmaylyxjon
 ```
 
 ### Probar que Gemini responde

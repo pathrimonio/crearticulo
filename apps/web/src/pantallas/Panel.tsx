@@ -1,10 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { ETAPAS } from '@crearticulo/agents';
 import { Avance } from '../componentes/Avance.tsx';
 import { SITUACION_VACIA, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
 import { Catalogo } from './Catalogo.tsx';
 import { Imagenes } from './Imagenes.tsx';
 import { VistaMarca } from './VistaMarca.tsx';
+
+// Las descargas (HU10) cargan pdf-lib: se traen solo al llegar a esa etapa.
+const Descargas = lazy(() => import('./Descargas.tsx'));
 
 /** Si un paso sigue en cola este tiempo, se pide relanzarlo (por ejemplo, tras un corte). */
 const ESPERA_ANTES_DE_REANUDAR_MS = 90_000;
@@ -46,6 +49,12 @@ export function Panel({ servicio, negocio }: { servicio: Servicio; negocio: Nego
         </section>
       ) : (
         situacion.marcas.length > 0 && <VistaMarca servicio={servicio} negocio={negocio} situacion={situacion} />
+      )}
+
+      {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('exportacion') && (
+        <Suspense fallback={<p role="status" className="text-stone-600">Preparando tus descargas…</p>}>
+          <Descargas servicio={servicio} negocio={negocio} situacion={situacion} />
+        </Suspense>
       )}
 
       {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('imagenes') && (

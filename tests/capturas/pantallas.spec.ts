@@ -136,3 +136,28 @@ test('FIA-5: revisión de imágenes', async ({ page }) => {
   await expect(page.getByText('Aprobaste las imágenes')).toBeVisible();
   await capturar(page, 'FIA-5-03-imagenes-aprobadas');
 });
+
+test('FIA-9: descargas del catálogo', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?velocidad=rapida');
+  await llenarNegocio(page);
+  await page.getByRole('button', { name: 'Agregar un servicio' }).click();
+  await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+  await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+  await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+  const descargas = page.getByRole('region', { name: 'Descargas' });
+  await expect(descargas).toContainText('Tu catálogo está listo');
+  await descargas.scrollIntoViewIfNeeded();
+  await capturar(page, 'FIA-9-01-descargas');
+
+  const [descarga] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Descargar catálogo en PDF' }).click(),
+  ]);
+  await descarga.path();
+  await expect(descargas.getByRole('status')).toContainText('Descargaste');
+  await capturar(page, 'FIA-9-02-pdf-descargado');
+});

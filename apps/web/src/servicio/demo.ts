@@ -5,12 +5,14 @@ import {
   clienteGrabado,
   composicionOriginal,
   construirEntradaDisenador,
+  construirEntradaMaquetador,
   construirEntradaEstratega,
   construirEntradaRedactor,
   construirEntradaTaxonomo,
   disenarPieza,
   edicionManualDisponible,
   escribirFicha,
+  escribirPies,
   ErrorDeTransicion,
   fichasEditables,
   FichaContenido,
@@ -18,6 +20,7 @@ import {
   piezasPorDecidir,
   piezasVigentes,
   proponerMarca,
+  puedeExportar,
   transicion,
   versionSiguiente,
   type Agente,
@@ -27,6 +30,7 @@ import {
   type Ficha,
   type Marca,
   type PasoAgente,
+  type PiesDePublicacion,
   type PropuestaMarca,
 } from '@crearticulo/agents';
 import v1 from '../../../../fixtures/demo/respuestas/estratega-v1.json';
@@ -36,6 +40,7 @@ import negocioDeEjemplo from '../../../../fixtures/demo/negocio.json';
 import taxonomoGrabado from '../../../../fixtures/demo/respuestas/taxonomo.json';
 import redactorGrabado from '../../../../fixtures/demo/respuestas/redactor.json';
 import disenadorGrabado from '../../../../fixtures/demo/respuestas/disenador.json';
+import maquetadorGrabado from '../../../../fixtures/demo/respuestas/maquetador.json';
 import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -49,12 +54,14 @@ import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardad
  * ?simular_fallo=1 (el primer intento del Estratega falla y se reintenta),
  * ?simular_fallo=siempre (todos los intentos del Estratega fallan) y
  * ?simular_fallo=ficha (la ficha del segundo producto falla hasta que el
- * dueño pide intentar de nuevo) y ?simular_fallo=imagen (el modelo no
- * responde para la imagen del primer producto, y se usa la foto original).
+ * dueño pide intentar de nuevo), ?simular_fallo=imagen (el modelo no
+ * responde para la imagen del primer producto, y se usa la foto original) y
+ * ?simular_fallo=textos (el modelo no responde al Maquetador, y los pies salen
+ * de la plantilla).
  */
 
 const CLAVE = 'crearticulo:demo';
-type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen';
+type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen' | 'textos';
 const RESPUESTAS = [v1, v2, v3].map((r) => JSON.stringify(r));
 
 interface EstadoDemo {
@@ -74,11 +81,15 @@ interface EstadoDemo {
   asignaciones: Record<string, string>;
   /** Todas las piezas del Diseñador, también las reemplazadas. */
   piezas: PiezaGuardada[];
+  /** HU10: lo que escribió el Maquetador. */
+  pies: PiesDePublicacion | null;
+  /** HU10 c4: cada descarga con la versión de marca que se usó. */
+  exportaciones: { tipo: string; ruta: string; marca_id: string; marca_version: number; created_at: string }[];
 }
 
 const vacio = (): EstadoDemo => ({
   alta: null, negocio: null, ejecucion: null, pasos: [], marcas: [], aprobaciones: [], fallos_simulados: 0,
-  reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {}, piezas: [],
+  reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {}, piezas: [], pies: null, exportaciones: [],
 });
 
 /** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
@@ -136,7 +147,7 @@ function opciones() {
   const parametros = new URLSearchParams(globalThis.location?.search ?? '');
   return {
     pausa: parametros.get('velocidad') === 'rapida' ? 40 : 700,
-    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha', imagen: 'imagen' } as Record<string, SimularFallo>)[
+    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha', imagen: 'imagen', textos: 'textos' } as Record<string, SimularFallo>)[
       parametros.get('simular_fallo') ?? ''
     ] ?? 'no',
   };
@@ -185,6 +196,7 @@ export function crearServicioDemo(
         tags: structuredClone(estado.tags),
       },
       piezas: piezasVigentes(estado.piezas).map((p) => structuredClone(p)),
+      pies: estado.pies && structuredClone(estado.pies),
     };
   }
 
@@ -251,7 +263,7 @@ export function crearServicioDemo(
   }
 
   /** Agentes que tienen respuesta en la demo. Los demás quedan en cola, como en el servidor. */
-  const AGENTES_DE_LA_DEMO: Agente[] = ['estratega', 'taxonomo', 'redactor', 'disenador'];
+  const AGENTES_DE_LA_DEMO: Agente[] = ['estratega', 'taxonomo', 'redactor', 'disenador', 'maquetador'];
 
   async function correr(pasoId: string) {
     const paso = estado.pasos.find((p) => p.id === pasoId);
@@ -276,6 +288,7 @@ export function crearServicioDemo(
       if (paso.agente === 'estratega') await pasoDelEstratega(pasoId);
       else if (paso.agente === 'taxonomo') await pasoDelTaxonomo(pasoId);
       else if (paso.agente === 'disenador') await pasoDelDisenador(paso);
+      else if (paso.agente === 'maquetador') await pasoDelMaquetador(paso);
       else await pasoDelRedactor(paso);
     } finally {
       enCurso.delete(pasoId);
@@ -367,6 +380,27 @@ export function crearServicioDemo(
     actualizarPaso(paso.id, { estado: 'listo', error: null });
     const pendientes = estado.pasos.filter((p) => p.agente === 'disenador' && p.estado !== 'listo').length;
     aplicarSinChoque({ tipo: 'paso_listo', agente: 'disenador', pendientes });
+  }
+
+  async function pasoDelMaquetador(paso: PasoAgente) {
+    const alta = estado.alta!;
+    const aprobada = estado.marcas.find((m) => m.estado === 'aprobada')!;
+    const entrada = construirEntradaMaquetador({
+      negocio: alta.negocio,
+      marca: aprobada,
+      categorias: estado.categorias,
+      fichas: vigentes(),
+      productos: estado.negocio!.productos,
+      tags: estado.tags,
+    });
+    // Para otro negocio no hay respuesta grabada: los pies salen de la plantilla, como si el modelo no respondiera.
+    const cliente = esElNegocioDeEjemplo(alta) && simularFallo !== 'textos'
+      ? clienteGrabado([JSON.stringify(maquetadorGrabado)])
+      : { async completar(): Promise<string> { throw new Error('el servicio no respondió a tiempo'); } };
+    const { pies } = await escribirPies(entrada, cliente);
+    estado.pies = pies;
+    actualizarPaso(paso.id, { estado: 'listo', error: null });
+    aplicarSinChoque({ tipo: 'paso_listo', agente: 'maquetador' });
   }
 
   async function pasoDelEstratega(pasoId: string) {
@@ -574,6 +608,14 @@ export function crearServicioDemo(
         por_decidir: piezasPorDecidir(piezasVigentes(estado.piezas)),
         rehaciendo: estado.pasos.filter((p) => p.agente === 'disenador' && (p.estado === 'en_cola' || p.estado === 'trabajando')).length,
       });
+    },
+    async registrarExportacion(_negocioId, tipo, archivo) {
+      if (!puedeExportar(estado.ejecucion)) throw new Error('El catálogo se descarga cuando esté terminado');
+      const aprobada = estado.marcas.find((m) => m.estado === 'aprobada');
+      if (!aprobada) throw new Error('El catálogo necesita una marca aprobada');
+      estado.exportaciones.push({ tipo, ruta: archivo, marca_id: aprobada.id, marca_version: aprobada.version, created_at: ahora() });
+      emitir();
+      return { marca_version: aprobada.version };
     },
     async reanudar() {
       for (const paso of estado.pasos) if (paso.estado === 'en_cola') void correr(paso.id);

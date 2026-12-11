@@ -1,0 +1,106 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
+import { strFromU8, unzipSync } from 'fflate';
+import { PDFDocument } from 'pdf-lib';
+
+// Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+});
+
+/** Dos productos con foto y un servicio sin foto, hasta las descargas. */
+async function hastaLasDescargas(page: Page, parametros = 'velocidad=rapida') {
+  await page.goto(`/?${parametros}`);
+  await page.getByLabel('Nombre del negocio').fill('Dulce Pacha');
+  await page.getByLabel('Frase que lo describe').fill('Postres caseros de Arequipa');
+  await page.getByLabel('Rubro').fill('Repostería');
+  await page.getByLabel('Producto 1', { exact: true }).fill('Torta de chocolate con fudge');
+  await page.getByLabel('Precio').first().fill('75');
+  await page.getByLabel('Fotos del producto 1').setInputFiles({ name: 'torta.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByRole('button', { name: 'Agregar otro producto' }).click();
+  await page.getByLabel('Producto 2', { exact: true }).fill('Pie de manzana');
+  await page.getByLabel('Fotos del producto 2').setInputFiles({ name: 'pie.png', mimeType: 'image/png', buffer: PNG });
+  await page.getByRole('button', { name: 'Agregar un servicio' }).click();
+  await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+  await page.getByRole('button', { name: 'Aprobar las 3 que faltan' }).click();
+  await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+  await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+  return page.getByRole('region', { name: 'Descargas' });
+}
+
+async function bajar(page: Page, boton: string | Locator): Promise<{ descarga: Download; bytes: Buffer }> {
+  const objetivo = typeof boton === 'string' ? page.getByRole('button', { name: boton }) : boton;
+  const [descarga] = await Promise.all([page.waitForEvent('download'), objetivo.click()]);
+  const ruta = await descarga.path();
+  return { descarga, bytes: await readFile(ruta!) };
+}
+
+test('HU10 c1 y c4: el catálogo en PDF se descarga y queda registrado con la versión de la marca', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu catálogo está listo');
+  const { descarga, bytes } = await bajar(page, 'Descargar catálogo en PDF');
+  expect(descarga.suggestedFilename()).toBe('catalogo-dulce-pacha.pdf');
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  // Portada, índice y dos secciones (productos y servicios).
+  const pdf = await PDFDocument.load(new Uint8Array(bytes));
+  expect(pdf.getPageCount()).toBe(4);
+  expect(pdf.getTitle()).toBe('Catálogo de Dulce Pacha');
+  await expect(descargas.getByRole('status')).toContainText('Descargaste catalogo-dulce-pacha.pdf, con la versión 1 de tu marca.');
+});
+
+test('HU10 c2: un JPG cuadrado por producto y una hoja con una fila por ficha', async ({ page }) => {
+  await hastaLasDescargas(page);
+
+  const zip = await bajar(page, 'Descargar imágenes (JPG)');
+  expect(zip.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-imagenes.zip');
+  const archivos = unzipSync(new Uint8Array(zip.bytes));
+  const jpgs = Object.keys(archivos).filter((n) => n.endsWith('.jpg'));
+  expect(jpgs).toHaveLength(3);
+  for (const nombre of jpgs) {
+    const jpg = archivos[nombre]!;
+    expect([jpg[0], jpg[1]]).toEqual([0xff, 0xd8]);
+  }
+  // El ancho y el alto de un JPG van en su marcador SOF: 1080 x 1080.
+  const tamano = await page.evaluate(async (base64) => {
+    const imagen = await createImageBitmap(new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
+    return [imagen.width, imagen.height];
+  }, Buffer.from(archivos[jpgs[0]!]!).toString('base64'));
+  expect(tamano).toEqual([1080, 1080]);
+  expect(strFromU8(archivos['textos-para-redes.txt']!)).toContain('Mesa de postres para eventos');
+
+  const xlsx = await bajar(page, 'Descargar lista en Excel');
+  expect(xlsx.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha.xlsx');
+  const hoja = strFromU8(unzipSync(new Uint8Array(xlsx.bytes))['xl/worksheets/sheet1.xml']!);
+  expect(hoja.match(/<row /g)).toHaveLength(4); // encabezado y 3 fichas
+  expect(hoja).toContain('Torta de chocolate con fudge');
+});
+
+test('HU10 c3: cada producto y cada página tiene su texto para redes, con su JPG', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  await expect(descargas.getByText('Portada del catálogo')).toBeVisible();
+  for (const nombre of ['Torta de chocolate con fudge', 'Pie de manzana', 'Mesa de postres para eventos']) {
+    const texto = descargas.getByRole('article', { name: `Texto de ${nombre}` });
+    await expect(texto).toContainText(nombre);
+    await expect(texto.getByRole('button', { name: 'Descargar su JPG' })).toBeVisible();
+  }
+  await expect(descargas.getByRole('article', { name: 'Texto de Mesa de postres para eventos' })).toContainText('Escríbenos para cotizar');
+  await expect(descargas.getByRole('region', { name: 'Textos de Servicios' })).toContainText('Página de Servicios');
+
+  const torta = descargas.getByRole('article', { name: 'Texto de Torta de chocolate con fudge' });
+  const { descarga } = await bajar(page, torta.getByRole('button', { name: 'Descargar su JPG' }));
+  expect(descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-torta-de-chocolate-con-fudge.jpg');
+});
+
+test('HU10: los datos sin confirmar se avisan antes de descargar', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  await expect(descargas).toContainText('no confirmaste');
+});

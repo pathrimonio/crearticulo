@@ -12,6 +12,7 @@
     "@crearticulo/agents": "0.1.0",
     "@crearticulo/templates": "0.1.0",
     "@supabase/supabase-js": "^2.120.0",
+    "fflate": "^0.8.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
