@@ -36,7 +36,8 @@ También aplicada el 2026-12-11 (versión `20261211120127`):
 `productos.tipo` (`producto` o `servicio`, por defecto `producto`). Las filas que
 ya existían quedaron como producto.
 
-Pendiente de aplicar (US-CRE-21, `20261211180000_crearticulo_productos_comerciales.sql`):
+También aplicada el 2026-12-11 (US-CRE-21, versión `20261211174218`,
+`20261211174218_crearticulo_productos_comerciales.sql`):
 agrega a `productos` las columnas `es_comercial`, `marca_modelo` y
 `enlace_oficial` (solo productos, enlace https), crea la tabla
 `imagenes_encontradas` (fotos encontradas con su página de origen; el dueño
@@ -45,7 +46,7 @@ entidades de `aprobaciones` y deja que el bucket acepte WEBP. La descripción de
 cada producto usa la columna `notas_dueno`, que ya existía.
 
 Qué crea:
-- El schema `crearticulo` con 17 tablas, todas con RLS (18 con `imagenes_encontradas`).
+- El schema `crearticulo` con 18 tablas, todas con RLS (incluye `imagenes_encontradas`).
 - Funciones auxiliares solo dentro de `crearticulo`.
 - El bucket privado `crearticulo-fotos` (JPG, PNG y HEIC de hasta 10 MB) y dos
   políticas en `storage.objects` que solo miran ese bucket.
