@@ -45,7 +45,7 @@ entidades de `aprobaciones` y deja que el bucket acepte WEBP. La descripción de
 cada producto usa la columna `notas_dueno`, que ya existía.
 
 Qué crea:
-- El schema `crearticulo` con 16 tablas, todas con RLS (17 con `imagenes_encontradas`).
+- El schema `crearticulo` con 17 tablas, todas con RLS (18 con `imagenes_encontradas`).
 - Funciones auxiliares solo dentro de `crearticulo`.
 - El bucket privado `crearticulo-fotos` (JPG, PNG y HEIC de hasta 10 MB) y dos
   políticas en `storage.objects` que solo miran ese bucket.
@@ -54,6 +54,11 @@ Qué crea:
 - Iteración 3 (`20261211163741_crearticulo_imagenes.sql`, aplicada): la columna
   `piezas.composicion` (encuadre, luz, color y fondo de cada imagen), dos
   índices, la plantilla `catalogo-producto` y `piezas` en Realtime.
+- Correcciones de imagen (`20261211171953_crearticulo_correcciones_imagen.sql`,
+  aplicada): la tabla `correcciones_imagen`. Cada vez que el dueño aprueba
+  una imagen, vuelve a su foto original o pide otra con un comentario, queda
+  una fila con la sección y el tipo del producto. El dueño solo la lee; la
+  escribe el coordinador.
 
 Qué no toca: nada del schema `public`, ni los buckets del portal, ni el alta de
 usuarios (no hay disparadores en `auth.users`). Las pruebas de `tests/db`
@@ -86,6 +91,13 @@ original, pedir otra con un comentario, aprobar todas y dar por revisadas las
 imágenes). El Diseñador no genera ni edita píxeles: la foto original queda
 igual y la plantilla aplica el encuadre y los ajustes con CSS. Quitar el fondo
 de la foto necesitaría un servicio de pago y queda fuera hasta aprobar su costo.
+
+Correcciones por tipo de producto: el coordinador guarda cada decisión del
+dueño sobre una imagen en `correcciones_imagen`, y el Diseñador lee las de la
+misma sección (o, si no hay, las de todos sus productos o servicios) como
+preferencias para las siguientes imágenes. Al desplegarlas: aplicar la
+migración, publicar `crearticulo-disenador` y volver a publicar el coordinador.
+Primero la migración: sin la tabla, el Diseñador nuevo falla al leerla.
 
 La iteración 4 no cambia la base: `piezas.pie_publicacion` y `exportaciones` ya
 estaban en la primera migración. Al desplegarla hay que publicar
