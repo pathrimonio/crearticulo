@@ -163,8 +163,8 @@ test('FIA-9: descargas del catálogo', async ({ page }) => {
 
   // HU08 y US-CRE-15: la pieza de un producto con el logo (o las iniciales) y los contactos.
   await descargas.getByRole('button', { name: 'Agregar contactos' }).click();
-  await descargas.getByLabel('WhatsApp').fill('999 888 777');
-  await descargas.getByLabel('Instagram').fill('@dulcepacha');
+  await descargas.getByRole('textbox', { name: 'WhatsApp', exact: true }).fill('999 888 777');
+  await descargas.getByRole('textbox', { name: 'Instagram', exact: true }).fill('@dulcepacha');
   await descargas.getByRole('button', { name: 'Guardar contactos' }).click();
   const pieza = descargas.getByRole('region', { name: 'Publicita un producto' });
   for (const [nombre, archivo] of [['Post cuadrado', 'post'], ['Historia', 'historia'], ['Ficha con detalles', 'ficha']] as const) {

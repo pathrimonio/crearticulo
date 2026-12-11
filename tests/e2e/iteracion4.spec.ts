@@ -110,8 +110,8 @@ test('HU08 y US-CRE-15: una pieza de un producto, en tres medidas, con los conta
   const descargas = await hastaLasDescargas(page);
   await expect(descargas).toContainText('Todavía no hay contactos');
   await descargas.getByRole('button', { name: 'Agregar contactos' }).click();
-  await descargas.getByLabel('WhatsApp').fill('999 888 777');
-  await descargas.getByLabel('Instagram').fill('https://instagram.com/dulcepacha/');
+  await descargas.getByRole('textbox', { name: 'WhatsApp', exact: true }).fill('999 888 777');
+  await descargas.getByRole('textbox', { name: 'Instagram', exact: true }).fill('https://instagram.com/dulcepacha/');
   await descargas.getByRole('button', { name: 'Guardar contactos' }).click();
   const lista = descargas.getByRole('list', { name: 'Contactos que salen en las piezas' });
   await expect(lista).toContainText('WhatsApp 999 888 777');
