@@ -54,7 +54,7 @@ describe('US-CRE-16: el Revisor mira el catálogo antes de compartirlo', () => {
 
   it('lista los datos por confirmar y las fotos ilustrativas, y si faltan contactos', () => {
     const datos = catalogoDemo();
-    const sinContacto = armarCatalogoExportable({ ...datos, pies: null });
+    const sinContacto = armarCatalogoExportable({ ...datos, negocio: { ...datos.negocio, redes_sociales: null }, pies: null });
     const observaciones = revisarCatalogo(sinContacto, { porConfirmar: { p1: 2 }, ilustrativas: ['p2'] });
     expect(observaciones.find((o) => o.tipo === 'por_confirmar')).toMatchObject({ producto_id: 'p1', gravedad: 'revisar' });
     expect(observaciones.find((o) => o.tipo === 'por_confirmar')!.mensaje).toContain('2 datos');
