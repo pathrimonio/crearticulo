@@ -55,11 +55,23 @@ Deno.serve(async (req) => {
     ]);
     if (e1 || e2 || e3 || e4 || e5) throw e1 ?? e2 ?? e3 ?? e4 ?? e5;
 
+    const feedback = (datosPaso.entrada as { feedback?: string } | null)?.feedback ?? null;
+    // Si el dueño pidió otra, la última pieza del producto es la que no le gustó:
+    // el Diseñador la recibe para proponer algo que se vea distinto.
+    let anterior: unknown = null;
+    if (feedback) {
+      const { data: previas, error: e8 } = await db.from('piezas').select('composicion')
+        .eq('producto_id', productoId).order('created_at', { ascending: false }).limit(1);
+      if (e8) throw e8;
+      anterior = previas?.[0]?.composicion ?? null;
+    }
+
     const entrada = construirEntradaDisenador({
       negocio,
       marca: { estilo: marca.estilo, paleta: marca.paleta as { rol: string; hex: string }[] },
       producto,
-      feedback: (datosPaso.entrada as { feedback?: string } | null)?.feedback ?? null,
+      feedback,
+      anterior,
     });
 
     const foto = fotos?.[0] ?? null;
