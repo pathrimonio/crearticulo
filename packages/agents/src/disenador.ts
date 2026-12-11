@@ -162,6 +162,8 @@ export const Composicion = PropuestaDeImagen.extend({
   preferencias: ResumenDePreferencias.optional(),
   /** El producto sin el fondo de la foto, sobre un fondo de la marca. Lo hace el dueño en su navegador. */
   recorte: Recorte.optional(),
+  /** Una escena generada con IA que el dueño eligió como imagen del producto. Gana al recorte. */
+  escena: z.object({ id: z.string(), ruta: z.string().min(1) }).optional(),
 });
 export type Composicion = z.infer<typeof Composicion>;
 

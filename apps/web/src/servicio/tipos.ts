@@ -1,5 +1,5 @@
 import type { Acceso } from './acceso.ts';
-import type { AltaNegocio, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -20,6 +20,8 @@ export interface NegocioGuardado {
   moneda: string;
   /** El logo que el dueño subió al iniciar, con una dirección para verlo. Sin logo, la marca usa sus iniciales. */
   logo_url?: string | null;
+  /** Qué modelos de Gemini usan sus fichas y escenas. Sin dato: el nivel de siempre. */
+  nivel_detalle?: NivelDeDetalle;
   productos: ProductoGuardado[];
 }
 
@@ -51,7 +53,12 @@ export interface PiezaGuardada {
   created_at: string;
   /** Dirección para ver el producto recortado (PNG con transparencia), si el dueño lo recortó. */
   recorte_url?: string | null;
+  /** Dirección para ver la escena con IA que el dueño eligió como imagen, si eligió una. */
+  escena_url?: string | null;
 }
+
+/** Una escena con IA de un producto, con una dirección para verla. */
+export type EscenaConUrl = EscenaGuardada & { url: string | null };
 
 /**
  * Recortar el producto de una pieza, cambiarle el fondo de marca, moverlo o
@@ -76,6 +83,8 @@ export interface Situacion {
   fotos_de_la_marca: Record<string, string>;
   /** US-CRE-21: producto_id → qué encontró el Buscador (fuente o por qué no encontró nada). */
   busquedas: Record<string, ResultadoDeBusqueda>;
+  /** producto_id → sus escenas con IA, de la más antigua a la más nueva. */
+  escenas?: Record<string, EscenaConUrl[]>;
 }
 
 export const SITUACION_VACIA: Situacion = {
@@ -138,4 +147,12 @@ export interface Servicio extends Acceso {
   registrarExportacion(negocioId: string, tipo: TipoDeExportacion, archivo: string): Promise<ExportacionRegistrada>;
   /** Vuelve a lanzar los pasos que quedaron en cola (por ejemplo, tras un corte). */
   reanudar(negocioId: string): Promise<void>;
+  /** Cambia el nivel de detalle: vale para las fichas y escenas que se generen desde ahora. */
+  cambiarNivel(negocioId: string, nivel: NivelDeDetalle): Promise<void>;
+  /** Qué niveles se pueden usar con los modelos de la clave de Gemini. null: no se pudo saber. */
+  modelosDisponibles(): Promise<DisponibilidadDeNiveles | null>;
+  /** Genera una escena con IA del producto (se cobra; tope de 3 por producto). */
+  generarEscena(negocioId: string, productoId: string, idea?: string): Promise<void>;
+  /** Usa una escena como imagen del producto en el catálogo, o vuelve a la imagen de antes (null). */
+  usarEscena(negocioId: string, piezaId: string, escenaId: string | null): Promise<void>;
 }

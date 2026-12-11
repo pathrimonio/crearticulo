@@ -119,8 +119,8 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
   async function imagenDe(id: string, lado?: number) {
     const producto = productoDe(id);
     if (!producto) throw new Error('No encontré ese producto');
-    const recorte = piezas.find((p) => p.producto_id === producto.id)?.recorte_url ?? null;
-    return dibujarPieza(producto, composicionDe(producto), aprobada!, negocio.moneda, lado, recorte);
+    const pieza = piezas.find((p) => p.producto_id === producto.id);
+    return dibujarPieza(producto, composicionDe(producto), aprobada!, negocio.moneda, lado, pieza?.recorte_url ?? null, pieza?.escena_url ?? null);
   }
 
   /** Arma el archivo, registra la descarga y recién entonces la guarda. */
