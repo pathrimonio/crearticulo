@@ -146,12 +146,18 @@ function caber(ctx: CanvasRenderingContext2D, texto: string, ancho: number): str
 
 function post(ctx: CanvasRenderingContext2D, base: HTMLImageElement, d: DatosDePieza, logo: HTMLImageElement | null, c: Colores) {
   const lado = 1080;
+  // El sello y la pastilla quedan a la misma distancia del borde y centrados en la misma línea.
+  const margen = 64;
+  const radio = 80;
+  const centro = margen + radio;
   ctx.drawImage(base, 0, 0, lado, lado);
-  sello(ctx, lado * 0.135, lado * 0.135, lado * 0.075, logo, d.negocio.nombre, d.marca, c);
+  sello(ctx, centro, centro, radio, logo, d.negocio.nombre, d.marca, c);
   const contacto = contactoEnUnaLinea(d.contacto, 1);
   if (contacto) {
-    ctx.font = cuerpo(d.marca, 30, 700);
-    pastilla(ctx, caber(ctx, contacto, lado * 0.6), lado * 0.93, lado * 0.1, 30, c.fondo, c.texto, cuerpo(d.marca, 30, 700), 'right');
+    const tamano = 30;
+    ctx.font = cuerpo(d.marca, tamano, 700);
+    const texto = caber(ctx, contacto, lado - margen * 2 - radio * 2 - 48 - tamano * 1.4);
+    pastilla(ctx, texto, lado - margen, centro - (tamano * 1.9) / 2, tamano, c.fondo, c.texto, cuerpo(d.marca, tamano, 700), 'right');
   }
 }
 
@@ -209,12 +215,15 @@ function ficha(ctx: CanvasRenderingContext2D, base: HTMLImageElement, d: DatosDe
   const margen = 110;
   ctx.fillStyle = c.fondo;
   ctx.fillRect(0, 0, ancho, alto);
-  sello(ctx, margen + 36, 74, 46, logo, d.negocio.nombre, d.marca, c);
+  // El sello arranca en el mismo margen que el texto de abajo.
+  const radio = 46;
+  sello(ctx, margen + radio, 74, radio, logo, d.negocio.nombre, d.marca, c);
   ctx.fillStyle = c.texto;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = titulos(d.marca, 40);
-  ctx.fillText(caber(ctx, d.negocio.nombre, ancho - margen * 2 - 110), margen + 100, 76);
+  const xNombre = margen + radio * 2 + 24;
+  ctx.fillText(caber(ctx, d.negocio.nombre, ancho - margen - xNombre), xNombre, 76);
   const lado = 820;
   ctx.drawImage(base, (ancho - lado) / 2, 140, lado, lado);
 

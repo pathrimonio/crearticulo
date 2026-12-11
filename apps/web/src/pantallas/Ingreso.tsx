@@ -228,24 +228,28 @@ export function NuevaContrasena({ servicio, alTerminar }: { servicio: Servicio; 
 
 /** Lo que se gana con Crearticulo, a la vista mientras se entra. */
 const BENEFICIOS = [
-  { titulo: 'Tu marca, lista para aprobar', texto: 'Colores, tipografías y tono pensados para tu rubro.' },
-  { titulo: 'Fichas que venden', texto: 'Cada producto con su descripción y lo que lo hace especial.' },
-  { titulo: 'Imágenes y descargas', texto: 'Tu catálogo en PDF, imágenes para redes y la lista en Excel.' },
+  { titulo: 'Tu marca, lista para aprobar', texto: 'Colores, tipografías y tono pensados para tu rubro. La ajustas a mano si algo no te gusta.' },
+  { titulo: 'Fichas que venden', texto: 'Cada producto con su descripción, su precio y lo que lo hace especial.' },
+  { titulo: 'Todo listo para compartir', texto: 'Catálogo en PDF, imágenes para redes con tu WhatsApp y un plan de dos semanas de publicaciones.' },
 ];
+
+/** Lo que hace Crearticulo, dicho en una línea: lo que tú das y lo que recibes. */
+const PROMESA = 'Tú subes las fotos de tus productos. Crearticulo arma tu marca, escribe tus fichas y te entrega el catálogo listo para compartir.';
 
 function Marco({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <aside className="puntos relative hidden overflow-hidden bg-stone-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
-        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-orange-500/25 blur-3xl" />
-        <div aria-hidden="true" className="pointer-events-none absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-amber-300/10 blur-3xl" />
         <MarcaCrearticulo claro />
         <div className="relative space-y-8">
-          <p className="max-w-md text-4xl font-bold leading-tight tracking-tight xl:text-5xl">De tus fotos a tu catálogo, con marca propia.</p>
+          <div className="max-w-md space-y-4">
+            <p className="font-display text-4xl font-semibold leading-[1.08] tracking-tight xl:text-[3.4rem]">De tus fotos a tu catálogo, con marca propia.</p>
+            <p className="text-pretty text-base leading-relaxed text-stone-300">{PROMESA}</p>
+          </div>
           <ul className="max-w-md space-y-4">
             {BENEFICIOS.map((b, i) => (
               <li key={b.titulo} className="flex gap-4">
-                <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-sm font-bold text-orange-300 ring-1 ring-white/15">{i + 1}</span>
+                <span aria-hidden="true" className="w-6 shrink-0 font-display text-2xl font-semibold leading-none text-orange-300 tabular-nums">{i + 1}</span>
                 <span>
                   <span className="block font-semibold">{b.titulo}</span>
                   <span className="text-sm text-stone-300">{b.texto}</span>
@@ -260,7 +264,8 @@ function Marco({ children }: { children: ReactNode }) {
         <div className="mx-auto w-full max-w-sm space-y-6">
           <div className="space-y-2 lg:hidden">
             <MarcaCrearticulo />
-            <p className="text-stone-600">De tus fotos a tu catálogo, con marca propia.</p>
+            <p className="font-display text-2xl font-semibold leading-tight tracking-tight">De tus fotos a tu catálogo, con marca propia.</p>
+            <p className="text-pretty text-sm leading-relaxed text-stone-600">{PROMESA}</p>
           </div>
           <h1 className="sr-only">Crearticulo</h1>
           <div className="space-y-5 rounded-2xl bg-white p-6 shadow-xl shadow-stone-900/5 ring-1 ring-stone-900/10 sm:p-8">

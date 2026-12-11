@@ -305,7 +305,7 @@ function FichaEditorial({ ficha, imagen, invertida, children, presentacion }: Pr
           style={{ background: v('color-acento'), color: v('color-sobre-acento') }}
         >
           <span className="text-[0.6rem] font-semibold uppercase tracking-[0.25em] opacity-80">{ficha.servicio ? 'Servicio' : 'Precio'}</span>
-          <span className="text-xl font-bold leading-tight sm:text-2xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
+          <span className="text-xl font-bold leading-tight tabular-nums sm:text-2xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
         </span>
       </div>
 
@@ -375,7 +375,7 @@ function FichaVitrina({ ficha, imagen, children, presentacion }: PropsDeFicha & 
         </div>
         <div className="flex items-center justify-between gap-3 px-5 py-3 sm:px-8" style={{ background: v('color-acento'), color: v('color-sobre-acento') }}>
           <span className="text-xs font-semibold uppercase tracking-widest opacity-80">{ficha.servicio ? 'Desde' : 'Precio'}</span>
-          <span className="text-2xl font-extrabold sm:text-3xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
+          <span className="text-2xl font-extrabold tabular-nums sm:text-3xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
         </div>
       </div>
     </div>
@@ -424,7 +424,7 @@ function FichaTecnica({ ficha, imagen, invertida, children, presentacion }: Prop
           )}
           <div className="mt-auto flex items-center justify-between gap-3 border-t-2 pt-3" style={{ borderColor: v('color-acento') }}>
             <span className="text-xs font-bold uppercase tracking-[0.2em] opacity-70">{ficha.servicio ? 'Tarifa' : 'Precio'}</span>
-            <span className="text-xl font-bold sm:text-2xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
+            <span className="text-xl font-bold tabular-nums sm:text-2xl" style={{ fontFamily: v('fuente-titulos') }}>{ficha.precio}</span>
           </div>
           {children}
         </div>
@@ -459,7 +459,7 @@ function FichaCercana({ ficha, imagen, children, presentacion }: PropsDeFicha & 
             ))}
           </ul>
         )}
-        <p className="self-start rounded-full px-4 py-1.5 text-lg font-bold" style={{ background: v('color-primario'), color: v('color-sobre-primario'), fontFamily: v('fuente-titulos') }}>
+        <p className="self-start rounded-full px-4 py-1.5 text-lg font-bold tabular-nums" style={{ background: v('color-primario'), color: v('color-sobre-primario'), fontFamily: v('fuente-titulos') }}>
           {ficha.precio}
         </p>
         {children}

@@ -55,7 +55,7 @@ export function PlanDeDifusion({ catalogo, negocio, ocupado, alDescargarHoja, al
           const dia = aFecha(p.fecha)!;
           return (
             <li key={p.numero} className="grid gap-1 p-3 text-sm sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-4">
-              <p className="font-semibold capitalize text-stone-700">
+              <p className="font-semibold capitalize tabular-nums text-stone-700">
                 {p.dia_semana} {FECHA_CORTA.format(dia)}
                 <span className="block text-xs font-normal normal-case text-stone-500">{p.hora} · {p.formato === 'post' ? 'post' : 'historia'}</span>
               </p>
