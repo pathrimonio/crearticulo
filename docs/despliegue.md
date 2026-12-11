@@ -46,7 +46,7 @@ entidades de `aprobaciones` y deja que el bucket acepte WEBP. La descripción de
 cada producto usa la columna `notas_dueno`, que ya existía.
 
 Qué crea:
-- El schema `crearticulo` con 18 tablas, todas con RLS (incluye `imagenes_encontradas`). Con la migración `20261211220000_crearticulo_costos_api` pasan a 19 (`costos_api`: una fila por llamada a Gemini o Tavily con su costo en dólares; el dueño solo lee lo suyo y escriben los agentes).
+- El schema `crearticulo` con 20 tablas, todas con RLS (incluye `imagenes_encontradas`, `escenas` y `costos_api`). `costos_api` guarda una fila por llamada a Gemini (textos, escenas) o Tavily con su costo en dólares; el dueño solo lee lo suyo y escriben los agentes.
 - Funciones auxiliares solo dentro de `crearticulo`.
 - El bucket privado `crearticulo-fotos` (JPG, PNG y HEIC de hasta 10 MB) y dos
   políticas en `storage.objects` que solo miran ese bucket.

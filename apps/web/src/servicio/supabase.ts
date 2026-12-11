@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, type CostoDeLlamada, Composicion, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, RedesSociales, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, RedesSociales, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
-import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
+import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
  * Servicio real: Supabase (Auth con Google, contraseña o enlace mágico, Postgres con RLS, Storage
@@ -65,7 +65,35 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       piezas: await piezas(negocioId),
       ...(await imagenesEncontradas(negocioId)),
       busquedas: resultadosDeBusqueda(pasos ?? []),
+      escenas: await escenas(negocioId),
     };
+  }
+
+  /** Las escenas con IA de cada producto, con direcciones firmadas. Sin la tabla, ninguna. */
+  async function escenas(negocioId: string): Promise<Record<string, EscenaConUrl[]>> {
+    const { data, error } = await db.from('escenas').select('*').eq('negocio_id', negocioId).order('created_at');
+    if (error || !data?.length) return {};
+    const validas = data.map((f) => EscenaGuardada.safeParse(f)).filter((r) => r.success).map((r) => r.data);
+    const rutas = validas.map((e) => e.ruta).filter((r): r is string => Boolean(r));
+    const { data: firmadas } = rutas.length
+      ? await db.storage.from(BUCKET).createSignedUrls(rutas, 60 * 60)
+      : { data: [] as { path: string | null; signedUrl: string }[] };
+    const urlDe = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
+    const porProducto: Record<string, EscenaConUrl[]> = {};
+    for (const escena of validas) {
+      (porProducto[escena.producto_id] ??= []).push({ ...escena, url: escena.ruta ? urlDe.get(escena.ruta) ?? null : null });
+    }
+    return porProducto;
+  }
+
+  async function escenasFn<T = unknown>(cuerpo: Record<string, unknown>): Promise<T> {
+    const { data, error } = await db.functions.invoke('crearticulo-escenas', { body: cuerpo });
+    if (error) {
+      const contexto = (error as { context?: Response }).context;
+      const detalle = contexto ? await contexto.json().catch(() => null) as { error?: string } | null : null;
+      throw new Error(detalle?.error ?? 'No pudimos hablar con el servicio de escenas. Intenta de nuevo.');
+    }
+    return data as T;
   }
 
   /** Una dirección firmada por una hora para ver una foto del bucket privado. */
@@ -105,12 +133,16 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       }
     }
     const vigentes = piezasVigentes(validas);
-    // Los recortes del dueño se ven con direcciones firmadas, todas en un solo pedido.
-    const rutas = vigentes.map((p) => p.composicion.recorte?.ruta).filter((r): r is string => Boolean(r));
+    // Los recortes y escenas del dueño se ven con direcciones firmadas, todas en un solo pedido.
+    const rutas = vigentes.flatMap((p) => [p.composicion.recorte?.ruta, p.composicion.escena?.ruta]).filter((r): r is string => Boolean(r));
     if (rutas.length === 0) return vigentes;
     const { data: firmadas } = await db.storage.from(BUCKET).createSignedUrls(rutas, 60 * 60);
     const urlDe = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
-    return vigentes.map((p) => (p.composicion.recorte ? { ...p, recorte_url: urlDe.get(p.composicion.recorte.ruta) ?? null } : p));
+    return vigentes.map((p) => ({
+      ...p,
+      ...(p.composicion.recorte ? { recorte_url: urlDe.get(p.composicion.recorte.ruta) ?? null } : {}),
+      ...(p.composicion.escena ? { escena_url: urlDe.get(p.composicion.escena.ruta) ?? null } : {}),
+    }));
   }
 
   /** HU06 y N1: secciones, fichas vigentes y tags. RLS solo deja ver lo del propio negocio. */
@@ -196,9 +228,15 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       await db.auth.signOut();
     },
     async negocioActual() {
-      const { data: negocio } = await db.from('negocios').select('id, nombre, frase, rubro, moneda, redes_sociales, branding_previo')
+      // Con '*' la lectura no se rompe si la base todavía no tiene una columna nueva.
+      const { data: fila } = await db.from('negocios').select('*')
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
-      if (!negocio) return null;
+      if (!fila) return null;
+      const negocio = {
+        id: fila.id, nombre: fila.nombre, frase: fila.frase, rubro: fila.rubro, moneda: fila.moneda,
+        redes_sociales: fila.redes_sociales, branding_previo: fila.branding_previo,
+        ...(fila.nivel_detalle ? { nivel_detalle: fila.nivel_detalle } : {}),
+      };
       const { branding_previo: branding, redes_sociales: redes, ...datosDelNegocio } = negocio;
       const logoRuta = (branding as { logo_ruta?: string } | null)?.logo_ruta;
       const { data: productos } = await db.from('productos')
@@ -240,6 +278,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         moneda: datos.negocio.moneda,
         redes_sociales: datos.negocio.redes_sociales,
         branding_previo: datos.negocio.branding_previo ?? null,
+        nivel_detalle: datos.nivel_detalle,
       }).select('id').single();
       if (error) throw error;
 
@@ -386,6 +425,45 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     },
     async reanudar(negocioId) {
       await coordinador({ accion: 'reanudar', negocio_id: negocioId });
+    },
+    async cambiarNivel(negocioId, nivel) {
+      const { error } = await db.from('negocios').update({ nivel_detalle: nivel }).eq('id', negocioId);
+      if (error) throw new Error('No pudimos guardar el nivel de detalle. Intenta de nuevo.');
+    },
+    async modelosDisponibles() {
+      try {
+        const { disponibles } = await escenasFn<{ disponibles: DisponibilidadDeNiveles }>({ accion: 'modelos' });
+        return disponibles ?? null;
+      } catch {
+        return null;
+      }
+    },
+    async generarEscena(negocioId, productoId, idea) {
+      try {
+        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}) });
+      } finally {
+        // La escena lista o fallida se ve al volver a leer.
+        for (const refrescar of refrescos) refrescar();
+      }
+    },
+    async usarEscena(negocioId, piezaId, escenaId) {
+      const { data: fila, error } = await db.from('piezas').select('composicion, producto_id').eq('id', piezaId).eq('negocio_id', negocioId).single();
+      if (error || !fila) throw new Error('No encontramos esa imagen. Recarga la página e intenta de nuevo.');
+      const actual = Composicion.parse(fila.composicion);
+      let composicion: Composicion;
+      if (escenaId === null) {
+        const { escena: _quitada, ...resto } = actual;
+        composicion = resto;
+      } else {
+        const { data: escena } = await db.from('escenas').select('id, ruta, estado, producto_id').eq('id', escenaId).maybeSingle();
+        if (!escena || escena.estado !== 'lista' || !escena.ruta || escena.producto_id !== fila.producto_id) {
+          throw new Error('Esa escena no está lista para usarse.');
+        }
+        composicion = { ...actual, escena: { id: escena.id, ruta: escena.ruta } };
+      }
+      const { error: e2 } = await db.from('piezas').update({ composicion }).eq('id', piezaId);
+      if (e2) throw new Error('No pudimos guardar la imagen elegida. Intenta de nuevo.');
+      for (const refrescar of refrescos) refrescar();
     },
   };
 }

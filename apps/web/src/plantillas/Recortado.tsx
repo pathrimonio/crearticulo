@@ -9,6 +9,9 @@ export const CAJA_DEL_RECORTE = { x: 0.1, y: 0.07, ancho: 0.8, alto: 0.66 } as c
  * El corrimiento y el tamaño del producto dentro de su cuadro. El tamaño crece
  * desde el centro de abajo, donde se apoya el producto, igual que en el lienzo.
  */
+/** Qué parte de abajo de una escena con IA lleva la sombra para que el texto se lea (pantalla y lienzo). */
+export const SOMBRA_DE_ESCENA = 0.38;
+
 export function transformacionDelRecorte(posicion?: PosicionDeRecorte): string | undefined {
   if (!posicion) return undefined;
   const porciento = (v: number) => Math.round(v * 1000) / 10;

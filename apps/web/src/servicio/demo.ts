@@ -1,5 +1,9 @@
 import {
   posicionAGuardar,
+  NIVEL_POR_DEFECTO,
+  NIVELES,
+  quedanEscenas,
+  type EscenaGuardada,
   AltaNegocio,
   RedesSociales,
   aplanarClasificacion,
@@ -108,12 +112,14 @@ interface EstadoDemo {
   salidas: Record<string, SalidaBuscador>;
   /** Costos de ejemplo de cada llamada: en la demo no se llama a ninguna API. */
   costos?: CostoDeLlamada[];
+  /** Escenas de ejemplo: en la demo no se llama a Gemini ni se cobra nada. */
+  escenas: EscenaGuardada[];
 }
 
 const vacio = (): EstadoDemo => ({
   alta: null, negocio: null, ejecucion: null, pasos: [], marcas: [], aprobaciones: [], fallos_simulados: 0,
   reintentos_del_dueno: 0, categorias: [], fichas: [], tags: {}, asignaciones: {}, piezas: [], pies: null, exportaciones: [],
-  imagenes_encontradas: [], salidas: {},
+  imagenes_encontradas: [], salidas: {}, escenas: [],
 });
 
 /** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
@@ -244,7 +250,12 @@ export function crearServicioDemo(
       },
       piezas: piezasVigentes(estado.piezas).map((p) => {
         const copia = structuredClone(p);
-        return copia.composicion.recorte ? { ...copia, recorte_url: recortes.get(copia.composicion.recorte.ruta) ?? null } : copia;
+        const escena = copia.composicion.escena && estado.escenas.find((e) => e.id === copia.composicion.escena!.id);
+        return {
+          ...copia,
+          ...(copia.composicion.recorte ? { recorte_url: recortes.get(copia.composicion.recorte.ruta) ?? null } : {}),
+          ...(escena ? { escena_url: escenaDeEjemplo(escena) } : {}),
+        };
       }),
       pies: estado.pies && structuredClone(estado.pies),
       imagenes_encontradas: estado.imagenes_encontradas.map((i) => ({ ...i })),
@@ -252,7 +263,31 @@ export function crearServicioDemo(
         estado.imagenes_encontradas.filter((i) => i.estado === 'aprobada').map((i) => [i.producto_id, i.imagen_url]),
       ),
       busquedas: resultadosDeBusqueda(estado.pasos.map((p) => ({ ...p, salida: estado.salidas[p.id] }))),
+      escenas: escenasPorProducto(),
     };
+  }
+
+  function escenasPorProducto() {
+    const porProducto: Record<string, (EscenaGuardada & { url: string | null })[]> = {};
+    for (const escena of estado.escenas) {
+      (porProducto[escena.producto_id] ??= []).push({ ...escena, url: escena.ruta ? escenaDeEjemplo(escena) : null });
+    }
+    return porProducto;
+  }
+
+  /** La imagen de una escena de ejemplo: los colores de la marca y la inicial del producto, marcada como ejemplo. */
+  function escenaDeEjemplo(escena: EscenaGuardada): string {
+    const marca = estado.marcas.find((m) => m.estado === 'aprobada');
+    const color = (rol: string, otro: string) => marca?.paleta.find((c) => c.rol === rol)?.hex ?? otro;
+    const producto = estado.negocio?.productos.find((p) => p.id === escena.producto_id);
+    const inicial = (producto?.nombre.trim().charAt(0) ?? '?').toUpperCase().replace(/[<>&"']/g, '');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">`
+      + `<stop offset="0" stop-color="${color('fondo', '#F4F1EC')}"/><stop offset="1" stop-color="${color('acento', '#C9A27E')}"/></linearGradient></defs>`
+      + `<rect width="400" height="400" fill="url(#g)"/><ellipse cx="200" cy="300" rx="120" ry="18" fill="#000" opacity=".12"/>`
+      + `<circle cx="200" cy="200" r="95" fill="${color('primario', '#5B3A29')}"/>`
+      + `<text x="200" y="232" font-size="96" text-anchor="middle" fill="#fff" font-family="sans-serif">${inicial}</text>`
+      + `<text x="200" y="380" font-size="18" text-anchor="middle" fill="#1C1917" font-family="sans-serif">Escena de ejemplo</text></svg>`;
+    return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
   function vigentes(): Ficha[] {
@@ -683,6 +718,7 @@ export function crearServicioDemo(
         frase: datos.negocio.frase,
         rubro: datos.negocio.rubro,
         moneda: datos.negocio.moneda,
+        nivel_detalle: datos.nivel_detalle,
         redes: datos.negocio.redes_sociales,
         logo_url: logo && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(logo) : null,
         productos: datos.productos.map((p, i) => {
@@ -835,6 +871,45 @@ export function crearServicioDemo(
     },
     async reanudar() {
       for (const paso of estado.pasos) if (paso.estado === 'en_cola') void correr(paso.id);
+    },
+    async cambiarNivel(_negocioId, nivel) {
+      if (!estado.negocio) throw new Error('Todavía no hay negocio');
+      estado.negocio.nivel_detalle = nivel;
+      if (estado.alta) estado.alta.nivel_detalle = nivel;
+      emitir();
+    },
+    async modelosDisponibles() {
+      // En la demo no hay clave de Gemini: se muestran los niveles como disponibles.
+      return { rapido: { fichas: true, escenas: true }, detallado: { fichas: true, escenas: true }, maximo: { fichas: true, escenas: true } };
+    },
+    async generarEscena(_negocioId, productoId, idea) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');
+      if (!estado.marcas.some((m) => m.estado === 'aprobada')) throw new Error('Primero aprueba tu marca: la escena usa sus colores y su estilo.');
+      if (quedanEscenas(estado.escenas.filter((e) => e.producto_id === productoId)) === 0) {
+        throw new Error('Este producto ya tiene 3 escenas, el máximo.');
+      }
+      await new Promise((r) => setTimeout(r, pausa));
+      const nivel = estado.negocio.nivel_detalle ?? NIVEL_POR_DEFECTO;
+      const id = nuevoId();
+      estado.escenas.push({
+        id, producto_id: productoId, estado: 'lista', ruta: `demo/${productoId}/escena-${id}.png`, idea: idea?.trim() || null,
+        nivel, modelo: NIVELES[nivel].escenas.modelo, costo_usd: 0, error: null, created_at: ahora(),
+      });
+      emitir();
+    },
+    async usarEscena(_negocioId, piezaId, escenaId) {
+      const pieza = piezasVigentes(estado.piezas).find((p) => p.id === piezaId);
+      if (!pieza) throw new Error('No encontramos esa imagen. Recarga la página e intenta de nuevo.');
+      if (escenaId === null) {
+        delete pieza.composicion.escena;
+      } else {
+        const escena = estado.escenas.find((e) => e.id === escenaId);
+        if (!escena || escena.estado !== 'lista' || !escena.ruta || escena.producto_id !== pieza.producto_id) {
+          throw new Error('Esa escena no está lista para usarse.');
+        }
+        pieza.composicion.escena = { id: escena.id, ruta: escena.ruta };
+      }
+      emitir();
     },
   };
 }
