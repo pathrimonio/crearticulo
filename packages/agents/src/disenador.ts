@@ -71,10 +71,22 @@ export type PropuestaDeImagen = z.infer<typeof PropuestaDeImagen>;
 export const ORIGENES_DE_PIEZA = ['agente', 'original', 'respaldo', 'sin_foto'] as const;
 export type OrigenDePieza = (typeof ORIGENES_DE_PIEZA)[number];
 
+/** Lo que se muestra al dueño sobre las preferencias usadas en una pieza. */
+export const ResumenDePreferencias = z.object({
+  /** categoria: correcciones de la misma sección; tipo: de todos sus productos o servicios. */
+  alcance: z.enum(['categoria', 'tipo']),
+  categoria: z.string().optional(),
+  tipo: z.enum(TIPOS_DE_OFERTA),
+  correcciones: z.number().int().positive(),
+});
+export type ResumenDePreferencias = z.infer<typeof ResumenDePreferencias>;
+
 export const Composicion = PropuestaDeImagen.extend({
   origen: z.enum(ORIGENES_DE_PIEZA),
   /** Por qué se usó la original o no hay foto, cuando corresponde. */
   motivo: z.string().max(200).optional(),
+  /** Las correcciones anteriores del dueño que el Diseñador tuvo en cuenta, si hubo. */
+  preferencias: ResumenDePreferencias.optional(),
 });
 export type Composicion = z.infer<typeof Composicion>;
 
@@ -107,6 +119,170 @@ export function composicionSinFoto(): Composicion {
 }
 
 // ---------------------------------------------------------------------------
+// Preferencias del dueño por tipo de producto
+// ---------------------------------------------------------------------------
+
+/**
+ * Cada decisión del dueño sobre una pieza deja una corrección guardada, con la
+ * sección (categoría) y el tipo de oferta del producto en ese momento:
+ * - aprobada: aceptó la propuesta del Diseñador;
+ * - original: prefirió su foto original;
+ * - otra: pidió otra versión, con un comentario.
+ * El Diseñador lee las correcciones de la misma sección (o, si no hay, de los
+ * productos o servicios del negocio) como preferencias para la siguiente pieza.
+ */
+export const CLASES_DE_CORRECCION = ['aprobada', 'original', 'otra'] as const;
+export type ClaseDeCorreccion = (typeof CLASES_DE_CORRECCION)[number];
+
+/** Cuántas correcciones, las más recientes del grupo, se resumen. */
+export const CORRECCIONES_POR_GRUPO = 20;
+/** Cuántos comentarios del dueño se le pasan al Diseñador. */
+export const COMENTARIOS_EN_PREFERENCIAS = 5;
+
+export interface CorreccionDeImagen {
+  clase: ClaseDeCorreccion;
+  categoria_id: string | null;
+  tipo_oferta: string;
+  comentario: string | null;
+  /** La composición que el dueño juzgó. */
+  composicion: unknown;
+  created_at: string;
+}
+
+const AjustesPromedio = z.object({
+  cuantas: z.number().int().positive(),
+  zoom: z.number(),
+  ajustes: z.object({ brillo: z.number(), contraste: z.number(), saturacion: z.number(), calidez: z.number() }),
+  fondo: z.string().optional(),
+});
+export type AjustesPromedio = z.infer<typeof AjustesPromedio>;
+
+export const PreferenciasDeImagen = ResumenDePreferencias.extend({
+  aprobadas: z.number().int().nonnegative(),
+  originales: z.number().int().nonnegative(),
+  otras: z.number().int().nonnegative(),
+  /** Lo que pidió al pedir otra versión, lo más reciente primero. */
+  comentarios: z.array(z.string()).max(COMENTARIOS_EN_PREFERENCIAS),
+  /** Promedio de las propuestas que aprobó. */
+  aceptado: AjustesPromedio.optional(),
+  /** Promedio de las propuestas que cambió por la original o pidió rehacer. */
+  rechazado: AjustesPromedio.optional(),
+});
+export type PreferenciasDeImagen = z.infer<typeof PreferenciasDeImagen>;
+
+const redondear = (n: number) => Math.round(n * 100) / 100;
+
+/** Promedio de encuadre y ajustes de varias propuestas del Diseñador, y su fondo más usado. */
+export function promediarPropuestas(composiciones: unknown[]): AjustesPromedio | undefined {
+  const propuestas = composiciones
+    .map((c) => Composicion.safeParse(c))
+    .filter((l) => l.success && l.data.origen === 'agente')
+    .map((l) => l.data!);
+  if (propuestas.length === 0) return undefined;
+  const media = (valor: (p: Composicion) => number) =>
+    redondear(propuestas.reduce((suma, p) => suma + valor(p), 0) / propuestas.length);
+  const veces = new Map<string, number>();
+  for (const p of propuestas) veces.set(p.fondo, (veces.get(p.fondo) ?? 0) + 1);
+  let fondo: string | undefined;
+  for (const [rol, n] of veces) if (!fondo || n > veces.get(fondo)!) fondo = rol;
+  return {
+    cuantas: propuestas.length,
+    zoom: media((p) => p.encuadre.zoom),
+    ajustes: {
+      brillo: media((p) => p.ajustes.brillo),
+      contraste: media((p) => p.ajustes.contraste),
+      saturacion: media((p) => p.ajustes.saturacion),
+      calidez: media((p) => p.ajustes.calidez),
+    },
+    ...(fondo ? { fondo } : {}),
+  };
+}
+
+/**
+ * Resume las correcciones del dueño para un producto: primero las de su misma
+ * sección; si en esa sección todavía no decidió nada, las de todos sus
+ * productos (o servicios). Devuelve null si no hay ninguna.
+ */
+export function resumirPreferencias(
+  correcciones: CorreccionDeImagen[],
+  producto: { tipo?: string | null; categoria_id?: string | null; categoria?: string | null },
+  opciones: { sinComentario?: string | null } = {},
+): PreferenciasDeImagen | null {
+  const tipo = producto.tipo === 'servicio' ? 'servicio' : 'producto';
+  const recientes = [...correcciones].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const deCategoria = producto.categoria_id ? recientes.filter((c) => c.categoria_id === producto.categoria_id) : [];
+  const alcance = deCategoria.length > 0 ? 'categoria' : 'tipo';
+  const grupo = (alcance === 'categoria'
+    ? deCategoria
+    : recientes.filter((c) => (c.tipo_oferta === 'servicio' ? 'servicio' : 'producto') === tipo)
+  ).slice(0, CORRECCIONES_POR_GRUPO);
+  if (grupo.length === 0) return null;
+
+  const omitir = opciones.sinComentario?.trim().toLowerCase();
+  const vistos = new Set<string>();
+  const comentarios: string[] = [];
+  for (const c of grupo) {
+    const comentario = c.clase === 'otra' ? c.comentario?.trim() : '';
+    if (!comentario) continue;
+    const clave = comentario.toLowerCase();
+    if (clave === omitir || vistos.has(clave)) continue;
+    vistos.add(clave);
+    comentarios.push(comentario.slice(0, 300));
+    if (comentarios.length === COMENTARIOS_EN_PREFERENCIAS) break;
+  }
+
+  const cuenta = (clase: ClaseDeCorreccion) => grupo.filter((c) => c.clase === clase).length;
+  const aceptado = promediarPropuestas(grupo.filter((c) => c.clase === 'aprobada').map((c) => c.composicion));
+  const rechazado = promediarPropuestas(grupo.filter((c) => c.clase !== 'aprobada').map((c) => c.composicion));
+  return {
+    alcance,
+    ...(alcance === 'categoria' && producto.categoria ? { categoria: producto.categoria } : {}),
+    tipo,
+    correcciones: grupo.length,
+    aprobadas: cuenta('aprobada'),
+    originales: cuenta('original'),
+    otras: cuenta('otra'),
+    comentarios,
+    ...(aceptado ? { aceptado } : {}),
+    ...(rechazado ? { rechazado } : {}),
+  };
+}
+
+const describirAjustes = (a: AjustesPromedio) =>
+  `zoom ${a.zoom}, brillo ${a.ajustes.brillo}, contraste ${a.ajustes.contraste}, ` +
+  `saturación ${a.ajustes.saturacion}, calidez ${a.ajustes.calidez}` +
+  (a.fondo ? `, fondo más usado: ${a.fondo}` : '');
+
+/** Una línea para el dueño sobre las correcciones que el Diseñador tuvo en cuenta. */
+export function textoDePreferenciasUsadas(p: ResumenDePreferencias): string {
+  const decisiones = p.correcciones === 1 ? 'tu decisión anterior' : `tus ${p.correcciones} decisiones anteriores`;
+  const sobre = p.alcance === 'categoria' && p.categoria
+    ? `en ${p.categoria}`
+    : `en tus ${p.tipo === 'servicio' ? 'servicios' : 'productos'}`;
+  return `Tuvimos en cuenta ${decisiones} ${sobre}.`;
+}
+
+/** Las preferencias como texto para el Diseñador. */
+export function textoDePreferencias(p: PreferenciasDeImagen): string {
+  const deQue = p.alcance === 'categoria'
+    ? `los ${p.tipo === 'servicio' ? 'servicios' : 'productos'} de la sección "${p.categoria ?? 'esta sección'}"`
+    : `todos sus ${p.tipo === 'servicio' ? 'servicios' : 'productos'}`;
+  const lineas = [
+    `Preferencias del dueño para ${deQue}, según sus últimas ${p.correcciones} decisiones sobre imágenes:`,
+    `- Aprobó ${p.aprobadas}, volvió a su foto original ${p.originales} y pidió otra versión ${p.otras}.`,
+  ];
+  if (p.comentarios.length > 0) {
+    lineas.push(`- Lo que pidió antes: ${p.comentarios.map((c) => `"${c}"`).join('; ')}`);
+  }
+  if (p.aceptado) lineas.push(`- Ajustes que aprobó (promedio de ${p.aceptado.cuantas}): ${describirAjustes(p.aceptado)}.`);
+  if (p.rechazado) lineas.push(`- Ajustes que no le gustaron (promedio de ${p.rechazado.cuantas}): ${describirAjustes(p.rechazado)}.`);
+  if (p.originales > p.aprobadas) {
+    lineas.push('- Suele preferir su foto original: haz cambios muy suaves y acerca poco.');
+  }
+  return lineas.join('\n');
+}
+
+// ---------------------------------------------------------------------------
 // Contrato de entrada
 // ---------------------------------------------------------------------------
 
@@ -122,6 +298,8 @@ export const EntradaDisenador = z.object({
   feedback: z.string().optional(),
   /** La propuesta que el dueño pidió cambiar: la nueva tiene que verse distinta. */
   anterior: PropuestaDeImagen.pick({ encuadre: true, ajustes: true, fondo: true }).optional(),
+  /** Lo que el dueño corrigió antes en imágenes del mismo tipo de producto. */
+  preferencias: PreferenciasDeImagen.optional(),
 });
 export type EntradaDisenador = z.infer<typeof EntradaDisenador>;
 
@@ -132,6 +310,7 @@ export function construirEntradaDisenador(datos: {
   feedback?: string | null;
   /** La composición de la pieza que el dueño pidió rehacer. */
   anterior?: unknown;
+  preferencias?: PreferenciasDeImagen | null;
 }): EntradaDisenador {
   const anterior = Composicion.safeParse(datos.anterior);
   return EntradaDisenador.parse({
@@ -145,6 +324,7 @@ export function construirEntradaDisenador(datos: {
     anterior: anterior.success
       ? { encuadre: anterior.data.encuadre, ajustes: anterior.data.ajustes, fondo: anterior.data.fondo }
       : undefined,
+    preferencias: datos.preferencias ?? undefined,
   });
 }
 
@@ -167,6 +347,7 @@ Reglas:
 - En "avisos" pon solo problemas reales: foto borrosa, muy oscura, el producto cortado, otra cosa ocupa el cuadro, hay texto o una marca de agua, o se ve la cara de una persona. Si no hay, deja la lista vacía.
 - Si hay un comentario del dueño sobre la propuesta anterior, atiéndelo, y haz que la nueva se vea distinta a simple vista: cambia el encuadre (zoom o centro), el fondo o los ajustes según lo que pidió. No repitas la propuesta anterior.
 - No puedes cambiar lo que aparece en la foto: no pones otros lugares o paisajes detrás, no agregas ni quitas objetos o personas y no cambias el ángulo de la cámara. Si el comentario pide algo así, haz el cambio posible más cercano y explícalo en "avisos" en una frase: qué no se puede con esta foto y que puede subir una foto que ya lo muestre.
+- Si te paso preferencias del dueño para este tipo de producto, síguelas: repite lo que aprobó, evita lo que no le gustó y atiende lo que pidió antes, mientras tenga sentido para esta foto. El comentario sobre la propuesta anterior manda sobre las preferencias. Si las seguiste, dilo en la nota en pocas palabras.
 - Escribe en español neutro.`;
 
 type PartesVisibles = Pick<PropuestaDeImagen, 'encuadre' | 'ajustes' | 'fondo'>;
@@ -204,6 +385,7 @@ export function mensajeDisenador(entrada: EntradaDisenador): string {
     `Colores que puedes usar de fondo: ${entrada.marca.fondos.map((c) => `${c.rol} ${c.hex}`).join(', ')}`,
     `${entrada.producto.tipo === 'servicio' ? 'Servicio' : 'Producto'}: ${entrada.producto.nombre}`,
     entrada.anterior ? `Tu propuesta anterior, que el dueño pidió cambiar: ${describirPropuesta(entrada.anterior)}` : '',
+    entrada.preferencias ? textoDePreferencias(entrada.preferencias) : '',
     entrada.feedback ? `Comentario del dueño sobre la propuesta anterior: ${entrada.feedback}` : '',
     'La foto va adjunta. Decide el encuadre, los ajustes y el fondo.',
   ].filter(Boolean).join('\n\n');
@@ -247,6 +429,10 @@ export async function disenarPieza(
   // Una propuesta válida pero casi igual a la que el dueño pidió cambiar: se
   // vuelve a pedir, y si no aparece otra mejor se usa con un aviso.
   let casiIgual: PropuestaDeImagen | null = null;
+  // Qué correcciones anteriores tuvo en cuenta, para contárselo al dueño.
+  const preferencias = entrada.preferencias
+    ? { preferencias: ResumenDePreferencias.parse(entrada.preferencias) }
+    : {};
 
   // Un intento y hasta 2 reintentos (HU07 criterio 3). Si la respuesta no
   // cumple, el reintento le dice al modelo qué falló.
@@ -284,14 +470,14 @@ export async function disenarPieza(
         'Cambia de forma que se note el encuadre (zoom o centro), el fondo o los ajustes, según su comentario. Responde solo con el JSON.';
       continue;
     }
-    if (resultado.success) return { composicion: { ...resultado.data, origen: 'agente' }, llamadas };
+    if (resultado.success) return { composicion: { ...resultado.data, origen: 'agente', ...preferencias }, llamadas };
     const errores = describirErrores(resultado.error);
     ultimoError = errores.join('; ');
     correccion = `\n\nTu respuesta anterior no cumplió estas reglas:\n- ${errores.join('\n- ')}\nResponde de nuevo solo con el JSON corregido.`;
   }
   if (casiIgual) {
     const avisos = [...casiIgual.avisos.filter((a) => a !== AVISO_SIN_CAMBIO_VISIBLE), AVISO_SIN_CAMBIO_VISIBLE].slice(-5);
-    return { composicion: { ...casiIgual, avisos, origen: 'agente' }, llamadas, error: ultimoError };
+    return { composicion: { ...casiIgual, avisos, origen: 'agente', ...preferencias }, llamadas, error: ultimoError };
   }
   return {
     composicion: composicionOriginal('respaldo', 'No pudimos analizar la foto, así que la dejamos como la subiste.'),
@@ -352,4 +538,61 @@ export function piezasVigentes<T extends Pick<Pieza, 'producto_id' | 'created_at
 /** Cuántas piezas vigentes faltan decidir. El catálogo solo se arma cuando no queda ninguna (HU09). */
 export function piezasPorDecidir(piezas: Pick<Pieza, 'aprobada'>[]): number {
   return piezas.filter((p) => p.aprobada !== true).length;
+}
+
+/** Una fila para guardar en correcciones_imagen. */
+export interface FilaDeCorreccion {
+  producto_id: string;
+  pieza_id: string;
+  categoria_id: string | null;
+  tipo_oferta: 'producto' | 'servicio';
+  clase: ClaseDeCorreccion;
+  comentario: string | null;
+  composicion: unknown;
+  en_bloque: boolean;
+}
+
+/**
+ * Las correcciones que deja una decisión del dueño. Aprobar o volver a la
+ * original solo dice algo si la pieza era una propuesta del Diseñador; pedir
+ * otra siempre se guarda, porque el comentario dice qué quiere.
+ */
+export function correccionesDeDecision(
+  piezas: { id: string; producto_id: string | null; composicion: unknown }[],
+  productos: { id: string; tipo?: string | null; categoria_id?: string | null }[],
+  clase: ClaseDeCorreccion,
+  opciones: { comentario?: string | null; enBloque?: boolean } = {},
+): FilaDeCorreccion[] {
+  const porId = new Map(productos.map((p) => [p.id, p]));
+  const filas: FilaDeCorreccion[] = [];
+  for (const pieza of piezas) {
+    const producto = pieza.producto_id ? porId.get(pieza.producto_id) : undefined;
+    if (!producto) continue;
+    const lectura = Composicion.safeParse(pieza.composicion);
+    const delAgente = lectura.success && lectura.data.origen === 'agente';
+    if (clase !== 'otra' && !delAgente) continue;
+    const comentario = clase === 'otra' ? opciones.comentario?.trim() || null : null;
+    if (clase === 'otra' && !comentario) continue;
+    filas.push({
+      producto_id: producto.id,
+      pieza_id: pieza.id,
+      categoria_id: producto.categoria_id ?? null,
+      tipo_oferta: producto.tipo === 'servicio' ? 'servicio' : 'producto',
+      clase,
+      comentario,
+      composicion: pieza.composicion,
+      en_bloque: opciones.enBloque ?? false,
+    });
+  }
+  return filas;
+}
+
+/** La sección vigente de cada producto: la de la versión más nueva de su ficha. */
+export function categoriaVigente(fichas: { producto_id: string; version: number; categoria_id: string | null }[]): Map<string, string | null> {
+  const ultima = new Map<string, { version: number; categoria_id: string | null }>();
+  for (const f of fichas) {
+    const actual = ultima.get(f.producto_id);
+    if (!actual || f.version > actual.version) ultima.set(f.producto_id, f);
+  }
+  return new Map([...ultima].map(([id, f]) => [id, f.categoria_id]));
 }

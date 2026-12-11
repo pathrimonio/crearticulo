@@ -3,8 +3,11 @@
 // aprobaciones (solo inserción) y mueve la máquina de estados.
 import { z } from 'zod';
 import {
+  categoriaVigente,
+  type ClaseDeCorreccion,
   composicionOriginal,
   Composicion,
+  correccionesDeDecision,
   describirErrores,
   edicionManualDisponible,
   ErrorDeTransicion,
@@ -126,6 +129,43 @@ async function piezasRehaciendose(db: ReturnType<typeof supabaseServicio>, ejecu
   return count ?? 0;
 }
 
+/**
+ * Guarda lo que el dueño decidió sobre una o varias piezas, con la sección y
+ * el tipo de cada producto, para que el Diseñador lo use como preferencia en
+ * las siguientes imágenes del mismo tipo. Si no se puede guardar, la decisión
+ * del dueño sigue valiendo: solo se pierde esa preferencia.
+ */
+async function guardarCorrecciones(
+  db: ReturnType<typeof supabaseServicio>,
+  negocioId: string,
+  piezas: FilaPieza[],
+  clase: ClaseDeCorreccion,
+  opciones: { comentario?: string; enBloque?: boolean } = {},
+): Promise<void> {
+  try {
+    const ids = [...new Set(piezas.map((p) => p.producto_id).filter((id): id is string => !!id))];
+    if (ids.length === 0) return;
+    const [{ data: productos, error: e1 }, { data: fichas, error: e2 }] = await Promise.all([
+      db.from('productos').select('id, tipo').in('id', ids),
+      db.from('fichas').select('producto_id, version, categoria_id').in('producto_id', ids),
+    ]);
+    if (e1 || e2) throw e1 ?? e2;
+    const categorias = categoriaVigente(fichas ?? []);
+    const filas = correccionesDeDecision(
+      piezas,
+      (productos ?? []).map((p) => ({ ...p, categoria_id: categorias.get(p.id) ?? null })),
+      clase,
+      opciones,
+    );
+    if (filas.length === 0) return;
+    const { error: e3 } = await db.from('correcciones_imagen')
+      .insert(filas.map((fila) => ({ negocio_id: negocioId, ...fila })));
+    if (e3) throw e3;
+  } catch (e) {
+    console.error('No se pudo guardar la corrección de imagen', e);
+  }
+}
+
 /** HU09: aprobar, volver a la foto original o pedir otra pieza para un producto. */
 async function decidirPieza(
   db: ReturnType<typeof supabaseServicio>,
@@ -148,6 +188,7 @@ async function decidirPieza(
       negocio_id: negocioId, entidad: 'pieza', entidad_id: pieza.id, decision: 'aprobada',
     });
     if (e2) throw e2;
+    await guardarCorrecciones(db, negocioId, [pieza], 'aprobada');
     return json({ pieza_id: pieza.id, aprobada: true });
   }
 
@@ -165,6 +206,7 @@ async function decidirPieza(
       negocio_id: negocioId, entidad: 'pieza', entidad_id: nueva.id, decision: 'restaurada',
     });
     if (e2) throw e2;
+    await guardarCorrecciones(db, negocioId, [pieza], 'original');
     return json({ pieza_id: nueva.id, aprobada: true });
   }
 
@@ -179,6 +221,8 @@ async function decidirPieza(
   if (e1) throw e1;
   const { error: e2 } = await db.from('piezas').update({ aprobada: false }).eq('id', pieza.id);
   if (e2) throw e2;
+  // Antes de encolar al Diseñador, para que ya cuente con este comentario.
+  await guardarCorrecciones(db, negocioId, [pieza], 'otra', { comentario });
   return json({ estado: await aplicarEvento(db, negocioId, evento), rehaciendo: pieza.producto_id });
 }
 
@@ -293,6 +337,7 @@ Deno.serve(async (req) => {
           negocio_id: negocio.id, entidad: 'pieza', entidad_id: p.id, decision: 'aprobada',
         })));
         if (e2) throw e2;
+        await guardarCorrecciones(db, negocio.id, pendientes, 'aprobada', { enBloque: true });
         return json({ aprobadas: pendientes.length });
       }
 
