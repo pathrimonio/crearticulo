@@ -37,7 +37,7 @@ También aplicada el 2026-12-11 (versión `20261211120127`):
 ya existían quedaron como producto.
 
 Qué crea:
-- El schema `crearticulo` con 16 tablas, todas con RLS.
+- El schema `crearticulo` con 17 tablas, todas con RLS.
 - Funciones auxiliares solo dentro de `crearticulo`.
 - El bucket privado `crearticulo-fotos` (JPG, PNG y HEIC de hasta 10 MB) y dos
   políticas en `storage.objects` que solo miran ese bucket.
@@ -46,6 +46,11 @@ Qué crea:
 - Iteración 3 (`20261211163741_crearticulo_imagenes.sql`, aplicada): la columna
   `piezas.composicion` (encuadre, luz, color y fondo de cada imagen), dos
   índices, la plantilla `catalogo-producto` y `piezas` en Realtime.
+- Correcciones de imagen (`20261211171953_crearticulo_correcciones_imagen.sql`,
+  aplicada): la tabla `correcciones_imagen`. Cada vez que el dueño aprueba
+  una imagen, vuelve a su foto original o pide otra con un comentario, queda
+  una fila con la sección y el tipo del producto. El dueño solo la lee; la
+  escribe el coordinador.
 
 Qué no toca: nada del schema `public`, ni los buckets del portal, ni el alta de
 usuarios (no hay disparadores en `auth.users`). Las pruebas de `tests/db`
@@ -77,6 +82,13 @@ original, pedir otra con un comentario, aprobar todas y dar por revisadas las
 imágenes). El Diseñador no genera ni edita píxeles: la foto original queda
 igual y la plantilla aplica el encuadre y los ajustes con CSS. Quitar el fondo
 de la foto necesitaría un servicio de pago y queda fuera hasta aprobar su costo.
+
+Correcciones por tipo de producto: el coordinador guarda cada decisión del
+dueño sobre una imagen en `correcciones_imagen`, y el Diseñador lee las de la
+misma sección (o, si no hay, las de todos sus productos o servicios) como
+preferencias para las siguientes imágenes. Al desplegarlas: aplicar la
+migración, publicar `crearticulo-disenador` y volver a publicar el coordinador.
+Primero la migración: sin la tabla, el Diseñador nuevo falla al leerla.
 
 La iteración 4 no cambia la base: `piezas.pie_publicacion` y `exportaciones` ya
 estaban en la primera migración. Al desplegarla hay que publicar
@@ -121,11 +133,53 @@ el cuerpo `{"prueba": true}`. La respuesta trae `ok`, el modelo usado y cuántos
 colores propuso. Si falla, trae el error de Gemini (por ejemplo, una clave
 inválida o una cuota agotada).
 
-## 4. Auth: enlace mágico
+## 4. Auth: correo y contraseña
 
-En **Authentication → URL Configuration → Redirect URLs**, agregar la dirección
-de la web de Crearticulo en Vercel (y `http://localhost:5173` para desarrollo).
-La Site URL del portal se deja como está.
+Por ahora la pantalla de ingreso ofrece solo **correo y contraseña**: entrar,
+crear cuenta (8 caracteres como mínimo) y "¿Olvidaste tu contraseña?". El portal
+ya usa este proveedor, así que funciona sin cambios. Quien antes entraba con
+enlace puede elegir una contraseña desde "¿Olvidaste tu contraseña?". Si
+"Confirm email" está activo, al crear la cuenta llega un correo para
+confirmarla.
+
+**Continuar con Google** y el **enlace por correo** están programados pero
+apagados en `CAMINOS_DE_INGRESO` (`apps/web/src/servicio/acceso.ts`). Para
+volver a mostrarlos, cambiar a `true` y publicar. Google además aparece solo
+cuando el proveedor está activo en Supabase (la web lee `/auth/v1/settings`).
+
+Los correos de confirmación y de recuperación usan las plantillas del proyecto
+del portal (Authentication → Emails).
+
+### Pasos en el panel (los hace el dueño del proyecto)
+
+1. **Redirect URLs (necesario ya).** En Supabase, **Authentication → URL
+   Configuration → Redirect URLs**, agregar `https://crearticulo.vercel.app/**`
+   (y `http://localhost:5173/**` para desarrollo). La Site URL del portal se
+   deja como está. Sin esto, los correos de confirmación y de recuperación de
+   contraseña devuelven al portal en vez de a Crearticulo.
+
+Solo cuando se encienda Google:
+
+2. **Credenciales de Google.** En Google Cloud Console:
+   1. **APIs & Services → OAuth consent screen**: tipo External, nombre
+      Crearticulo, correo de soporte. Alcances: `openid`, `email`, `profile`
+      (no piden verificación). Al terminar, **Publish app** para que entre
+      cualquier cuenta y no solo las de prueba.
+   2. **Credentials → Create credentials → OAuth client ID**, tipo Web
+      application.
+      - Authorized JavaScript origins: `https://crearticulo.vercel.app`
+      - Authorized redirect URIs:
+        `https://bdwaxgeahswmaylyxjon.supabase.co/auth/v1/callback`
+   3. Copiar el Client ID y el Client secret.
+3. **Proveedor Google en Supabase.** **Authentication → Sign In / Providers →
+   Google**: activarlo y pegar el Client ID y el Client secret. Guardar.
+4. Poner `google: true` en `CAMINOS_DE_INGRESO` y publicar: el botón
+   "Continuar con Google" aparece. El portal no cambia: no tiene botón de Google.
+
+Mientras tanto, para probar la pantalla sin Supabase: `/?ingreso` en modo demo
+(`?ingreso=confirmar` simula la confirmación de correo, `?ingreso=nueva` el
+enlace para cambiar la contraseña y `?ingreso=todo` muestra también Google y el
+enlace).
 
 ## 5. Vercel (proyecto gratuito)
 

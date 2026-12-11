@@ -1,17 +1,29 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AltaNegocio, Composicion, fichasVigentes, piesDelPaso, piezasVigentes, type EstadoCoordinador, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
- * Servicio real: Supabase (Auth con enlace mágico, Postgres con RLS, Storage
+ * Servicio real: Supabase (Auth con Google, contraseña o enlace mágico, Postgres con RLS, Storage
  * para las fotos y Realtime para el avance) y la Edge Function coordinador.
  */
 const SCHEMA = 'crearticulo';
 const BUCKET = 'crearticulo-fotos';
 
 export function crearServicioSupabase(url: string, claveAnonima: string): Servicio {
+  // Al volver de Google o de un enlace del correo, Supabase limpia la dirección: se lee antes.
+  const retorno = leerRetorno(window.location.hash, window.location.search);
+  let recuperacion = retorno.recuperacion;
   // Crearticulo vive en el schema "crearticulo" del proyecto del portal y usa sus mismas cuentas.
   const db: SupabaseClient<any, any, any> = createClient(url, claveAnonima, { db: { schema: SCHEMA } });
+  db.auth.onAuthStateChange((evento) => {
+    if (evento === 'PASSWORD_RECOVERY') recuperacion = true;
+  });
+  let opciones: Promise<OpcionesDeIngreso> | null = null;
+  const volverAqui = () => window.location.origin;
+  const falla = (error: unknown): never => {
+    throw new Error(traducirErrorDeAcceso(error));
+  };
 
   // Fichas y categorías no se publican por Realtime: cada ficha nueva del
   // Redactor llega junto con el cambio de su paso, y tras una edición del
@@ -105,9 +117,48 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       await db.from('perfiles').upsert({ usuario_id: usuario.id }, { onConflict: 'usuario_id', ignoreDuplicates: true });
       return usuario.email ?? null;
     },
+    opcionesDeIngreso() {
+      // Ajustes públicos de Auth: el botón de Google aparece solo cuando el proveedor está activo.
+      opciones ??= fetch(`${url}/auth/v1/settings`, { headers: { apikey: claveAnonima } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((ajustes) => (ajustes ? leerAjustesDeAuth(ajustes) : OPCIONES_POR_DEFECTO))
+        .catch(() => OPCIONES_POR_DEFECTO);
+      return opciones;
+    },
     async enviarEnlace(correo) {
-      const { error } = await db.auth.signInWithOtp({ email: correo, options: { emailRedirectTo: window.location.origin } });
-      if (error) throw error;
+      const { error } = await db.auth.signInWithOtp({ email: correo, options: { emailRedirectTo: volverAqui() } });
+      if (error) falla(error);
+    },
+    async entrarConGoogle() {
+      const { error } = await db.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: volverAqui() } });
+      if (error) falla(error);
+    },
+    async entrarConContrasena(correo, contrasena) {
+      const { error } = await db.auth.signInWithPassword({ email: correo, password: contrasena });
+      if (error) falla(error);
+    },
+    async crearCuenta(correo, contrasena) {
+      const { data, error } = await db.auth.signUp({ email: correo, password: contrasena, options: { emailRedirectTo: volverAqui() } });
+      if (error) falla(error);
+      // Con la confirmación de correo activa, Supabase no avisa que el correo ya existe:
+      // devuelve un usuario sin identidades.
+      if (data.user && data.user.identities?.length === 0) falla({ code: 'user_already_exists' });
+      return data.session ? 'dentro' : 'confirmar_correo';
+    },
+    async recuperarContrasena(correo) {
+      const { error } = await db.auth.resetPasswordForEmail(correo, { redirectTo: volverAqui() });
+      if (error) falla(error);
+    },
+    pideNuevaContrasena() {
+      return recuperacion;
+    },
+    async cambiarContrasena(contrasena) {
+      const { error } = await db.auth.updateUser({ password: contrasena });
+      if (error) falla(error);
+      recuperacion = false;
+    },
+    avisoAlVolver() {
+      return retorno.error;
     },
     async salir() {
       await db.auth.signOut();

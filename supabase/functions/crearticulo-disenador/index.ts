@@ -4,9 +4,12 @@
 // fondo de la marca. La foto original no se modifica nunca.
 import {
   aBase64,
+  categoriaVigente,
   composicionOriginal,
+  type CorreccionDeImagen,
   construirEntradaDisenador,
   disenarPieza,
+  resumirPreferencias,
   TAMANO_MAXIMO_PARA_ANALIZAR,
   tipoDeImagen,
   type Composicion,
@@ -44,6 +47,8 @@ Deno.serve(async (req) => {
       { data: producto, error: e3 },
       { data: marca, error: e4 },
       { data: fotos, error: e5 },
+      { data: fichas, error: e8 },
+      { data: correcciones, error: e9 },
     ] = await Promise.all([
       db.from('pasos_agente').select('entrada').eq('id', paso.id).single(),
       db.from('negocios').select('nombre, rubro').eq('id', paso.negocio_id).single(),
@@ -52,14 +57,43 @@ Deno.serve(async (req) => {
         .order('version', { ascending: false }).limit(1).single(),
       db.from('fotos').select('id, ruta').eq('producto_id', productoId).eq('tipo', 'original')
         .order('created_at', { ascending: true }).limit(1),
+      db.from('fichas').select('producto_id, version, categoria_id').eq('producto_id', productoId),
+      // Lo que el dueño corrigió antes en sus imágenes: las más recientes alcanzan.
+      db.from('correcciones_imagen').select('clase, categoria_id, tipo_oferta, comentario, composicion, created_at')
+        .eq('negocio_id', paso.negocio_id).order('created_at', { ascending: false }).limit(200),
     ]);
-    if (e1 || e2 || e3 || e4 || e5) throw e1 ?? e2 ?? e3 ?? e4 ?? e5;
+    if (e1 || e2 || e3 || e4 || e5 || e8 || e9) throw e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e8 ?? e9;
+
+    const feedback = (datosPaso.entrada as { feedback?: string } | null)?.feedback ?? null;
+    const categoriaId = categoriaVigente(fichas ?? []).get(productoId) ?? null;
+    let categoria: string | null = null;
+    if (categoriaId) {
+      const { data } = await db.from('categorias').select('nombre').eq('id', categoriaId).maybeSingle();
+      categoria = data?.nombre ?? null;
+    }
+    const preferencias = resumirPreferencias(
+      (correcciones ?? []) as CorreccionDeImagen[],
+      { tipo: producto.tipo, categoria_id: categoriaId, categoria },
+      { sinComentario: feedback },
+    );
+
+    // Si el dueño pidió otra, la última pieza del producto es la que no le gustó:
+    // el Diseñador la recibe para proponer algo que se vea distinto.
+    let anterior: unknown = null;
+    if (feedback) {
+      const { data: previas, error: e10 } = await db.from('piezas').select('composicion')
+        .eq('producto_id', productoId).order('created_at', { ascending: false }).limit(1);
+      if (e10) throw e10;
+      anterior = previas?.[0]?.composicion ?? null;
+    }
 
     const entrada = construirEntradaDisenador({
       negocio,
       marca: { estilo: marca.estilo, paleta: marca.paleta as { rol: string; hex: string }[] },
       producto,
-      feedback: (datosPaso.entrada as { feedback?: string } | null)?.feedback ?? null,
+      feedback,
+      anterior,
+      preferencias,
     });
 
     const foto = fotos?.[0] ?? null;
@@ -99,6 +133,7 @@ Deno.serve(async (req) => {
 
     await terminarPaso(db, paso, 'disenador', {
       pieza_id: pieza.id, origen: composicion.origen, llamadas, ...(aviso ? { aviso } : {}),
+      ...(preferencias ? { preferencias: preferencias.correcciones } : {}),
     });
     return json({ ok: true, pieza_id: pieza.id, origen: composicion.origen });
   } catch (e) {

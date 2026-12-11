@@ -11,6 +11,8 @@ import {
   piezasVigentes,
   PropuestaDeImagen,
   REINTENTOS_DE_IMAGEN,
+  AVISO_SIN_CAMBIO_VISIBLE,
+  seNotaElCambio,
   tipoDeImagen,
   type ClienteModelo,
 } from '../src/index.ts';
@@ -104,6 +106,61 @@ describe('HU07: el Diseñador propone cómo mostrar cada foto', () => {
     const cliente = clienteGrabado([texto(grabadas.disenador.rehecha)]);
     await disenarPieza(entradaDe(0, 'Que se vea la torta entera'), imagen, cliente);
     expect(cliente.peticiones[0]!.mensaje).toContain('Comentario del dueño sobre la propuesta anterior: Que se vea la torta entera');
+  });
+
+  describe('HU09: pedir otra da una imagen que se nota distinta', () => {
+    const anterior = Composicion.parse({ ...grabadas.disenador.piezas[0], origen: 'agente' });
+    const rehacer = () => construirEntradaDisenador({
+      negocio: demo.negocio, marca: respuestas.v1, producto: demo.productos[0]!,
+      feedback: 'Que se vea la torta entera', anterior,
+    });
+    const casiIgual = Composicion.parse({
+      ...anterior,
+      ajustes: { ...anterior.ajustes, saturacion: anterior.ajustes.saturacion + 0.05 },
+      nota: 'Casi lo mismo.',
+    });
+
+    it('el modelo recibe la propuesta que el dueño pidió cambiar', async () => {
+      const cliente = clienteGrabado([texto(grabadas.disenador.rehecha)]);
+      await disenarPieza(rehacer(), imagen, cliente);
+      expect(cliente.peticiones[0]!.mensaje).toContain('Tu propuesta anterior, que el dueño pidió cambiar: zoom 1.3');
+      expect(cliente.peticiones[0]!.sistema).toContain('No puedes cambiar lo que aparece en la foto');
+    });
+
+    it('si la propuesta es casi igual a la anterior, la vuelve a pedir', async () => {
+      const cliente = clienteGrabado([texto(casiIgual), texto(grabadas.disenador.rehecha)]);
+      const { composicion, llamadas } = await disenarPieza(rehacer(), imagen, cliente);
+      expect(llamadas).toBe(2);
+      expect(cliente.peticiones[1]!.mensaje).toContain('se ve casi igual a la propuesta que el dueño pidió cambiar');
+      expect(seNotaElCambio(composicion, anterior)).toBe(true);
+    });
+
+    it('si nunca se nota el cambio, usa la última propuesta y avisa al dueño', async () => {
+      const respuestasIguales = Array.from({ length: REINTENTOS_DE_IMAGEN + 1 }, () => texto(casiIgual));
+      const { composicion, llamadas } = await disenarPieza(rehacer(), imagen, clienteGrabado(respuestasIguales));
+      expect(llamadas).toBe(REINTENTOS_DE_IMAGEN + 1);
+      expect(composicion.origen).toBe('agente');
+      expect(composicion.avisos).toContain(AVISO_SIN_CAMBIO_VISIBLE);
+    });
+
+    it('sin pieza anterior no exige diferencia', async () => {
+      const cliente = clienteGrabado([texto(casiIgual)]);
+      const { llamadas } = await disenarPieza(entradaDe(0, 'Más luz'), imagen, cliente);
+      expect(llamadas).toBe(1);
+    });
+
+    it('una composición anterior que no es válida se ignora', () => {
+      const entrada = construirEntradaDisenador({
+        negocio: demo.negocio, marca: respuestas.v1, producto: demo.productos[0]!, feedback: 'x', anterior: { origen: 'agente' },
+      });
+      expect(entrada.anterior).toBeUndefined();
+    });
+
+    it('cambiar el fondo o acercar se nota; un retoque mínimo no', () => {
+      expect(seNotaElCambio({ ...anterior, fondo: 'primario' }, anterior)).toBe(true);
+      expect(seNotaElCambio({ ...anterior, encuadre: { ...anterior.encuadre, zoom: anterior.encuadre.zoom + 0.2 } }, anterior)).toBe(true);
+      expect(seNotaElCambio(casiIgual, anterior)).toBe(false);
+    });
   });
 
   it('una entrada sin colores de fondo no es válida', async () => {
