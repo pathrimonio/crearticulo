@@ -6,9 +6,17 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => localStorage.clear());
 });
 
+test('por ahora la pantalla ofrece solo correo y contraseña', async ({ page }) => {
+  await page.goto('/?ingreso');
+  await expect(page.getByLabel('Contraseña')).toBeVisible();
+  await expect(page.getByRole('button', { name: '¿No tienes cuenta? Créala' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '¿Olvidaste tu contraseña?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continuar con Google' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Prefiero recibir un enlace por correo' })).toHaveCount(0);
+});
+
 test('crear cuenta con contraseña lleva al alta del negocio', async ({ page }) => {
   await page.goto('/?ingreso&velocidad=rapida');
-  await expect(page.getByRole('button', { name: 'Continuar con Google' })).toBeVisible();
   await page.getByRole('button', { name: '¿No tienes cuenta? Créala' }).click();
   await page.getByLabel('Tu correo').fill('ana@correo.pe');
   await page.getByLabel('Contraseña', { exact: true }).fill('corta');
@@ -29,14 +37,15 @@ test('entrar con una contraseña equivocada se explica en español', async ({ pa
   await expect(page.getByRole('alert')).toHaveText('El correo o la contraseña no son correctos.');
 });
 
+// Google y el enlace están apagados; ?ingreso=todo los enciende para seguir probando su código.
 test('continuar con Google entra a la cuenta', async ({ page }) => {
-  await page.goto('/?ingreso');
+  await page.goto('/?ingreso=todo');
   await page.getByRole('button', { name: 'Continuar con Google' }).click();
   await expect(page.getByLabel('Nombre del negocio')).toBeVisible();
 });
 
-test('recuperar la contraseña y el enlace por correo siguen disponibles', async ({ page }) => {
-  await page.goto('/?ingreso');
+test('recuperar la contraseña y, encendido, el enlace por correo', async ({ page }) => {
+  await page.goto('/?ingreso=todo');
   await page.getByRole('button', { name: '¿Olvidaste tu contraseña?' }).click();
   await page.getByLabel('Tu correo').fill('ana@correo.pe');
   await page.getByRole('button', { name: 'Enviarme el enlace' }).click();

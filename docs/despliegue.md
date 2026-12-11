@@ -121,30 +121,33 @@ el cuerpo `{"prueba": true}`. La respuesta trae `ok`, el modelo usado y cuántos
 colores propuso. Si falla, trae el error de Gemini (por ejemplo, una clave
 inválida o una cuota agotada).
 
-## 4. Auth: Google, contraseña y enlace por correo
+## 4. Auth: correo y contraseña
 
-La pantalla de ingreso ofrece tres caminos, todos con las cuentas del portal:
+Por ahora la pantalla de ingreso ofrece solo **correo y contraseña**: entrar,
+crear cuenta (8 caracteres como mínimo) y "¿Olvidaste tu contraseña?". El portal
+ya usa este proveedor, así que funciona sin cambios. Quien antes entraba con
+enlace puede elegir una contraseña desde "¿Olvidaste tu contraseña?". Si
+"Confirm email" está activo, al crear la cuenta llega un correo para
+confirmarla.
 
-- **Continuar con Google.** El botón aparece solo cuando el proveedor Google está
-  activo en Supabase: la web lee los ajustes públicos de Auth
-  (`/auth/v1/settings`) al abrir. No hace falta volver a publicar la web al
-  activarlo.
-- **Correo y contraseña**: entrar, crear cuenta (8 caracteres como mínimo) y
-  recuperar la contraseña. El portal ya usa este proveedor, así que funciona sin
-  cambios. Quien antes entraba con enlace puede elegir una contraseña desde
-  "¿Olvidaste tu contraseña?". Si "Confirm email" está activo, al crear la cuenta
-  llega un correo para confirmarla.
-- **Enlace por correo**, como respaldo.
+**Continuar con Google** y el **enlace por correo** están programados pero
+apagados en `CAMINOS_DE_INGRESO` (`apps/web/src/servicio/acceso.ts`). Para
+volver a mostrarlos, cambiar a `true` y publicar. Google además aparece solo
+cuando el proveedor está activo en Supabase (la web lee `/auth/v1/settings`).
 
 Los correos de confirmación y de recuperación usan las plantillas del proyecto
 del portal (Authentication → Emails).
 
 ### Pasos en el panel (los hace el dueño del proyecto)
 
-1. **Redirect URLs.** En Supabase, **Authentication → URL Configuration →
-   Redirect URLs**, agregar `https://crearticulo.vercel.app/**` (y
-   `http://localhost:5173/**` para desarrollo). La Site URL del portal se deja
-   como está. Sin esto, Google, la recuperación y el enlace devuelven al portal.
+1. **Redirect URLs (necesario ya).** En Supabase, **Authentication → URL
+   Configuration → Redirect URLs**, agregar `https://crearticulo.vercel.app/**`
+   (y `http://localhost:5173/**` para desarrollo). La Site URL del portal se
+   deja como está. Sin esto, los correos de confirmación y de recuperación de
+   contraseña devuelven al portal en vez de a Crearticulo.
+
+Solo cuando se encienda Google:
+
 2. **Credenciales de Google.** En Google Cloud Console:
    1. **APIs & Services → OAuth consent screen**: tipo External, nombre
       Crearticulo, correo de soporte. Alcances: `openid`, `email`, `profile`
@@ -158,12 +161,13 @@ del portal (Authentication → Emails).
    3. Copiar el Client ID y el Client secret.
 3. **Proveedor Google en Supabase.** **Authentication → Sign In / Providers →
    Google**: activarlo y pegar el Client ID y el Client secret. Guardar.
-4. Abrir `https://crearticulo.vercel.app`: el botón "Continuar con Google" ya
-   aparece. El portal no cambia: no tiene botón de Google.
+4. Poner `google: true` en `CAMINOS_DE_INGRESO` y publicar: el botón
+   "Continuar con Google" aparece. El portal no cambia: no tiene botón de Google.
 
 Mientras tanto, para probar la pantalla sin Supabase: `/?ingreso` en modo demo
-(`?ingreso=confirmar` simula la confirmación de correo y `?ingreso=nueva` el
-enlace para cambiar la contraseña).
+(`?ingreso=confirmar` simula la confirmación de correo, `?ingreso=nueva` el
+enlace para cambiar la contraseña y `?ingreso=todo` muestra también Google y el
+enlace).
 
 ## 5. Vercel (proyecto gratuito)
 
