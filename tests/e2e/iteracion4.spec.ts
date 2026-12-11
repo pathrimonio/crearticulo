@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
 import { strFromU8, unzipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
-import { abrirFicha, abrirPestana } from './ayudas.ts';
+import { abrirFicha, abrirPestana, esperarPestana } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
 const PNG = Buffer.from(
@@ -168,6 +168,11 @@ test('HU10 y US-CRE-16: el Revisor avisa lo que falta confirmar antes de descarg
   await expect(revision).toContainText('antes de compartir');
   await expect(revision).toContainText('que escribimos sin que tú lo dijeras');
   await expect(revision.getByText('Revisar', { exact: true }).first()).toBeVisible();
+
+  // "Corrígelo en su ficha" lleva al catálogo con esa ficha abierta.
+  await revision.getByRole('link', { name: 'Corrígelo en su ficha' }).first().click();
+  await esperarPestana(page, 'Catálogo');
+  await expect(page.getByRole('dialog', { name: /^Ficha completa de / }).getByRole('note', { name: 'Por confirmar' })).toBeVisible();
 });
 
 test('US-CRE-17: con el catálogo armado, el dueño quita un producto de las descargas y lo vuelve a agregar', async ({ page }) => {

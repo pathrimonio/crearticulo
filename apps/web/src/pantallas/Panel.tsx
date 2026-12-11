@@ -129,6 +129,16 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     faseAnterior.current = enCurso;
     setElegida(null);
   }, [enCurso]);
+  // Los enlaces al catálogo o a una ficha (como los de la revisión antes de compartir) abren la pestaña del catálogo.
+  useEffect(() => {
+    const alCambiarDireccion = () => {
+      const destino = window.location.hash;
+      if (destino === '#catalogo' || destino.startsWith('#ficha-')) setElegida('catalogo');
+      if (destino === '#catalogo') history.replaceState(null, '', window.location.pathname + window.location.search);
+    };
+    window.addEventListener('hashchange', alCambiarDireccion);
+    return () => window.removeEventListener('hashchange', alCambiarDireccion);
+  }, []);
   const resumen = resumirAvance(situacion.ejecucion, situacion.pasos);
   const disponible: Record<Seccion, boolean> = {
     marca: situacion.marcas.length > 0,

@@ -1,6 +1,6 @@
 import type { Observacion } from '@crearticulo/templates/descargas';
 
-/** Lo que se corrige en la ficha del producto, en el catálogo de más abajo. */
+/** Lo que se corrige en la ficha del producto: el enlace abre el catálogo con esa ficha. */
 const SE_CORRIGE_EN_LA_FICHA = new Set<Observacion['tipo']>(['precio_en_texto', 'nombre_repetido', 'por_confirmar']);
 
 /**
@@ -32,7 +32,7 @@ export function RevisionDelCatalogo({ observaciones }: { observaciones: Observac
               <span className="min-w-0 flex-1">
                 {o.mensaje}
                 {SE_CORRIGE_EN_LA_FICHA.has(o.tipo) && (
-                  <> <a href="#catalogo" className="font-medium underline decoration-stone-400 underline-offset-4 hover:decoration-stone-900">Corrígelo en su ficha</a></>
+                  <> <a href={o.producto_id ? `#ficha-${o.producto_id}` : '#catalogo'} className="font-medium underline decoration-stone-400 underline-offset-4 hover:decoration-stone-900">Corrígelo en su ficha</a></>
                 )}
               </span>
             </li>

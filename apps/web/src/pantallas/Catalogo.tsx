@@ -442,7 +442,7 @@ function HojaDeFicha({ nombre, alCerrar, children }: { nombre: string; alCerrar:
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.close();
       }}
-      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl p-0 shadow-2xl backdrop:bg-stone-950/60 backdrop:backdrop-blur-sm sm:m-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-3xl"
+      className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl p-0 shadow-2xl backdrop:bg-stone-950/60 backdrop:backdrop-blur-sm sm:inset-0 sm:m-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-3xl"
       style={{ background: 'var(--color-fondo)', color: 'var(--color-texto)' }}
     >
       <div className="flex max-h-[92dvh] flex-col sm:max-h-[90dvh]">
@@ -560,6 +560,18 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
     </ul>
   );
   const fichaAbierta = catalogo.fichas.find((f) => f.producto_id === abierta);
+  // Un enlace a "#ficha-<producto>" (por ejemplo, desde la revisión antes de compartir) abre esa ficha.
+  useEffect(() => {
+    const alCambiarDireccion = () => {
+      const pedida = /^#ficha-(.+)$/.exec(window.location.hash)?.[1];
+      if (!pedida) return;
+      setAbierta(decodeURIComponent(pedida));
+      // Se limpia después, para que el panel también lea el enlace y abra la pestaña del catálogo.
+      setTimeout(() => history.replaceState(null, '', window.location.pathname + window.location.search), 0);
+    };
+    window.addEventListener('hashchange', alCambiarDireccion);
+    return () => window.removeEventListener('hashchange', alCambiarDireccion);
+  }, []);
   // Si la ficha abierta sale del catálogo (por ejemplo, al quitarla), la hoja se cierra y no vuelve a abrirse sola.
   useEffect(() => {
     if (abierta && !fichaAbierta) setAbierta(null);
