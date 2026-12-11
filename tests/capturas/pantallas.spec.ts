@@ -251,8 +251,11 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 800], ['celular',
     await torta.scrollIntoViewIfNeeded();
     const sufijo = dispositivo === 'escritorio' ? '' : '-en-celular';
     await capturar(page, `FIA-5-04-elegir-fondo${sufijo}`);
-    await torta.getByRole('button', { name: 'Guardar este fondo' }).click();
-    await expect(torta.getByRole('button', { name: 'Cambiar fondo' })).toBeVisible();
+    await torta.getByRole('slider', { name: 'Tamaño' }).fill('120');
+    await torta.getByRole('button', { name: 'Mover a la derecha' }).click();
+    await capturar(page, `FIA-5-05-mover-y-tamano${sufijo}`);
+    await torta.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(torta.getByRole('button', { name: 'Ajustar fondo y tamaño' })).toBeVisible();
     await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
     const descargas = page.getByRole('region', { name: 'Descargas' });

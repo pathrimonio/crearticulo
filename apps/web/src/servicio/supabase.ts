@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, Composicion, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, Composicion, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { Catalogo, CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
@@ -346,7 +346,8 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
           metodo = cambio.metodo ?? 'modelo';
         }
         if (!ruta) throw new Error('Primero recorta la foto del producto.');
-        composicion = { ...actual, recorte: { ruta, fondo: cambio.fondo, metodo } };
+        const posicion = posicionAGuardar(cambio.posicion ?? (cambio.png ? undefined : actual.recorte?.posicion));
+        composicion = { ...actual, recorte: { ruta, fondo: cambio.fondo, metodo, ...(posicion ? { posicion } : {}) } };
       }
       const { error: e2 } = await db.from('piezas').update({ composicion }).eq('id', piezaId);
       if (e2) throw new Error('No pudimos guardar el fondo. Intenta de nuevo.');

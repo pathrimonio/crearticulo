@@ -1,5 +1,5 @@
 import type { Acceso } from './acceso.ts';
-import type { AltaNegocio, FondoDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -53,8 +53,12 @@ export interface PiezaGuardada {
   recorte_url?: string | null;
 }
 
-/** Recortar el producto de una pieza, cambiarle el fondo de marca o quitar el recorte (null). */
-export type CambioDeRecorte = { png?: Blob; metodo?: 'modelo' | 'rapido'; fondo: FondoDeRecorte } | null;
+/**
+ * Recortar el producto de una pieza, cambiarle el fondo de marca, moverlo o
+ * cambiarle el tamaño, o quitar el recorte (null). Sin posición se conserva la
+ * que tenía; un recorte nuevo empieza centrado.
+ */
+export type CambioDeRecorte = { png?: Blob; metodo?: 'modelo' | 'rapido'; fondo: FondoDeRecorte; posicion?: PosicionDeRecorte } | null;
 
 /** Todo lo que la pantalla del dueño necesita para mostrar el avance, la marca y el catálogo. */
 export interface Situacion {

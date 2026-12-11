@@ -279,6 +279,27 @@ describe('Iteración 3 en modo demo: imágenes', () => {
     expect(piezaDe(s).composicion.recorte!.ruta).toBe(ruta);
     expect(piezaDe(s).aprobada).toBeNull();
 
+    await servicio.guardarRecorte(negocio.id, id, { fondo: 'superficie', posicion: { x: 0.2, y: -0.1, escala: 1.3 } });
+    s = await esperarA((x) => piezaDe(x).composicion.recorte?.posicion?.escala === 1.3);
+    expect(piezaDe(s).composicion.recorte!.posicion).toEqual({ x: 0.2, y: -0.1, escala: 1.3 });
+
+    // Cambiar solo el fondo conserva dónde quedó el producto.
+    await servicio.guardarRecorte(negocio.id, id, { fondo: 'degradado' });
+    s = await esperarA((x) => piezaDe(x).composicion.recorte?.fondo === 'degradado');
+    expect(piezaDe(s).composicion.recorte!.posicion).toEqual({ x: 0.2, y: -0.1, escala: 1.3 });
+
+    // Volver al centro no guarda posición.
+    await servicio.guardarRecorte(negocio.id, id, { fondo: 'degradado', posicion: { x: 0, y: 0, escala: 1 } });
+    s = await esperarA((x) => !piezaDe(x).composicion.recorte?.posicion);
+    expect(piezaDe(s).composicion.recorte!.fondo).toBe('degradado');
+
+    // Un recorte nuevo empieza centrado.
+    await servicio.guardarRecorte(negocio.id, id, { fondo: 'degradado', posicion: { x: 0.3, y: 0, escala: 0.8 } });
+    await esperarA((x) => piezaDe(x).composicion.recorte?.posicion?.x === 0.3);
+    await servicio.guardarRecorte(negocio.id, id, { png: new Blob(['png2'], { type: 'image/png' }), metodo: 'rapido', fondo: 'estudio' });
+    s = await esperarA((x) => piezaDe(x).composicion.recorte?.fondo === 'estudio');
+    expect(piezaDe(s).composicion.recorte!.posicion).toBeUndefined();
+
     await servicio.guardarRecorte(negocio.id, id, null);
     s = await esperarA((x) => !piezaDe(x).composicion.recorte);
     expect(piezaDe(s).recorte_url ?? null).toBeNull();

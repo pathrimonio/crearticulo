@@ -1,4 +1,4 @@
-import type { Composicion, FondoDeRecorte, PropuestaMarca } from '@crearticulo/agents';
+import type { Composicion, FondoDeRecorte, PosicionDeRecorte, PropuestaMarca } from '@crearticulo/agents';
 import { disenoDeRecorte, estiloDeFoto, formatearPrecio, lineaDelDegradado, recorteDeFoto, variablesDeMarca } from '@crearticulo/templates';
 import type { ProductoGuardado } from '../servicio/tipos.ts';
 import { CAJA_DEL_RECORTE } from './Recortado.tsx';
@@ -91,16 +91,30 @@ function pintarFondoDeRecorte(ctx: CanvasRenderingContext2D, lado: number, fondo
 }
 
 /** El producto recortado, entero en su caja y apoyado abajo, con una sombra suave. */
-function pintarRecorte(ctx: CanvasRenderingContext2D, lado: number, imagen: HTMLImageElement, sombra: string, filtro: string) {
+/**
+ * Dónde se dibuja el producto recortado en un lienzo de `lado` píxeles: cabe
+ * justo en su cuadro, apoyado abajo y al centro, y luego se corre y se escala
+ * desde ese punto de apoyo como lo dejó el dueño. Es la misma cuenta que hace
+ * el navegador con transformacionDelRecorte.
+ */
+export function rectanguloDelRecorte(lado: number, anchoImagen: number, altoImagen: number, posicion?: PosicionDeRecorte) {
   const caja = { x: lado * CAJA_DEL_RECORTE.x, y: lado * CAJA_DEL_RECORTE.y, ancho: lado * CAJA_DEL_RECORTE.ancho, alto: lado * CAJA_DEL_RECORTE.alto };
-  const escala = Math.min(caja.ancho / imagen.naturalWidth, caja.alto / imagen.naturalHeight);
-  const [ancho, alto] = [imagen.naturalWidth * escala, imagen.naturalHeight * escala];
+  const { x, y, escala } = posicion ?? { x: 0, y: 0, escala: 1 };
+  const ajuste = Math.min(caja.ancho / anchoImagen, caja.alto / altoImagen) * escala;
+  const [ancho, alto] = [anchoImagen * ajuste, altoImagen * ajuste];
+  const centro = caja.x + caja.ancho / 2 + x * caja.ancho;
+  const apoyo = caja.y + caja.alto + y * caja.alto;
+  return { x: centro - ancho / 2, y: apoyo - alto, ancho, alto };
+}
+
+function pintarRecorte(ctx: CanvasRenderingContext2D, lado: number, imagen: HTMLImageElement, sombra: string, filtro: string, posicion?: PosicionDeRecorte) {
+  const r = rectanguloDelRecorte(lado, imagen.naturalWidth, imagen.naturalHeight, posicion);
   ctx.save();
   ctx.filter = filtro;
   ctx.shadowColor = sombra;
   ctx.shadowBlur = lado * 0.013;
   ctx.shadowOffsetY = lado * 0.013;
-  ctx.drawImage(imagen, caja.x + (caja.ancho - ancho) / 2, caja.y + caja.alto - alto, ancho, alto);
+  ctx.drawImage(imagen, r.x, r.y, r.ancho, r.alto);
   ctx.restore();
 }
 
@@ -119,7 +133,7 @@ function dibujar(
   const recorte = recortado && composicion.recorte ? { imagen: recortado, diseno: disenoDeRecorte(composicion.recorte.fondo, marca), fondo: composicion.recorte.fondo } : null;
   if (recorte) {
     pintarFondoDeRecorte(ctx, lado, recorte.fondo, marca);
-    pintarRecorte(ctx, lado, recorte.imagen, recorte.diseno.sombra, estiloDeFoto(composicion).filter);
+    pintarRecorte(ctx, lado, recorte.imagen, recorte.diseno.sombra, estiloDeFoto(composicion).filter, composicion.recorte?.posicion);
     dibujarTextos(ctx, lado, producto, marca, moneda, {
       texto: recorte.diseno.textoDeAbajo,
       etiqueta: recorte.fondo === 'color' ? color('color-primario', '#000000') : color('color-acento', '#000000'),

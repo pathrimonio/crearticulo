@@ -102,11 +102,55 @@ export const NOMBRE_DE_FONDO: Record<FondoDeRecorte, string> = {
 /** modelo: el recorte con inteligencia artificial en el navegador; rapido: por el color del fondo de la foto. */
 export const METODOS_DE_RECORTE = ['modelo', 'rapido'] as const;
 
+/** Límites del tamaño del producto recortado: 1 es el tamaño que cabe justo en su cuadro. */
+export const ESCALA_MINIMA_DEL_RECORTE = 0.4;
+export const ESCALA_MAXIMA_DEL_RECORTE = 1.6;
+/** Cuánto puede salirse el producto de su cuadro, en fracciones del cuadro. */
+export const DESPLAZAMIENTO_MAXIMO_DEL_RECORTE = 0.5;
+
+/**
+ * Dónde puso el dueño el producto recortado: corrimiento horizontal y vertical
+ * en fracciones de su cuadro (0 es el centro, apoyado abajo) y tamaño (1 es el
+ * que cabe justo). Se aplica igual en la pantalla, los JPG y el PDF.
+ */
+export const PosicionDeRecorte = z.object({
+  x: z.number().min(-DESPLAZAMIENTO_MAXIMO_DEL_RECORTE).max(DESPLAZAMIENTO_MAXIMO_DEL_RECORTE).default(0),
+  y: z.number().min(-DESPLAZAMIENTO_MAXIMO_DEL_RECORTE).max(DESPLAZAMIENTO_MAXIMO_DEL_RECORTE).default(0),
+  escala: z.number().min(ESCALA_MINIMA_DEL_RECORTE).max(ESCALA_MAXIMA_DEL_RECORTE).default(1),
+});
+export type PosicionDeRecorte = z.infer<typeof PosicionDeRecorte>;
+export const POSICION_INICIAL_DEL_RECORTE: PosicionDeRecorte = { x: 0, y: 0, escala: 1 };
+
+/** Lleva una posición a sus límites, para que el producto no se pierda fuera de la imagen. */
+export function acotarPosicionDeRecorte(p: PosicionDeRecorte): PosicionDeRecorte {
+  const acotar = (n: number, min: number, max: number) => Math.round(Math.min(max, Math.max(min, Number.isFinite(n) ? n : 0)) * 1000) / 1000;
+  const d = DESPLAZAMIENTO_MAXIMO_DEL_RECORTE;
+  return {
+    x: acotar(p.x, -d, d),
+    y: acotar(p.y, -d, d),
+    escala: acotar(Number.isFinite(p.escala) ? p.escala : 1, ESCALA_MINIMA_DEL_RECORTE, ESCALA_MAXIMA_DEL_RECORTE),
+  };
+}
+
+/** La posición que se guarda: acotada, y ninguna si es la inicial (centrado y tamaño justo). */
+export function posicionAGuardar(p: PosicionDeRecorte | undefined): PosicionDeRecorte | undefined {
+  if (!p) return undefined;
+  const acotada = acotarPosicionDeRecorte(p);
+  return mismaPosicionDeRecorte(acotada, POSICION_INICIAL_DEL_RECORTE) ? undefined : acotada;
+}
+
+export function mismaPosicionDeRecorte(a: PosicionDeRecorte | undefined, b: PosicionDeRecorte | undefined): boolean {
+  const [p, q] = [a ?? POSICION_INICIAL_DEL_RECORTE, b ?? POSICION_INICIAL_DEL_RECORTE];
+  return p.x === q.x && p.y === q.y && p.escala === q.escala;
+}
+
 export const Recorte = z.object({
   /** Dónde quedó el PNG recortado, en la carpeta de fotos del negocio. */
   ruta: z.string().trim().min(1).max(300),
   fondo: z.enum(FONDOS_DE_RECORTE),
   metodo: z.enum(METODOS_DE_RECORTE).default('modelo'),
+  /** Sin posición, el producto va centrado y del tamaño que cabe justo. */
+  posicion: PosicionDeRecorte.optional(),
 });
 export type Recorte = z.infer<typeof Recorte>;
 
