@@ -3,6 +3,7 @@ import { ETAPAS } from '@crearticulo/agents';
 import { Avance } from '../componentes/Avance.tsx';
 import { SITUACION_VACIA, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
 import { Catalogo } from './Catalogo.tsx';
+import { Imagenes } from './Imagenes.tsx';
 import { VistaMarca } from './VistaMarca.tsx';
 
 /** Si un paso sigue en cola este tiempo, se pide relanzarlo (por ejemplo, tras un corte). */
@@ -16,7 +17,9 @@ export function Panel({ servicio, negocio }: { servicio: Servicio; negocio: Nego
   // Un paso que quedó en cola mucho tiempo se vuelve a lanzar, una vez por carga de la página.
   const reanudado = useRef(false);
   useEffect(() => {
-    if (reanudado.current || situacion.ejecucion?.estado !== 'activa') return;
+    // En la revisión de imágenes la ejecución espera al dueño, pero una pieza que pidió rehacer puede quedar en cola.
+    const puedeTenerCola = situacion.ejecucion?.estado === 'activa' || situacion.ejecucion?.etapa === 'revision_imagenes';
+    if (reanudado.current || !puedeTenerCola) return;
     const viejo = situacion.pasos.some((p) => p.estado === 'en_cola' && Date.now() - Date.parse(p.created_at) > ESPERA_ANTES_DE_REANUDAR_MS);
     if (!viejo) return;
     reanudado.current = true;
@@ -45,14 +48,11 @@ export function Panel({ servicio, negocio }: { servicio: Servicio; negocio: Nego
         situacion.marcas.length > 0 && <VistaMarca servicio={servicio} negocio={negocio} situacion={situacion} />
       )}
 
-      {conCatalogo && <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} />}
-
       {etapa && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('imagenes') && (
-        <p className="rounded-lg bg-stone-50 p-4 text-sm text-stone-600">
-          Las fichas quedaron revisadas. Lo siguiente es preparar las imágenes de cada producto; esa parte llega en la próxima versión.
-          Mientras tanto puedes seguir corrigiendo las fichas.
-        </p>
+        <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
       )}
+
+      {conCatalogo && <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} />}
     </div>
   );
 }

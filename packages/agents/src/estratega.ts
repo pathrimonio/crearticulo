@@ -18,8 +18,14 @@ import { TIPOGRAFIAS_DISPONIBLES } from './tipografias.ts';
  * de Gemini (packages/agents/src/gemini.ts, vía supabase/functions/_shared/modelo.ts) y en pruebas y en la demo
  * son respuestas grabadas, para no gastar llamadas.
  */
+/** Una imagen que se le muestra al modelo junto con el mensaje (en base64, sin el prefijo data:). */
+export interface ImagenParaModelo {
+  mime: string;
+  base64: string;
+}
+
 export interface ClienteModelo {
-  completar(peticion: { sistema: string; mensaje: string; maxTokens: number }): Promise<string>;
+  completar(peticion: { sistema: string; mensaje: string; maxTokens: number; imagenes?: ImagenParaModelo[] }): Promise<string>;
 }
 
 // ---------------------------------------------------------------------------

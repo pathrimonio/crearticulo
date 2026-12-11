@@ -35,6 +35,16 @@ describe('clienteGemini', () => {
     expect(cuerpo.generationConfig.maxOutputTokens).toBe(1500 * MARGEN_DE_SALIDA);
   });
 
+  it('HU07: manda la foto como parte inline antes del texto', async () => {
+    const { f, llamadas } = fetchFalso(respuestaJson({
+      candidates: [{ content: { parts: [{ text: '{}' }] }, finishReason: 'STOP' }],
+    }));
+    await clienteGemini({ clave: 'k', modelo: 'm', fetch: f })
+      .completar({ ...peticion, imagenes: [{ mime: 'image/png', base64: 'QUJD' }] });
+    const partes = JSON.parse(String(llamadas[0]!.init.body)).contents[0].parts;
+    expect(partes).toEqual([{ inline_data: { mime_type: 'image/png', data: 'QUJD' } }, { text: 'Propón una marca' }]);
+  });
+
   it('ignora las partes de pensamiento y une el resto', async () => {
     const { f } = fetchFalso(respuestaJson({
       candidates: [{ content: { parts: [{ text: 'pensando…', thought: true }, { text: 'a' }, { text: 'b' }] }, finishReason: 'STOP' }],

@@ -10,5 +10,6 @@ export const respuestas = { v1, v2, v3 };
 export const texto = (objeto: unknown) => JSON.stringify(objeto);
 import taxonomo from '../../../fixtures/demo/respuestas/taxonomo.json';
 import redactor from '../../../fixtures/demo/respuestas/redactor.json';
+import disenador from '../../../fixtures/demo/respuestas/disenador.json';
 
-export const grabadas = { taxonomo, redactor };
+export const grabadas = { taxonomo, redactor, disenador };

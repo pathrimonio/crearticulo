@@ -40,7 +40,7 @@ export function clienteGemini(opciones: OpcionesGemini): ClienteModelo {
   const pedir = opciones.fetch ?? fetch;
   const url = urlGemini(opciones.modelo);
   return {
-    async completar({ sistema, mensaje, maxTokens }) {
+    async completar({ sistema, mensaje, maxTokens, imagenes }) {
       const respuesta = await pedir(url, {
         method: 'POST',
         headers: {
@@ -49,7 +49,13 @@ export function clienteGemini(opciones: OpcionesGemini): ClienteModelo {
         },
         body: JSON.stringify({
           system_instruction: { parts: [{ text: sistema }] },
-          contents: [{ role: 'user', parts: [{ text: mensaje }] }],
+          contents: [{
+            role: 'user',
+            parts: [
+              ...(imagenes ?? []).map((imagen) => ({ inline_data: { mime_type: imagen.mime, data: imagen.base64 } })),
+              { text: mensaje },
+            ],
+          }],
           generationConfig: { maxOutputTokens: maxTokens * MARGEN_DE_SALIDA },
         }),
       });

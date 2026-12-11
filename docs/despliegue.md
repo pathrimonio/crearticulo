@@ -42,7 +42,10 @@ Qué crea:
 - El bucket privado `crearticulo-fotos` (JPG, PNG y HEIC de hasta 10 MB) y dos
   políticas en `storage.objects` que solo miran ese bucket.
 - Las tablas `ejecuciones`, `pasos_agente` y `marcas` en la publicación de
-  Realtime, para el avance en vivo.
+  Realtime, para el avance en vivo, y `piezas` desde la iteración 3.
+- Iteración 3 (`20261211163741_crearticulo_imagenes.sql`, aplicada): la columna
+  `piezas.composicion` (encuadre, luz, color y fondo de cada imagen), dos
+  índices, la plantilla `catalogo-producto` y `piezas` en Realtime.
 
 Qué no toca: nada del schema `public`, ni los buckets del portal, ni el alta de
 usuarios (no hay disparadores en `auth.users`). Las pruebas de `tests/db`
@@ -50,12 +53,13 @@ comprueban esto en cada PR.
 
 ## 3. Edge Functions
 
-Dos funciones, con prefijo para no chocar con las del portal:
+Funciones, con prefijo para no chocar con las del portal:
 
 - `crearticulo-coordinador`: la llama la web con la sesión del dueño.
 - `crearticulo-estratega`: solo la llama el coordinador con la clave de servicio.
 - `crearticulo-taxonomo` (iteración 2): ordena el catálogo en secciones y tags. Solo la llama el coordinador. Usa `MODELO_RAPIDO`.
 - `crearticulo-redactor` (iteración 2): escribe la ficha de cada producto, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_MARCA`.
+- `crearticulo-disenador` (iteración 3): mira la foto original de cada producto y decide el encuadre, la luz, el color y el fondo de la marca, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_RAPIDO`, que ve imágenes.
 
 La iteración 2 no cambia la base de datos: las tablas de categorías, tags y
 fichas ya estaban en la primera migración. Al desplegarla hay que publicar las
@@ -64,6 +68,14 @@ fichas, mover productos, dar por revisadas las fichas, reintentar lo que falló 
 reanudar pasos en cola). Los negocios que ya tenían la marca aprobada tienen al
 Taxónomo en cola: la web pide reanudarlo sola cuando el paso lleva más de 90
 segundos esperando.
+
+La iteración 3 sí cambia la base (migración de imágenes, arriba). Al
+desplegarla: aplicar la migración, publicar `crearticulo-disenador` y volver a
+publicar el coordinador (acciones para aprobar una imagen, volver a la foto
+original, pedir otra con un comentario, aprobar todas y dar por revisadas las
+imágenes). El Diseñador no genera ni edita píxeles: la foto original queda
+igual y la plantilla aplica el encuadre y los ajustes con CSS. Quitar el fondo
+de la foto necesitaría un servicio de pago y queda fuera hasta aprobar su costo.
 
 Secretos que necesitan (Supabase → Edge Functions → Secrets):
 
@@ -87,6 +99,7 @@ supabase functions deploy crearticulo-coordinador --project-ref bdwaxgeahswmayly
 supabase functions deploy crearticulo-estratega --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-taxonomo --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-redactor --project-ref bdwaxgeahswmaylyxjon
+supabase functions deploy crearticulo-disenador --project-ref bdwaxgeahswmaylyxjon
 ```
 
 ### Probar que Gemini responde

@@ -19,6 +19,15 @@ import { ErrorDeTransicion } from './errores.ts';
  * - Después, el Redactor escribe una ficha por producto, cada una en su paso
  *   (N1). Cuando no queda ninguna pendiente, el dueño revisa las fichas.
  * - Cuando el dueño da por revisadas las fichas, sigue la etapa de imágenes.
+ *
+ * Reglas de la iteración 3:
+ * - El Diseñador prepara una pieza por producto (HU07). Cuando no queda
+ *   ninguna pendiente, el dueño revisa las imágenes (HU09).
+ * - En la revisión, el dueño puede pedir otra pieza para un producto con un
+ *   comentario; eso pone en cola un paso del Diseñador solo para ese producto
+ *   y la ejecución sigue esperando al dueño.
+ * - El catálogo solo se arma cuando el dueño decidió todas las piezas y no
+ *   queda ninguna rehaciéndose.
  */
 
 export const ETAPAS = [
@@ -50,7 +59,7 @@ export type Agente = (typeof AGENTES)[number];
 
 export const RECHAZOS_ANTES_DE_EDICION_MANUAL = 3;
 
-export type MotivoDeEspera = 'aprobar_marca' | 'revisar_fichas';
+export type MotivoDeEspera = 'aprobar_marca' | 'revisar_fichas' | 'revisar_imagenes';
 
 /** Agentes que hacen un paso por cada producto o servicio. */
 export const AGENTES_POR_PRODUCTO: Agente[] = ['redactor', 'disenador'];
@@ -75,6 +84,10 @@ export type Evento =
   | { tipo: 'pedir_otra_propuesta' }
   | { tipo: 'marca_manual' }
   | { tipo: 'fichas_revisadas' }
+  /** El dueño pide otra pieza para un producto (HU09). */
+  | { tipo: 'pieza_rehacer'; producto_id: string; comentario: string }
+  /** El dueño terminó de revisar las imágenes. */
+  | { tipo: 'imagenes_revisadas'; por_decidir: number; rehaciendo: number }
   /** El dueño pide intentar de nuevo lo que falló, sin empezar desde cero. */
   | { tipo: 'reintentar_fallidos' }
   | { tipo: 'cancelar' };
@@ -83,6 +96,8 @@ export type Accion =
   | { tipo: 'encolar'; agente: Agente; feedback?: string }
   /** Un paso por cada producto activo del negocio. */
   | { tipo: 'encolar_por_producto'; agente: Agente }
+  /** Un paso para un solo producto, con lo que pidió el dueño. */
+  | { tipo: 'encolar_producto'; agente: Agente; producto_id: string; feedback?: string }
   | { tipo: 'reintentar'; agente: Agente; producto_id?: string | null }
   /** Vuelve a poner en cola, con los intentos en cero, todos los pasos fallidos de la ejecución. */
   | { tipo: 'reintentar_fallidos' }
@@ -144,10 +159,31 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
           acciones: [{ tipo: 'esperar_dueno', motivo: 'revisar_fichas' }],
         };
       }
-      // Las etapas de imágenes y exportación llegan en las iteraciones 3 y 4.
+      if (evento.agente === 'disenador') {
+        // Una pieza rehecha durante la revisión no cambia la etapa.
+        if (actual.etapa === 'revision_imagenes') return { estado: actual, acciones: [] };
+        exigir(actual.etapa === 'imagenes', 'El Diseñador terminó fuera de la etapa de imágenes');
+        if ((evento.pendientes ?? 0) > 0) return { estado: actual, acciones: [] };
+        return {
+          estado: { ...actual, etapa: 'revision_imagenes', estado: 'espera_dueno' },
+          acciones: [{ tipo: 'esperar_dueno', motivo: 'revisar_imagenes' }],
+        };
+      }
+      // La exportación llega en la iteración 4.
       throw new ErrorDeTransicion(`Todavía no se coordina al agente ${evento.agente}`);
 
     case 'paso_fallo':
+      if (actual.etapa === 'revision_imagenes' && evento.agente === 'disenador') {
+        // Falló una pieza que el dueño pidió rehacer: se reintenta, y si se
+        // agotan los intentos se queda la pieza anterior sin detener nada.
+        if (evento.intentos < evento.max_intentos && evento.producto_id) {
+          return {
+            estado: actual,
+            acciones: [{ tipo: 'reintentar', agente: 'disenador', producto_id: evento.producto_id }],
+          };
+        }
+        return { estado: actual, acciones: [] };
+      }
       exigir(actual.estado === 'activa', 'Llegó un fallo de agente con la ejecución detenida');
       if (evento.intentos < evento.max_intentos) {
         return {
@@ -201,6 +237,26 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
         acciones: [{ tipo: 'encolar_por_producto', agente: 'disenador' }],
       };
 
+    case 'pieza_rehacer': {
+      exigir(actual.etapa === 'revision_imagenes', 'Las imágenes todavía no están listas para revisar');
+      const comentario = evento.comentario.trim();
+      exigir(comentario.length > 0, 'Para pedir otra imagen hace falta un comentario');
+      return {
+        estado: actual,
+        acciones: [{ tipo: 'encolar_producto', agente: 'disenador', producto_id: evento.producto_id, feedback: comentario }],
+      };
+    }
+
+    case 'imagenes_revisadas':
+      exigir(actual.etapa === 'revision_imagenes' && actual.estado === 'espera_dueno',
+        'Las imágenes todavía se están preparando');
+      exigir(evento.rehaciendo === 0, 'Todavía se está preparando una imagen que pediste rehacer');
+      exigir(evento.por_decidir === 0, 'Falta decidir alguna imagen');
+      return {
+        estado: { ...actual, etapa: 'exportacion', estado: 'activa' },
+        acciones: [{ tipo: 'encolar', agente: 'maquetador' }],
+      };
+
     case 'marca_manual':
       exigir(actual.etapa === 'aprobacion_marca', 'La marca solo se edita a mano mientras espera aprobación');
       return {
@@ -215,6 +271,7 @@ export function motivoDeEspera(estado: EstadoCoordinador | null): MotivoDeEspera
   if (!estado || estado.estado !== 'espera_dueno') return null;
   if (estado.etapa === 'aprobacion_marca') return 'aprobar_marca';
   if (estado.etapa === 'fichas') return 'revisar_fichas';
+  if (estado.etapa === 'revision_imagenes') return 'revisar_imagenes';
   return null;
 }
 

@@ -1,0 +1,184 @@
+{
+  "piezas": [
+    {
+      "encuadre": {
+        "centro_x": 0.5,
+        "centro_y": 0.55,
+        "zoom": 1.3
+      },
+      "ajustes": {
+        "brillo": 1.08,
+        "contraste": 1.05,
+        "saturacion": 1.1,
+        "calidez": 0.05
+      },
+      "fondo": "fondo",
+      "nota": "Acerqué la torta y le di un poco más de luz para que el fudge brille.",
+      "avisos": []
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.48,
+        "centro_y": 0.5,
+        "zoom": 1.2
+      },
+      "ajustes": {
+        "brillo": 1.05,
+        "contraste": 1.04,
+        "saturacion": 1.05,
+        "calidez": 0.08
+      },
+      "fondo": "secundario",
+      "nota": "Centré el pie y calenté apenas el color de la masa.",
+      "avisos": []
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.5,
+        "centro_y": 0.45,
+        "zoom": 1.25
+      },
+      "ajustes": {
+        "brillo": 1.1,
+        "contraste": 1.02,
+        "saturacion": 1.12,
+        "calidez": 0.0
+      },
+      "fondo": "fondo",
+      "nota": "Subí la luz para que el maracuyá se vea más vivo.",
+      "avisos": []
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.52,
+        "centro_y": 0.5,
+        "zoom": 1.0
+      },
+      "ajustes": {
+        "brillo": 1.06,
+        "contraste": 1.03,
+        "saturacion": 1.0,
+        "calidez": 0.04
+      },
+      "fondo": "acento",
+      "nota": "La caja ya llenaba la foto: solo corregí la luz.",
+      "avisos": [
+        "La caja está un poco cortada a la derecha."
+      ]
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.5,
+        "centro_y": 0.5,
+        "zoom": 1.4
+      },
+      "ajustes": {
+        "brillo": 1.12,
+        "contraste": 1.06,
+        "saturacion": 1.05,
+        "calidez": -0.05
+      },
+      "fondo": "secundario",
+      "nota": "Acerqué el queso helado y enfrié un poco la luz amarilla.",
+      "avisos": []
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.5,
+        "centro_y": 0.52,
+        "zoom": 1.2
+      },
+      "ajustes": {
+        "brillo": 1.07,
+        "contraste": 1.04,
+        "saturacion": 1.08,
+        "calidez": 0.06
+      },
+      "fondo": "fondo",
+      "nota": "Centré el tres leches y le di más luz.",
+      "avisos": []
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.46,
+        "centro_y": 0.5,
+        "zoom": 1.15
+      },
+      "ajustes": {
+        "brillo": 1.04,
+        "contraste": 1.08,
+        "saturacion": 1.05,
+        "calidez": 0.0
+      },
+      "fondo": "primario",
+      "nota": "Subí el contraste para que se note la textura del brownie.",
+      "avisos": []
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.5,
+        "centro_y": 0.48,
+        "zoom": 1.3
+      },
+      "ajustes": {
+        "brillo": 1.08,
+        "contraste": 1.05,
+        "saturacion": 1.06,
+        "calidez": 0.03
+      },
+      "fondo": "fondo",
+      "nota": "Acerqué las chocotejas para que se vean los rellenos.",
+      "avisos": []
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.5,
+        "centro_y": 0.55,
+        "zoom": 1.25
+      },
+      "ajustes": {
+        "brillo": 1.1,
+        "contraste": 1.03,
+        "saturacion": 1.15,
+        "calidez": 0.0
+      },
+      "fondo": "secundario",
+      "nota": "Más luz y color para que la fresa resalte.",
+      "avisos": [
+        "La foto está un poco oscura: si puedes, tómala con luz de ventana."
+      ]
+    },
+    {
+      "encuadre": {
+        "centro_x": 0.5,
+        "centro_y": 0.6,
+        "zoom": 1.1
+      },
+      "ajustes": {
+        "brillo": 1.05,
+        "contraste": 1.02,
+        "saturacion": 1.05,
+        "calidez": 0.04
+      },
+      "fondo": "acento",
+      "nota": "Encuadré la mesa completa para mostrar el evento, no a las personas.",
+      "avisos": []
+    }
+  ],
+  "rehecha": {
+    "encuadre": {
+      "centro_x": 0.5,
+      "centro_y": 0.5,
+      "zoom": 1.0
+    },
+    "ajustes": {
+      "brillo": 1.03,
+      "contraste": 1.02,
+      "saturacion": 1.0,
+      "calidez": 0.0
+    },
+    "fondo": "fondo",
+    "nota": "Dejé el producto entero en el cuadro, con un fondo más claro, como pediste.",
+    "avisos": []
+  }
+}

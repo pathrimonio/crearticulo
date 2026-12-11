@@ -1,13 +1,17 @@
-// Coordinador (US-CRE-12, HU04, HU05, HU06, N1). Lo llama la web del dueño con su sesión.
+// Coordinador (US-CRE-12, HU04, HU05, HU06, N1, HU09). Lo llama la web del dueño con su sesión.
 // Verifica con RLS que el negocio sea suyo, registra sus decisiones en
 // aprobaciones (solo inserción) y mueve la máquina de estados.
 import { z } from 'zod';
 import {
+  composicionOriginal,
+  Composicion,
   describirErrores,
   edicionManualDisponible,
   ErrorDeTransicion,
   FichaContenido,
   fichasEditables,
+  piezasPorDecidir,
+  piezasVigentes,
   PropuestaMarca,
   transicion,
   versionSiguiente,
@@ -32,6 +36,16 @@ const Pedido = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('editar_ficha'), negocio_id: z.string().uuid(), producto_id: z.string().uuid(), ficha: FichaContenido }),
   z.object({ accion: z.literal('mover_producto'), negocio_id: z.string().uuid(), producto_id: z.string().uuid(), categoria_id: z.string().uuid() }),
   z.object({ accion: z.literal('fichas_revisadas'), negocio_id: z.string().uuid() }),
+  // Iteración 3: el dueño revisa las imágenes (HU09).
+  z.object({
+    accion: z.literal('decidir_pieza'),
+    negocio_id: z.string().uuid(),
+    pieza_id: z.string().uuid(),
+    decision: z.enum(['aprobar', 'usar_original', 'pedir_otra']),
+    comentario: z.string().trim().max(500).optional(),
+  }),
+  z.object({ accion: z.literal('aprobar_todas'), negocio_id: z.string().uuid() }),
+  z.object({ accion: z.literal('imagenes_revisadas'), negocio_id: z.string().uuid() }),
   // Intenta de nuevo lo que falló, sin empezar desde cero.
   z.object({ accion: z.literal('reintentar'), negocio_id: z.string().uuid() }),
   // Vuelve a lanzar los pasos que quedaron en cola.
@@ -73,6 +87,90 @@ async function nuevaVersionDeFicha(
   });
   if (e2) throw e2;
   return json({ ficha: nueva });
+}
+
+interface FilaPieza {
+  id: string;
+  producto_id: string | null;
+  plantilla_id: string;
+  foto_id: string | null;
+  marca_id: string | null;
+  composicion: unknown;
+  aprobada: boolean | null;
+  created_at: string;
+}
+
+/** Las piezas vigentes del negocio: la última de cada producto. */
+async function piezasDelNegocio(db: ReturnType<typeof supabaseServicio>, negocioId: string): Promise<FilaPieza[]> {
+  const { data, error: e } = await db.from('piezas')
+    .select('id, producto_id, plantilla_id, foto_id, marca_id, composicion, aprobada, created_at')
+    .eq('negocio_id', negocioId);
+  if (e) throw e;
+  return piezasVigentes((data ?? []) as FilaPieza[]);
+}
+
+/** Pasos del Diseñador que todavía se están haciendo: el dueño pidió rehacer una pieza. */
+async function piezasRehaciendose(db: ReturnType<typeof supabaseServicio>, ejecucionId: string): Promise<number> {
+  const { count, error: e } = await db.from('pasos_agente').select('id', { count: 'exact', head: true })
+    .eq('ejecucion_id', ejecucionId).eq('agente', 'disenador').in('estado', ['en_cola', 'trabajando']);
+  if (e) throw e;
+  return count ?? 0;
+}
+
+/** HU09: aprobar, volver a la foto original o pedir otra pieza para un producto. */
+async function decidirPieza(
+  db: ReturnType<typeof supabaseServicio>,
+  usuario: ReturnType<typeof supabaseDelUsuario>,
+  negocioId: string,
+  pedido: { pieza_id: string; decision: 'aprobar' | 'usar_original' | 'pedir_otra'; comentario?: string },
+): Promise<Response> {
+  const ejecucion = await ultimaEjecucion(db, negocioId);
+  if (!ejecucion || ejecucion.etapa !== 'revision_imagenes') {
+    return error('Las imágenes se revisan cuando el Diseñador terminó', 409);
+  }
+  const vigentes = await piezasDelNegocio(db, negocioId);
+  const pieza = vigentes.find((p) => p.id === pedido.pieza_id);
+  if (!pieza) return error('Esa imagen ya fue reemplazada por una más nueva', 409);
+
+  if (pedido.decision === 'aprobar') {
+    const { error: e1 } = await db.from('piezas').update({ aprobada: true }).eq('id', pieza.id);
+    if (e1) throw e1;
+    const { error: e2 } = await usuario.from('aprobaciones').insert({
+      negocio_id: negocioId, entidad: 'pieza', entidad_id: pieza.id, decision: 'aprobada',
+    });
+    if (e2) throw e2;
+    return json({ pieza_id: pieza.id, aprobada: true });
+  }
+
+  if (pedido.decision === 'usar_original') {
+    const actual = Composicion.safeParse(pieza.composicion);
+    if (!pieza.foto_id || (actual.success && actual.data.origen === 'sin_foto')) {
+      return error('Este producto no tiene foto original', 409);
+    }
+    const { data: nueva, error: e1 } = await db.from('piezas').insert({
+      negocio_id: negocioId, producto_id: pieza.producto_id, plantilla_id: pieza.plantilla_id,
+      foto_id: pieza.foto_id, marca_id: pieza.marca_id, composicion: composicionOriginal('original'), aprobada: true,
+    }).select('id').single();
+    if (e1) throw e1;
+    const { error: e2 } = await usuario.from('aprobaciones').insert({
+      negocio_id: negocioId, entidad: 'pieza', entidad_id: nueva.id, decision: 'restaurada',
+    });
+    if (e2) throw e2;
+    return json({ pieza_id: nueva.id, aprobada: true });
+  }
+
+  const comentario = pedido.comentario?.trim() ?? '';
+  if (!comentario) return error('Cuéntanos qué cambiar en esta imagen', 400);
+  if (!pieza.producto_id) return error('Esta imagen no es de un producto', 409);
+  const evento = { tipo: 'pieza_rehacer' as const, producto_id: pieza.producto_id, comentario };
+  transicion(ejecucion, evento);
+  const { error: e1 } = await usuario.from('aprobaciones').insert({
+    negocio_id: negocioId, entidad: 'pieza', entidad_id: pieza.id, decision: 'rechazada', comentario,
+  });
+  if (e1) throw e1;
+  const { error: e2 } = await db.from('piezas').update({ aprobada: false }).eq('id', pieza.id);
+  if (e2) throw e2;
+  return json({ estado: await aplicarEvento(db, negocioId, evento), rehaciendo: pieza.producto_id });
 }
 
 Deno.serve(async (req) => {
@@ -170,12 +268,44 @@ Deno.serve(async (req) => {
       case 'fichas_revisadas':
         return json({ estado: await aplicarEvento(db, negocio.id, { tipo: 'fichas_revisadas' }) });
 
+      case 'decidir_pieza':
+        return await decidirPieza(db, usuario, negocio.id, pedido);
+
+      case 'aprobar_todas': {
+        const ejecucion = await ultimaEjecucion(db, negocio.id);
+        if (!ejecucion || ejecucion.etapa !== 'revision_imagenes') {
+          return error('Las imágenes se revisan cuando el Diseñador terminó', 409);
+        }
+        const pendientes = (await piezasDelNegocio(db, negocio.id)).filter((p) => p.aprobada === null);
+        if (pendientes.length === 0) return json({ aprobadas: 0 });
+        const { error: e1 } = await db.from('piezas').update({ aprobada: true }).in('id', pendientes.map((p) => p.id));
+        if (e1) throw e1;
+        const { error: e2 } = await usuario.from('aprobaciones').insert(pendientes.map((p) => ({
+          negocio_id: negocio.id, entidad: 'pieza', entidad_id: p.id, decision: 'aprobada',
+        })));
+        if (e2) throw e2;
+        return json({ aprobadas: pendientes.length });
+      }
+
+      case 'imagenes_revisadas': {
+        const ejecucion = await ultimaEjecucion(db, negocio.id);
+        const evento = {
+          tipo: 'imagenes_revisadas' as const,
+          por_decidir: piezasPorDecidir(await piezasDelNegocio(db, negocio.id)),
+          rehaciendo: ejecucion ? await piezasRehaciendose(db, ejecucion.id) : 0,
+        };
+        return json({ estado: await aplicarEvento(db, negocio.id, evento) });
+      }
+
       case 'reintentar':
         return json({ estado: await aplicarEvento(db, negocio.id, { tipo: 'reintentar_fallidos' }) });
 
       case 'reanudar': {
         const ejecucion = await ultimaEjecucion(db, negocio.id);
-        if (!ejecucion || ejecucion.estado !== 'activa') return json({ lanzados: 0 });
+        // En la revisión de imágenes la ejecución espera al dueño, pero puede
+        // haber piezas que pidió rehacer esperando en cola.
+        const puedeTenerCola = ejecucion && (ejecucion.estado === 'activa' || ejecucion.etapa === 'revision_imagenes');
+        if (!ejecucion || !puedeTenerCola) return json({ lanzados: 0 });
         return json({ lanzados: await reanudarPasos(db, ejecucion.id) });
       }
     }

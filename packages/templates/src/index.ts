@@ -60,3 +60,40 @@ export interface ProductoDePlantilla {
   precio?: number | null;
   foto_url?: string | null;
 }
+
+/**
+ * Cómo dibujar la foto según la composición del Diseñador (HU07). Solo usa
+ * CSS sobre la foto original: encuadre con object-position y scale, y luz y
+ * color con filter. Así la foto original no se modifica y el producto se ve
+ * como es.
+ */
+export interface ComposicionDePlantilla {
+  encuadre: { centro_x: number; centro_y: number; zoom: number };
+  ajustes: { brillo: number; contraste: number; saturacion: number; calidez: number };
+}
+
+export interface EstiloDeFoto {
+  objectPosition: string;
+  transform: string;
+  transformOrigin: string;
+  filter: string;
+}
+
+const redondear = (n: number) => Math.round(n * 1000) / 1000;
+
+export function estiloDeFoto(composicion: ComposicionDePlantilla): EstiloDeFoto {
+  const { centro_x, centro_y, zoom } = composicion.encuadre;
+  const { brillo, contraste, saturacion, calidez } = composicion.ajustes;
+  const x = `${redondear(centro_x * 100)}%`;
+  const y = `${redondear(centro_y * 100)}%`;
+  const filtros = [`brightness(${redondear(brillo)})`, `contrast(${redondear(contraste)})`, `saturate(${redondear(saturacion)})`];
+  // Calentar: un poco de sepia. Enfriar: girar el tono hacia el azul.
+  if (calidez > 0) filtros.push(`sepia(${redondear(calidez)})`);
+  if (calidez < 0) filtros.push(`hue-rotate(${redondear(calidez * 40)}deg)`);
+  return {
+    objectPosition: `${x} ${y}`,
+    transform: `scale(${redondear(zoom)})`,
+    transformOrigin: `${x} ${y}`,
+    filter: filtros.join(' '),
+  };
+}
