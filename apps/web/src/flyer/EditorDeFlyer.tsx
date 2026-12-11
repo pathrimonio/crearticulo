@@ -670,7 +670,7 @@ function PanelDeCapa({ capa, marca, formato, alCambiar, alEscalar, alMover, alOr
       {capa.tipo === 'texto' && (
         <>
           <label className="etiqueta">Texto
-            <textarea className="campo min-h-[4.5rem]" value={capa.texto} rows={capa.rol === 'detalles' ? 4 : 2} onChange={(e) => alCambiar({ texto: e.target.value })} />
+            <textarea aria-label="Texto" className="campo min-h-[4.5rem]" value={capa.texto} rows={capa.rol === 'detalles' ? 4 : 2} onChange={(e) => alCambiar({ texto: e.target.value })} />
           </label>
           <Deslizador etiqueta="Tamaño de letra" min={TAMANO_MINIMO_DE_TEXTO} max={TAMANO_MAXIMO_DE_TEXTO} valor={capa.tamano} sufijo="px" alCambiar={(v) => alCambiar({ tamano: v })} />
           <Deslizador etiqueta="Ancho de la caja" min={80} max={W} valor={capa.ancho} sufijo="px" alCambiar={(v) => alCambiar({ ancho: v })} />

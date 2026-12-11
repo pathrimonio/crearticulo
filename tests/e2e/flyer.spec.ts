@@ -84,7 +84,7 @@ test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en do
   const editor = await hastaElEditor(page);
   const capas = editor.getByRole('list', { name: 'Capas del flyer' });
 
-  await capas.getByRole('button', { name: 'Nombre del producto' }).click();
+  await capas.getByRole('button', { name: 'Nombre del producto', exact: true }).click();
   const panel = editor.getByRole('group', { name: 'Cambiar Nombre del producto' });
   await panel.getByLabel('Texto', { exact: true }).fill('OFERTA PLACA A88');
   // Las fuentes de la marca van primero, y avisa si se usa otra.
@@ -111,7 +111,7 @@ test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en do
   // El diseño queda guardado en el navegador: al volver, sigue el texto cambiado.
   await page.reload();
   const otraVez = page.getByRole('region', { name: 'Editor de flyers' });
-  await otraVez.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Nombre del producto' }).click();
+  await otraVez.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Nombre del producto', exact: true }).click();
   await expect(otraVez.getByLabel('Texto', { exact: true })).toHaveValue('OFERTA PLACA A88');
 });
 
@@ -123,7 +123,7 @@ test('en el celular el editor entra en la pantalla sin moverse de lado', async (
   expect(caja!.width).toBeLessThanOrEqual(390);
   const desborde = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(desborde).toBeLessThanOrEqual(0);
-  // Arrastrar el producto con el dedo lo mueve.
-  await editor.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Producto', exact: true }).click();
-  await expect(editor.getByRole('group', { name: 'Cambiar Producto' })).toBeVisible();
+  // Con la foto completa, la varita arranca con el diseño Foto con marca; elegir una capa abre su panel.
+  await editor.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Nombre del producto', exact: true }).click();
+  await expect(editor.getByRole('group', { name: 'Cambiar Nombre del producto' })).toBeVisible();
 });
