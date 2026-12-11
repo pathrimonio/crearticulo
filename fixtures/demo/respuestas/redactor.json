@@ -1,0 +1,62 @@
+[
+  {
+    "nombre": "Torta de chocolate con fudge",
+    "descripcion": "Bizcocho húmedo de chocolate cubierto con un fudge brillante que se derrite en la boca. Es la torta que todos piden en los cumpleaños de la casa. Llévala y deja que el chocolate haga la fiesta.",
+    "caracteristicas": ["Bizcocho de chocolate húmedo", "Cobertura de fudge casero", "Ideal para cumpleaños", "Rinde unas 12 porciones"],
+    "no_confirmados": [{ "dato": "Rinde unas 12 porciones", "motivo": "El dueño no indicó el tamaño ni las porciones" }]
+  },
+  {
+    "nombre": "Pie de manzana",
+    "descripcion": "Masa crocante y dorada rellena de manzana con canela, como la de la abuela. Perfecto para la hora del lonche con un cafecito.",
+    "caracteristicas": ["Relleno de manzana con canela", "Masa crocante horneada en casa", "Para compartir en el lonche"],
+    "no_confirmados": [{ "dato": "Relleno de manzana con canela", "motivo": "La canela no figura en los datos del dueño" }]
+  },
+  {
+    "nombre": "Cheesecake de maracuyá",
+    "descripcion": "Cremoso cheesecake con una capa de maracuyá fresco que equilibra lo dulce con un toque ácido. Fresquito y alegre, para los días de sol arequipeño.",
+    "caracteristicas": ["Capa de maracuyá de temporada", "Base de galleta", "Textura cremosa", "Se sirve frío"],
+    "no_confirmados": [{ "dato": "Base de galleta", "motivo": "El dueño no describió la base" }]
+  },
+  {
+    "nombre": "Alfajores de maicena (caja de 12)",
+    "descripcion": "Doce alfajores suaves que se deshacen al morder, rellenos de manjar blanco y espolvoreados con azúcar en polvo. Un regalo que siempre queda bien.",
+    "caracteristicas": ["Caja de 12 unidades", "Rellenos de manjar blanco", "Masa de maicena que se deshace", "Listos para regalar"],
+    "no_confirmados": []
+  },
+  {
+    "nombre": "Queso helado arequipeño (litro)",
+    "descripcion": "El postre más querido de Arequipa, con su toque de canela y coco. Un litro para compartir en familia, bien frío y como manda la tradición.",
+    "caracteristicas": ["Envase de un litro", "Receta tradicional arequipeña", "Con canela espolvoreada", "Se conserva congelado"],
+    "no_confirmados": [{ "dato": "Con coco y canela", "motivo": "Los ingredientes no vienen en los datos del dueño" }]
+  },
+  {
+    "nombre": "Tres leches de lúcuma",
+    "descripcion": "Bizcocho esponjoso bañado en tres leches con el sabor dulce y único de la lúcuma. Un clásico peruano que conquista a grandes y chicos.",
+    "caracteristicas": ["Sabor a lúcuma", "Bizcocho bañado en tres leches", "Cobertura de merengue", "Para compartir"],
+    "no_confirmados": [{ "dato": "Cobertura de merengue", "motivo": "El dueño no indicó la cobertura" }]
+  },
+  {
+    "nombre": "Brownies (caja de 6)",
+    "descripcion": "Seis brownies densos y chocolatosos, con costra crujiente y centro suave. Perfectos para endulzar la tarde en la oficina.",
+    "caracteristicas": ["Caja de 6 unidades", "Centro suave y costra crujiente", "Mucho chocolate", "Fáciles de compartir"],
+    "no_confirmados": []
+  },
+  {
+    "nombre": "Chocotejas surtidas (caja de 10)",
+    "descripcion": "Diez chocotejas bañadas en chocolate con rellenos surtidos de manjar y frutos secos. Un detalle peruano para regalar o darte un gusto.",
+    "caracteristicas": ["Caja de 10 unidades", "Rellenos surtidos", "Bañadas en chocolate", "Ideales para regalo"],
+    "no_confirmados": [{ "dato": "Rellenos de manjar y frutos secos", "motivo": "El dueño no detalló los rellenos" }]
+  },
+  {
+    "nombre": "Torta helada de fresa",
+    "descripcion": "Capas de bizcocho, gelatina y fresas frescas que refrescan cualquier celebración. Colorida, ligera y siempre bienvenida en verano.",
+    "caracteristicas": ["Con fresas de temporada", "Capa de gelatina", "Se sirve bien fría", "Ideal para cumpleaños"],
+    "no_confirmados": []
+  },
+  {
+    "nombre": "Mesa de postres para eventos (hasta 30 personas)",
+    "descripcion": "Armamos una mesa dulce con nuestros postres para tu celebración de hasta 30 personas. Tú disfrutas la fiesta y nosotros nos encargamos de que todo se vea bonito y se sirva a tiempo.",
+    "caracteristicas": ["Para hasta 30 personas", "Selección de postres de la casa", "Montaje decorado", "Se cotiza según el evento"],
+    "no_confirmados": [{ "dato": "Montaje decorado", "motivo": "El dueño no indicó si el servicio incluye decoración" }]
+  }
+]

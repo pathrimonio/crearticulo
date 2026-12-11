@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AltaNegocio, edicionManualDisponible } from '@crearticulo/agents';
 import negocioDemo from '../../../../fixtures/demo/negocio.json';
 import { crearServicioDemo } from './demo.ts';
-import type { Servicio, Situacion } from './tipos.ts';
+import { SITUACION_VACIA, type Servicio, type Situacion } from './tipos.ts';
 
 function almacenEnMemoria() {
   const datos = new Map<string, string>();
@@ -13,14 +13,14 @@ function almacenEnMemoria() {
   };
 }
 
-async function preparar(simularFallo: 'no' | 'una_vez' | 'siempre' = 'no') {
+async function preparar(simularFallo: 'no' | 'una_vez' | 'siempre' | 'ficha' = 'no', alta: unknown = negocioDemo) {
   const servicio = crearServicioDemo(almacenEnMemoria(), { pausa: 1, simularFallo });
-  const negocio = await servicio.crearNegocio(AltaNegocio.parse(negocioDemo), {});
-  let ultima: Situacion = { ejecucion: null, pasos: [], marcas: [] };
+  const negocio = await servicio.crearNegocio(AltaNegocio.parse(alta), {});
+  let ultima: Situacion = SITUACION_VACIA;
   const historial: Situacion[] = [];
   servicio.observar(negocio.id, (s) => { ultima = s; historial.push(s); });
   const esperarA = async (condicion: (s: Situacion) => boolean) => {
-    for (let i = 0; i < 200 && !condicion(ultima); i += 1) await new Promise((r) => setTimeout(r, 5));
+    for (let i = 0; i < 400 && !condicion(ultima); i += 1) await new Promise((r) => setTimeout(r, 5));
     expect(condicion(ultima)).toBe(true);
     return ultima;
   };
@@ -94,5 +94,89 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
     expect(s.pasos.find((p) => p.agente === 'estratega')).toMatchObject({ estado: 'fallo', intentos: 3 });
     await servicio.reintentar(negocio.id);
     await esperarA((x) => x.ejecucion?.estado === 'activa');
+  });
+});
+
+const fichasListas = (s: Situacion) => s.ejecucion?.etapa === 'fichas' && s.ejecucion.estado === 'espera_dueno';
+
+async function hastaLasFichas(simularFallo: 'no' | 'ficha' = 'no', alta: unknown = negocioDemo) {
+  const preparado = await preparar(simularFallo, alta);
+  const s = await preparado.esperarA(esperaMarca);
+  await preparado.servicio.aprobarMarca(preparado.negocio.id, propuesta(s).id);
+  return preparado;
+}
+
+describe('Iteración 2 en modo demo: secciones, tags y fichas', () => {
+  it('HU06 y N1: tras aprobar la marca, cada producto queda en una sección con 2 a 6 tags y su ficha', async () => {
+    const { negocio, esperarA } = await hastaLasFichas();
+    const s = await esperarA(fichasListas);
+    const { categorias, fichas, tags } = s.catalogo;
+    expect(categorias.filter((c) => !c.padre_id).map((c) => c.nombre)).toEqual([
+      'Tortas', 'Postres individuales y por porción', 'Dulces para regalar', 'Para eventos',
+    ]);
+    expect(fichas).toHaveLength(10);
+    for (const producto of negocio.productos) {
+      const ficha = fichas.find((f) => f.producto_id === producto.id)!;
+      expect(categorias.some((c) => c.id === ficha.categoria_id)).toBe(true);
+      expect(tags[producto.id]!.length).toBeGreaterThanOrEqual(2);
+      expect(tags[producto.id]!.length).toBeLessThanOrEqual(6);
+      expect(ficha.caracteristicas.length).toBeGreaterThanOrEqual(3);
+    }
+    expect(s.pasos.filter((p) => p.agente === 'redactor' && p.estado === 'listo')).toHaveLength(10);
+  });
+
+  it('el dueño edita una ficha, confirma un dato y mueve un producto: cada cambio es una versión nueva', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasFichas();
+    let s = await esperarA(fichasListas);
+    const torta = negocio.productos[0]!;
+    const ficha = s.catalogo.fichas.find((f) => f.producto_id === torta.id)!;
+    expect(ficha.no_confirmados).toHaveLength(1);
+
+    await servicio.editarFicha(negocio.id, torta.id, { ...ficha, descripcion: 'La torta de chocolate más pedida de la casa, con fudge.', no_confirmados: [] });
+    s = await esperarA((x) => x.catalogo.fichas.find((f) => f.producto_id === torta.id)!.version === 2);
+    expect(s.catalogo.fichas.find((f) => f.producto_id === torta.id)).toMatchObject({ origen: 'manual', no_confirmados: [] });
+
+    const eventos = s.catalogo.categorias.find((c) => c.nombre === 'Para eventos')!;
+    await servicio.moverProducto(negocio.id, torta.id, eventos.id);
+    s = await esperarA((x) => x.catalogo.fichas.find((f) => f.producto_id === torta.id)!.categoria_id === eventos.id);
+    expect(s.catalogo.fichas.find((f) => f.producto_id === torta.id)!.version).toBe(3);
+
+    await expect(servicio.editarFicha(negocio.id, torta.id, { ...ficha, caracteristicas: ['Solo una'] })).rejects.toThrow(/al menos 3/);
+  });
+
+  it('el dueño da por revisadas las fichas y sigue la etapa de imágenes', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasFichas();
+    await esperarA(fichasListas);
+    await servicio.fichasRevisadas(negocio.id);
+    const s = await esperarA((x) => x.ejecucion?.etapa === 'imagenes');
+    expect(s.pasos.filter((p) => p.agente === 'disenador')).toHaveLength(10);
+    expect(s.pasos.filter((p) => p.agente === 'disenador').every((p) => p.estado === 'en_cola')).toBe(true);
+  });
+
+  it('US-CRE-12: si una ficha no se puede escribir, el dueño reintenta solo esa, sin volver a empezar', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasFichas('ficha');
+    let s = await esperarA((x) => x.ejecucion?.estado === 'fallida');
+    expect(s.ejecucion?.etapa).toBe('fichas');
+    await esperarA((x) => x.catalogo.fichas.length === 9);
+    await servicio.reintentar(negocio.id);
+    s = await esperarA(fichasListas);
+    expect(s.catalogo.fichas).toHaveLength(10);
+    expect(s.marcas).toHaveLength(1);
+  });
+
+  it('con un negocio distinto del de ejemplo, arma secciones por tipo y fichas para revisar', async () => {
+    const alta = {
+      negocio: { nombre: 'Uñas Lola', frase: 'Manicure y pedicure en Miraflores', rubro: 'Belleza' },
+      productos: [
+        { tipo: 'servicio', nombre: 'Manicure clásica', precio: 35 },
+        { tipo: 'servicio', nombre: 'Pedicure spa' },
+        { tipo: 'producto', nombre: 'Esmalte de uñas' },
+      ],
+    };
+    const { esperarA } = await hastaLasFichas('no', alta);
+    const s = await esperarA(fichasListas);
+    expect(s.catalogo.categorias.map((c) => c.nombre)).toEqual(['Productos', 'Servicios']);
+    expect(s.catalogo.fichas).toHaveLength(3);
+    expect(s.catalogo.fichas.every((f) => f.no_confirmados.length === 1)).toBe(true);
   });
 });

@@ -86,6 +86,39 @@ export function lineaDeAvance(paso: PasoAgente): LineaDeAvance {
   return { id: paso.id, agente: paso.agente, nombre, producto_id: paso.producto_id ?? null, estado: paso.estado, texto };
 }
 
+/**
+ * Los agentes que trabajan producto por producto (el Redactor, el Diseñador)
+ * se resumen en una sola línea con la cuenta, para no listar 50 filas.
+ */
+function resumirPorProducto(pasos: PasoAgente[]): LineaDeAvance[] {
+  const porAgente = new Map<Agente, PasoAgente[]>();
+  for (const paso of pasos) porAgente.set(paso.agente, [...(porAgente.get(paso.agente) ?? []), paso]);
+  return [...porAgente.entries()].map(([agente, delAgente]) => {
+    const nombre = NOMBRE_DE_AGENTE[agente];
+    const total = delAgente.length;
+    const listos = delAgente.filter((p) => p.estado === 'listo').length;
+    const sinRemedio = delAgente.filter((p) => p.estado === 'fallo' && p.intentos >= p.max_intentos);
+    const reintentando = delAgente.filter((p) => p.estado === 'fallo' && p.intentos < p.max_intentos).length;
+    const enMarcha = delAgente.some((p) => p.estado === 'trabajando');
+    const estado: EstadoPaso = sinRemedio.length > 0
+      ? 'fallo'
+      : listos === total ? 'listo' : enMarcha || reintentando > 0 ? 'trabajando' : 'en_cola';
+    const cuenta = `${listos} de ${total} listos`;
+    let texto: string;
+    if (sinRemedio.length > 0) {
+      const motivo = sinRemedio[0]!.error;
+      texto = `${nombre}: no pudo terminar ${sinRemedio.length} de ${total}${motivo ? ` (${motivo})` : ''}`;
+    } else if (estado === 'listo') {
+      texto = `${nombre}: listo (${total} de ${total})`;
+    } else if (estado === 'en_cola') {
+      texto = `${nombre}: en cola (${cuenta})`;
+    } else {
+      texto = `${nombre} ${TAREA_DE_AGENTE[agente]} (${cuenta})`;
+    }
+    return { id: `${agente}:productos`, agente, nombre, producto_id: null, estado, texto };
+  });
+}
+
 export interface ResumenDeAvance {
   titulo: string;
   lineas: LineaDeAvance[];
@@ -102,7 +135,9 @@ export function resumirAvance(ejecucion: EstadoCoordinador | null, pasos: PasoAg
   for (const paso of [...pasos].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     ultimos.set(`${paso.agente}:${paso.producto_id ?? ''}`, paso);
   }
-  const lineas = [...ultimos.values()].map(lineaDeAvance);
+  const sueltos = [...ultimos.values()].filter((p) => !p.producto_id);
+  const porProducto = [...ultimos.values()].filter((p) => p.producto_id);
+  const lineas = [...sueltos.map(lineaDeAvance), ...resumirPorProducto(porProducto)];
   const fallida = ejecucion?.estado === 'fallida';
   return {
     titulo: !ejecucion

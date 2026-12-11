@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   edicionManualDisponible,
   ErrorDeTransicion,
+  fichasEditables,
+  motivoDeEspera,
   puedeArrancarDespuesDeMarca,
   transicion,
   versionSiguiente,
@@ -119,5 +121,64 @@ describe('US-CRE-12: fallos y reintentos', () => {
     expect(t.acciones).toEqual([{ tipo: 'avisar_fallo', agente: 'estratega', error: 'sin respuesta' }]);
     expect(() => transicion(t.estado, { tipo: 'marca_aprobada' })).toThrow(/fallida/);
     expect(transicion(t.estado, { tipo: 'iniciar' }).estado.estado).toBe('activa');
+  });
+
+  it('tras un fallo se puede reintentar lo que falló sin volver a empezar', () => {
+    const { estado } = recorrer([...hastaAprobacion, { tipo: 'marca_aprobada' }, { tipo: 'paso_listo', agente: 'taxonomo' }]);
+    const fallida = transicion(estado, { tipo: 'paso_fallo', agente: 'redactor', producto_id: 'p1', intentos: 3, max_intentos: 3 }).estado;
+    expect(fallida.estado).toBe('fallida');
+    const t = transicion(fallida, { tipo: 'reintentar_fallidos' });
+    expect(t.estado).toMatchObject({ etapa: 'fichas', estado: 'activa' });
+    expect(t.acciones).toEqual([{ tipo: 'reintentar_fallidos' }]);
+    expect(() => transicion(t.estado, { tipo: 'reintentar_fallidos' })).toThrow(ErrorDeTransicion);
+  });
+});
+
+const hastaFichas: Evento[] = [...hastaAprobacion, { tipo: 'marca_aprobada' }, { tipo: 'paso_listo', agente: 'taxonomo' }];
+
+describe('HU06 y N1: del Taxónomo a las fichas', () => {
+  it('cuando el Taxónomo termina, encola una ficha por producto', () => {
+    const { estado, acciones } = recorrer(hastaFichas);
+    expect(estado).toMatchObject({ etapa: 'fichas', estado: 'activa' });
+    expect(acciones.at(-1)).toEqual([{ tipo: 'encolar_por_producto', agente: 'redactor' }]);
+    expect(fichasEditables(estado)).toBe(true);
+  });
+
+  it('mientras falten fichas, la ejecución sigue activa', () => {
+    const { estado } = recorrer(hastaFichas);
+    const t = transicion(estado, { tipo: 'paso_listo', agente: 'redactor', pendientes: 3 });
+    expect(t.estado).toEqual(estado);
+    expect(t.acciones).toEqual([]);
+  });
+
+  it('con la última ficha, espera a que el dueño las revise', () => {
+    const { estado } = recorrer([...hastaFichas, { tipo: 'paso_listo', agente: 'redactor', pendientes: 0 }]);
+    expect(estado).toMatchObject({ etapa: 'fichas', estado: 'espera_dueno' });
+    expect(motivoDeEspera(estado)).toBe('revisar_fichas');
+    // Si otra ficha termina a la vez, no cambia nada.
+    expect(transicion(estado, { tipo: 'paso_listo', agente: 'redactor', pendientes: 0 }).estado).toEqual(estado);
+  });
+
+  it('el dueño da por revisadas las fichas y sigue la etapa de imágenes', () => {
+    const { estado } = recorrer([...hastaFichas, { tipo: 'paso_listo', agente: 'redactor', pendientes: 0 }]);
+    const t = transicion(estado, { tipo: 'fichas_revisadas' });
+    expect(t.estado).toMatchObject({ etapa: 'imagenes', estado: 'activa' });
+    expect(t.acciones).toEqual([{ tipo: 'encolar_por_producto', agente: 'disenador' }]);
+  });
+
+  it('no se pueden dar por revisadas mientras se escriben', () => {
+    const { estado } = recorrer(hastaFichas);
+    expect(() => transicion(estado, { tipo: 'fichas_revisadas' })).toThrow(ErrorDeTransicion);
+  });
+
+  it('el Taxónomo no puede terminar fuera de su etapa', () => {
+    const { estado } = recorrer(hastaAprobacion);
+    expect(() => transicion(estado, { tipo: 'paso_listo', agente: 'taxonomo' })).toThrow(ErrorDeTransicion);
+  });
+
+  it('una ficha que falla se reintenta solo para su producto', () => {
+    const { estado } = recorrer(hastaFichas);
+    const t = transicion(estado, { tipo: 'paso_fallo', agente: 'redactor', producto_id: 'p1', intentos: 1, max_intentos: 3 });
+    expect(t.acciones).toEqual([{ tipo: 'reintentar', agente: 'redactor', producto_id: 'p1' }]);
   });
 });

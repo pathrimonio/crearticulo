@@ -1,4 +1,4 @@
-// Coordinador (US-CRE-12, HU04, HU05). Lo llama la web del dueño con su sesión.
+// Coordinador (US-CRE-12, HU04, HU05, HU06, N1). Lo llama la web del dueño con su sesión.
 // Verifica con RLS que el negocio sea suyo, registra sus decisiones en
 // aprobaciones (solo inserción) y mueve la máquina de estados.
 import { z } from 'zod';
@@ -6,11 +6,13 @@ import {
   describirErrores,
   edicionManualDisponible,
   ErrorDeTransicion,
+  FichaContenido,
+  fichasEditables,
   PropuestaMarca,
   transicion,
   versionSiguiente,
 } from '@crearticulo/agents';
-import { aplicarEvento, ultimaEjecucion } from '../_shared/coordinacion.ts';
+import { aplicarEvento, reanudarPasos, ultimaEjecucion } from '../_shared/coordinacion.ts';
 import { supabaseDelUsuario, supabaseServicio } from '../_shared/clientes.ts';
 import { CORS, error, json } from '../_shared/http.ts';
 
@@ -26,7 +28,52 @@ const Pedido = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('pedir_otra_propuesta'), negocio_id: z.string().uuid() }),
   z.object({ accion: z.literal('marca_manual'), negocio_id: z.string().uuid(), marca: PropuestaMarca }),
   z.object({ accion: z.literal('cancelar'), negocio_id: z.string().uuid() }),
+  // Iteración 2: fichas y secciones.
+  z.object({ accion: z.literal('editar_ficha'), negocio_id: z.string().uuid(), producto_id: z.string().uuid(), ficha: FichaContenido }),
+  z.object({ accion: z.literal('mover_producto'), negocio_id: z.string().uuid(), producto_id: z.string().uuid(), categoria_id: z.string().uuid() }),
+  z.object({ accion: z.literal('fichas_revisadas'), negocio_id: z.string().uuid() }),
+  // Intenta de nuevo lo que falló, sin empezar desde cero.
+  z.object({ accion: z.literal('reintentar'), negocio_id: z.string().uuid() }),
+  // Vuelve a lanzar los pasos que quedaron en cola.
+  z.object({ accion: z.literal('reanudar'), negocio_id: z.string().uuid() }),
 ]);
+
+/** Guarda una versión nueva de la ficha, hecha por el dueño, y registra la decisión con su sesión. */
+async function nuevaVersionDeFicha(
+  db: ReturnType<typeof supabaseServicio>,
+  usuario: ReturnType<typeof supabaseDelUsuario>,
+  negocioId: string,
+  productoId: string,
+  cambios: { contenido?: FichaContenido; categoria_id?: string },
+  comentario: string | null,
+): Promise<Response> {
+  const ejecucion = await ultimaEjecucion(db, negocioId);
+  if (!fichasEditables(ejecucion)) return error('Las fichas se pueden editar cuando el Redactor ya las escribió', 409);
+  const { data: producto } = await db.from('productos').select('id')
+    .eq('id', productoId).eq('negocio_id', negocioId).maybeSingle();
+  if (!producto) return error('No encontré ese producto', 404);
+  const { data: anterior } = await db.from('fichas').select('*')
+    .eq('producto_id', productoId).order('version', { ascending: false }).limit(1).maybeSingle();
+  if (!anterior) return error('Ese producto todavía no tiene ficha', 409);
+
+  const contenido = cambios.contenido ?? {
+    nombre: anterior.nombre, descripcion: anterior.descripcion,
+    caracteristicas: anterior.caracteristicas, no_confirmados: anterior.no_confirmados,
+  };
+  const { data: nueva, error: e1 } = await db.from('fichas').insert({
+    producto_id: productoId,
+    version: anterior.version + 1,
+    categoria_id: cambios.categoria_id ?? anterior.categoria_id,
+    origen: 'manual',
+    ...contenido,
+  }).select('*').single();
+  if (e1) throw e1;
+  const { error: e2 } = await usuario.from('aprobaciones').insert({
+    negocio_id: negocioId, entidad: 'ficha', entidad_id: nueva.id, decision: 'editada', comentario,
+  });
+  if (e2) throw e2;
+  return json({ ficha: nueva });
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -108,6 +155,29 @@ Deno.serve(async (req) => {
 
       case 'cancelar':
         return json({ estado: await aplicarEvento(db, negocio.id, { tipo: 'cancelar' }) });
+
+      case 'editar_ficha':
+        return await nuevaVersionDeFicha(db, usuario, negocio.id, pedido.producto_id, { contenido: pedido.ficha }, null);
+
+      case 'mover_producto': {
+        const { data: categoria } = await db.from('categorias').select('id, nombre')
+          .eq('id', pedido.categoria_id).eq('negocio_id', negocio.id).maybeSingle();
+        if (!categoria) return error('No encontré esa sección', 404);
+        return await nuevaVersionDeFicha(db, usuario, negocio.id, pedido.producto_id,
+          { categoria_id: categoria.id }, `Movido a la sección ${categoria.nombre}`);
+      }
+
+      case 'fichas_revisadas':
+        return json({ estado: await aplicarEvento(db, negocio.id, { tipo: 'fichas_revisadas' }) });
+
+      case 'reintentar':
+        return json({ estado: await aplicarEvento(db, negocio.id, { tipo: 'reintentar_fallidos' }) });
+
+      case 'reanudar': {
+        const ejecucion = await ultimaEjecucion(db, negocio.id);
+        if (!ejecucion || ejecucion.estado !== 'activa') return json({ lanzados: 0 });
+        return json({ lanzados: await reanudarPasos(db, ejecucion.id) });
+      }
     }
   } catch (e) {
     if (e instanceof ErrorDeTransicion) return error(e.message, 409);

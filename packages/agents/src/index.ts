@@ -9,3 +9,6 @@ export * from './gemini.ts';
 export * from './llamada.ts';
 export * from './grabado.ts';
 export * from './tipografias.ts';
+export * from './redactor.ts';
+export * from './respuesta.ts';
+export * from './taxonomo.ts';

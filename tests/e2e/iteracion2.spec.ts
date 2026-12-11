@@ -1,0 +1,79 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+});
+
+/** Un negocio con 2 productos y 1 servicio, con la marca ya aprobada. */
+async function hastaLasFichas(page: Page, parametros = 'velocidad=rapida') {
+  await page.goto(`/?${parametros}`);
+  await page.getByLabel('Nombre del negocio').fill('Dulce Pacha');
+  await page.getByLabel('Frase que lo describe').fill('Postres caseros de Arequipa');
+  await page.getByLabel('Rubro').fill('Repostería');
+  await page.getByLabel('Producto 1', { exact: true }).fill('Torta de chocolate con fudge');
+  await page.getByLabel('Precio').first().fill('75');
+  await page.getByRole('button', { name: 'Agregar otro producto' }).click();
+  await page.getByLabel('Producto 2', { exact: true }).fill('Pie de manzana');
+  await page.getByRole('button', { name: 'Agregar un servicio' }).click();
+  await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+}
+
+const ficha = (page: Page, nombre: string) => page.getByRole('article', { name: `Ficha de ${nombre}` });
+
+test('HU06 y N1: tras aprobar la marca, el catálogo queda en secciones con tags y una ficha por producto', async ({ page }) => {
+  await hastaLasFichas(page);
+  const catalogo = page.getByRole('region', { name: 'Catálogo' });
+  await expect(catalogo).toContainText('Las fichas están listas para que las revises');
+  await expect(catalogo).toContainText('2 secciones · 3 de 3 fichas escritas');
+
+  await expect(page.getByRole('region', { name: 'Sección Productos' })).toContainText('Torta de chocolate con fudge');
+  await expect(page.getByRole('region', { name: 'Sección Servicios' })).toContainText('Mesa de postres para eventos');
+  await expect(ficha(page, 'Torta de chocolate con fudge')).toContainText(/S\/\s?75\.00/);
+  await expect(ficha(page, 'Pie de manzana')).toContainText('Precio a consultar');
+  await expect(ficha(page, 'Torta de chocolate con fudge').getByLabel('Tags')).toContainText('#repostería');
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Redactor de fichas: listo (3 de 3)');
+});
+
+test('N1: lo no confirmado se resalta y el dueño lo confirma o corrige la ficha', async ({ page }) => {
+  await hastaLasFichas(page);
+  const torta = ficha(page, 'Torta de chocolate con fudge');
+  await expect(torta.getByRole('note', { name: 'Por confirmar' })).toBeVisible();
+  await torta.getByRole('button', { name: 'Es correcto' }).click();
+  await expect(torta.getByRole('note', { name: 'Por confirmar' })).toHaveCount(0);
+  await expect(torta).toContainText('Editada por ti (versión 2)');
+
+  const pie = ficha(page, 'Pie de manzana');
+  await pie.getByRole('button', { name: 'Editar ficha' }).click();
+  await pie.getByLabel(/Características/).fill('Solo una');
+  await pie.getByRole('button', { name: 'Guardar ficha' }).click();
+  await expect(pie.getByRole('alert')).toContainText('Características: Escribe al menos 3 características');
+
+  await pie.getByLabel(/Características/).fill('Masa crocante\nRelleno de manzana\nPara 8 personas');
+  await pie.getByLabel('Descripción').fill('Pie de manzana horneado cada mañana, con masa crocante y mucha fruta.');
+  await pie.getByRole('button', { name: 'Guardar ficha' }).click();
+  await expect(pie).toContainText('horneado cada mañana');
+  await expect(pie).toContainText('Para 8 personas');
+});
+
+test('HU06: el dueño mueve un producto de sección y sigue con las imágenes', async ({ page }) => {
+  await hastaLasFichas(page);
+  await ficha(page, 'Pie de manzana').getByLabel('Sección').selectOption({ label: 'Servicios' });
+  await expect(page.getByRole('region', { name: 'Sección Servicios' })).toContainText('Pie de manzana');
+  await expect(page.getByRole('region', { name: 'Sección Productos' })).not.toContainText('Pie de manzana');
+
+  await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+  await expect(page.getByText('Las fichas quedaron revisadas')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Preparando las imágenes');
+});
+
+test('US-CRE-12: si una ficha falla, el dueño lo ve y reintenta sin volver a empezar', async ({ page }) => {
+  await hastaLasFichas(page, 'velocidad=rapida&simular_fallo=ficha');
+  const avance = page.getByRole('region', { name: 'Avance' });
+  await expect(avance).toContainText('Redactor de fichas: no pudo terminar 1 de 3');
+  await avance.getByRole('button', { name: 'Intentar de nuevo' }).click();
+  await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('3 de 3 fichas escritas');
+  await expect(avance).toContainText('Taxónomo: listo');
+});

@@ -1,0 +1,20 @@
+{
+  "secciones": [
+    { "nombre": "Tortas", "subcategorias": ["Horneadas", "Heladas"] },
+    { "nombre": "Postres individuales y por porción", "subcategorias": [] },
+    { "nombre": "Dulces para regalar", "subcategorias": [] },
+    { "nombre": "Para eventos", "subcategorias": [] }
+  ],
+  "productos": [
+    { "indice": 0, "seccion": "Tortas", "subcategoria": "Horneadas", "tags": ["chocolate", "cumpleaños", "para compartir"] },
+    { "indice": 1, "seccion": "Postres individuales y por porción", "subcategoria": null, "tags": ["fruta", "manzana", "clásico"] },
+    { "indice": 2, "seccion": "Tortas", "subcategoria": "Heladas", "tags": ["maracuyá", "fruta de temporada", "cheesecake"] },
+    { "indice": 3, "seccion": "Dulces para regalar", "subcategoria": null, "tags": ["regalo", "clásico", "caja"] },
+    { "indice": 4, "seccion": "Postres individuales y por porción", "subcategoria": null, "tags": ["arequipeño", "helado", "tradicional"] },
+    { "indice": 5, "seccion": "Tortas", "subcategoria": "Horneadas", "tags": ["lúcuma", "tres leches", "para compartir"] },
+    { "indice": 6, "seccion": "Dulces para regalar", "subcategoria": null, "tags": ["chocolate", "caja", "oficina"] },
+    { "indice": 7, "seccion": "Dulces para regalar", "subcategoria": null, "tags": ["chocolate", "regalo", "caja"] },
+    { "indice": 8, "seccion": "Tortas", "subcategoria": "Heladas", "tags": ["fresa", "fruta de temporada", "cumpleaños"] },
+    { "indice": 9, "seccion": "Para eventos", "subcategoria": null, "tags": ["eventos", "cumpleaños", "oficina", "servicio"] }
+  ]
+}
