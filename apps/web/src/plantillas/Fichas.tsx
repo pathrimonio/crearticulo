@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import type { Composicion, EstiloDePresentacion, Presentacion, PropuestaMarca } from '@crearticulo/agents';
 import { estiloDeFoto, monograma, numeroDeRevista } from '@crearticulo/templates';
 import { ProductoRecortado } from './Recortado.tsx';
@@ -13,19 +13,33 @@ import { ProductoRecortado } from './Recortado.tsx';
 
 const v = (nombre: string) => `var(--${nombre})`;
 
-/** El sello del negocio: sus iniciales en la tipografía de títulos, sobre el color de acento. */
-export function Monograma({ nombre, tamano = 'h-14 w-14 text-xl' }: { nombre: string; tamano?: string }) {
+/**
+ * El sello del negocio: su logo, el que subió al iniciar, sobre un fondo claro
+ * para que se lea con sus propios colores. Sin logo (o si no se puede cargar),
+ * sus iniciales en la tipografía de títulos, sobre el color de acento.
+ */
+export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl' }: { nombre: string; logoUrl?: string | null; tamano?: string }) {
+  const [logoRoto, setLogoRoto] = useState<string | null>(null);
+  const conLogo = Boolean(logoUrl) && logoRoto !== logoUrl;
+  const anillo = {
+    ['--tw-ring-color' as string]: v('color-sobre-primario'),
+    ['--tw-ring-offset-color' as string]: v('color-primario'),
+  };
+  if (conLogo) {
+    return (
+      <span
+        className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-white p-[14%] ring-2 ring-offset-2 ${tamano}`}
+        style={anillo}
+      >
+        <img src={logoUrl!} alt={`Logo de ${nombre}`} className="h-full w-full object-contain" onError={() => setLogoRoto(logoUrl!)} />
+      </span>
+    );
+  }
   return (
     <span
       aria-hidden="true"
       className={`inline-flex shrink-0 select-none items-center justify-center rounded-full font-bold tracking-tight ring-2 ring-offset-2 ${tamano}`}
-      style={{
-        background: v('color-acento'),
-        color: v('color-sobre-acento'),
-        fontFamily: v('fuente-titulos'),
-        ['--tw-ring-color' as string]: v('color-sobre-primario'),
-        ['--tw-ring-offset-color' as string]: v('color-primario'),
-      }}
+      style={{ background: v('color-acento'), color: v('color-sobre-acento'), fontFamily: v('fuente-titulos'), ...anillo }}
     >
       {monograma(nombre)}
     </span>
@@ -44,12 +58,15 @@ export function FranjaDePaleta({ marca, alto = 'h-2' }: { marca: Pick<PropuestaM
 }
 
 /**
- * La cabecera del panel, como la portada de una revista: el sello, el rubro,
- * el nombre en grande con la tipografía de la marca y su frase. Sin marca
- * todavía, sale en tonos neutros con el mismo diseño.
+ * La cabecera del panel, como la portada de una revista: el logo del negocio
+ * (o sus iniciales si no subió uno), el rubro, el nombre en grande con la
+ * tipografía de la marca y su frase. Sin marca todavía, sale en tonos neutros
+ * con el mismo diseño.
  */
-export function CabeceraDeMarca({ nombre, rubro, frase, marca, detalle, estilo = 'editorial' }: {
+export function CabeceraDeMarca({ nombre, logoUrl, rubro, frase, marca, detalle, estilo = 'editorial' }: {
   nombre: string;
+  /** El logo que el dueño subió al iniciar. Sin él, la cabecera usa sus iniciales. */
+  logoUrl?: string | null;
   rubro: string;
   frase: string;
   marca: Pick<PropuestaMarca, 'paleta'> | null;
@@ -64,17 +81,20 @@ export function CabeceraDeMarca({ nombre, rubro, frase, marca, detalle, estilo =
       className="relative overflow-hidden"
       style={{ background: v('color-primario'), color: v('color-sobre-primario') }}
     >
-      {/* La inicial gigante de fondo, como el sello de agua de una portada. */}
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-6 -top-16 select-none text-[16rem] font-bold leading-none opacity-[0.08] sm:-top-24 sm:text-[22rem]"
-        style={{ fontFamily: v('fuente-titulos') }}
-      >
-        {monograma(nombre).charAt(0)}
-      </span>
+      {/* Sin logo, la inicial gigante de fondo, como el sello de agua de una portada. Con logo, el logo manda. */}
+      {!logoUrl && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-6 -top-16 select-none text-[16rem] font-bold leading-none opacity-[0.08] sm:-top-24 sm:text-[22rem]"
+          style={{ fontFamily: v('fuente-titulos') }}
+        >
+          {monograma(nombre).charAt(0)}
+        </span>
+      )}
       <div className="relative mx-auto flex max-w-5xl flex-col gap-5 px-6 pb-8 pt-8 sm:flex-row sm:items-end sm:gap-8 sm:pb-10 sm:pt-12">
         <Monograma
           nombre={nombre}
+          logoUrl={logoUrl}
           tamano={`h-16 w-16 text-2xl sm:h-24 sm:w-24 sm:text-4xl ${estilo === 'tecnico' ? '!rounded-none' : estilo === 'cercano' ? '!rounded-3xl' : ''}`}
         />
         <div className="min-w-0 space-y-2">

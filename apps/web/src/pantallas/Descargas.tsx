@@ -18,7 +18,7 @@ import {
   todosLosProductos,
   type CatalogoExportable,
 } from '@crearticulo/templates/descargas';
-import { dibujarPieza } from '../plantillas/lienzo.ts';
+import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
 import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 
 const LADO_EN_PDF = 720;
@@ -149,7 +149,7 @@ export default function Descargas({ servicio, negocio, situacion }: { servicio: 
       imagenes[p.id] = new Uint8Array(await blob.arrayBuffer());
       if (sin_foto) sinFoto += 1;
     }
-    return { bytes: await construirPdf(exportable, { imagenes }), sinFoto };
+    return { bytes: await construirPdf(exportable, { imagenes, logo: await logoEnPng(negocio.logo_url) }), sinFoto };
   });
 
   const zip = () => descargar('zip', 'zip', nombreDeArchivo(negocio.nombre, 'zip', 'imagenes'), async () => {

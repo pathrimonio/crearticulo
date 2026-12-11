@@ -18,6 +18,8 @@ export interface NegocioGuardado {
   frase: string;
   rubro: string;
   moneda: string;
+  /** El logo que el dueño subió al iniciar, con una dirección para verlo. Sin logo, la marca usa sus iniciales. */
+  logo_url?: string | null;
   productos: ProductoGuardado[];
 }
 

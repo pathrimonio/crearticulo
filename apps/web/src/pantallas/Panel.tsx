@@ -117,6 +117,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     <div className="marca-panel min-h-screen pb-12" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
       <CabeceraDeMarca
         nombre={negocio.nombre}
+        logoUrl={negocio.logo_url}
         rubro={negocio.rubro}
         frase={negocio.frase}
         marca={marca}

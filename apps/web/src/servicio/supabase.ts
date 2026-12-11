@@ -196,9 +196,11 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       await db.auth.signOut();
     },
     async negocioActual() {
-      const { data: negocio } = await db.from('negocios').select('id, nombre, frase, rubro, moneda')
+      const { data: negocio } = await db.from('negocios').select('id, nombre, frase, rubro, moneda, branding_previo')
         .order('created_at', { ascending: false }).limit(1).maybeSingle();
       if (!negocio) return null;
+      const { branding_previo: branding, ...datosDelNegocio } = negocio;
+      const logoRuta = (branding as { logo_ruta?: string } | null)?.logo_ruta;
       const { data: productos } = await db.from('productos')
         .select('id, tipo, nombre, precio, es_comercial, marca_modelo, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
         .eq('negocio_id', negocio.id).eq('estado', 'activo').order('orden');
@@ -211,7 +213,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
           es_comercial: Boolean(p.es_comercial), marca_modelo: p.marca_modelo ?? null,
         };
       }));
-      return { ...negocio, productos: conFotos } as NegocioGuardado;
+      return { ...datosDelNegocio, logo_url: logoRuta ? await firmar(logoRuta) : null, productos: conFotos } as NegocioGuardado;
     },
     async crearNegocio(alta, fotos: FotosPorProducto, logo) {
       const datos = AltaNegocio.parse(alta);
