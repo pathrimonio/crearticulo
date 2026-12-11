@@ -26,6 +26,7 @@ export const RedesSociales = z
     web: z.string().trim().max(200).optional(),
   })
   .default({});
+export type RedesSociales = z.infer<typeof RedesSociales>;
 
 export const BrandingPrevio = z.object({
   colores: z.array(colorHex).max(6).default([]),

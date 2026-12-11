@@ -11,6 +11,7 @@ import {
 import { colorPorRol, contraste, textoLegibleSobre, type EstiloDePresentacion } from '@crearticulo/agents';
 import type { CatalogoExportable, ProductoExportable } from './exportable.ts';
 import { esTipografiaSerif, monograma, numeroDeRevista } from './index.ts';
+import { contactoEnUnaLinea } from './contacto.ts';
 
 /**
  * HU10 c1: el catálogo en PDF, con portada, índice y una sección por
@@ -206,8 +207,14 @@ function sello(pagina: PDFPage, l: Lienzo, cx: number, cy: number, radio: number
   pagina.drawText(letras, { x: cx - ancho / 2, y: cy - tamano * 0.35, size: tamano, font: l.fuentes.titulos, color: l.paleta.sobreAcento });
 }
 
+/** "WhatsApp 999 888 777 · @negocio", o '' si el dueño no dejó contacto. */
+function contacto(l: Lienzo, maximo = 3): string {
+  return aTextoDelPdf(contactoEnUnaLinea(l.catalogo.negocio.contacto ?? [], maximo));
+}
+
 function piePagina(pagina: PDFPage, numero: number, l: Lienzo, tinta = l.paleta.texto) {
-  const texto = aTextoDelPdf(`${l.catalogo.negocio.nombre} · ${numero}`);
+  const datos = contacto(l, 2);
+  const texto = aTextoDelPdf([l.catalogo.negocio.nombre, datos, String(numero)].filter(Boolean).join(' · '));
   const ancho = l.fuentes.normal.widthOfTextAtSize(texto, 9);
   pagina.drawText(texto, { x: (ANCHO - ancho) / 2, y: 24, size: 9, font: l.fuentes.normal, color: tinta, opacity: 0.7 });
 }
@@ -254,6 +261,7 @@ function dibujarPortada(doc: PDFDocument, l: Lienzo, fecha: string, portada: PDF
     sello(pagina, l, MARGEN + 26, 66, 26);
     espaciado(pagina, rubro, MARGEN + 66, 72, fuentes.negrita, 9, paleta.sobrePrimario, 1.8);
     pagina.drawText(aTextoDelPdf(cuenta), { x: MARGEN + 66, y: 56, size: 10, font: fuentes.normal, color: paleta.sobrePrimario });
+    if (contacto(l)) pagina.drawText(contacto(l), { x: MARGEN + 66, y: 41, size: 10, font: fuentes.negrita, color: paleta.sobrePrimario });
     return;
   }
 
@@ -278,7 +286,9 @@ function dibujarPortada(doc: PDFDocument, l: Lienzo, fecha: string, portada: PDF
       }
     }
     pagina.drawRectangle({ x: 0, y: 0, width: ANCHO, height: 70, color: paleta.acento });
-    pagina.drawText(aTextoDelPdf(`${cuenta} · ${fecha}`), { x: MARGEN, y: 30, size: 13, font: fuentes.negrita, color: paleta.sobreAcento });
+    const conContacto = Boolean(contacto(l));
+    pagina.drawText(aTextoDelPdf(`${cuenta} · ${fecha}`), { x: MARGEN, y: conContacto ? 40 : 30, size: 13, font: fuentes.negrita, color: paleta.sobreAcento });
+    if (conContacto) pagina.drawText(contacto(l), { x: MARGEN, y: 20, size: 11, font: fuentes.normal, color: paleta.sobreAcento });
     return;
   }
 
@@ -296,6 +306,7 @@ function dibujarPortada(doc: PDFDocument, l: Lienzo, fecha: string, portada: PDF
     pagina.drawRectangle({ x: xTexto, y: y - 4, width: 60, height: 4, color: paleta.acento });
     y = escribir(pagina, partirEnLineas(frase, fuentes.normal, 13, ancho).slice(0, 3), xTexto, y - 28, fuentes.normal, 13, paleta.texto);
     const filas: [string, string][] = [['Rubro', rubro], ['Ítems', String(total)], ['Edición', fecha], ['Marca', `versión ${catalogo.marca.version}`]];
+    if (contacto(l, 2)) filas.push(['Contacto', contacto(l, 2)]);
     y -= 18;
     for (const [rotulo, valor] of filas) {
       pagina.drawLine({ start: { x: xTexto, y: y + 14 }, end: { x: ANCHO - MARGEN, y: y + 14 }, thickness: 0.6, color: paleta.texto, opacity: 0.3 });
@@ -328,6 +339,7 @@ function dibujarPortada(doc: PDFDocument, l: Lienzo, fecha: string, portada: PDF
   const anchoPastilla = fuentes.negrita.widthOfTextAtSize(pastilla, 12) + 36;
   rectanguloRedondo(pagina, (ANCHO - anchoPastilla) / 2, 86, anchoPastilla, 30, 15, paleta.primario);
   pagina.drawText(pastilla, { x: (ANCHO - anchoPastilla) / 2 + 18, y: 96, size: 12, font: fuentes.negrita, color: paleta.sobrePrimario });
+  if (contacto(l)) centrar(pagina, contacto(l), 64, fuentes.normal, 11, paleta.texto, anchoTarjeta, margen + 30);
 }
 
 // ---------------------------------------------------------------------------
