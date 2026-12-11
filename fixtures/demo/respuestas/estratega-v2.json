@@ -9,5 +9,6 @@
   "tipografias": { "titulos": "Playfair Display", "cuerpo": "Lato" },
   "tono_voz": "Fresco y cercano, con orgullo arequipeño. Habla de la fruta y de compartir.",
   "estilo": "Fresco, natural y luminoso",
-  "justificacion": "Atiende el pedido de menos marrón: el verde hoja y el fondo leche dan una sensación más fresca y natural, y se mantiene el amarillo maracuyá como acento de fruta."
+  "justificacion": "Atiende el pedido de menos marrón: el verde hoja y el fondo leche dan una sensación más fresca y natural, y se mantiene el amarillo maracuyá como acento de fruta.",
+  "presentacion": { "estilo": "vitrina", "densidad": "equilibrada", "esquinas": "suaves", "motivo": "Pediste algo más fresco: una vitrina clara deja ver cada postre y su precio de un vistazo." }
 }

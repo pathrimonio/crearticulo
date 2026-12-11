@@ -15,3 +15,4 @@ export * from './taxonomo.ts';
 export * from './disenador.ts';
 export * from './maquetador.ts';
 export * from './buscador.ts';
+export * from './presentacion.ts';

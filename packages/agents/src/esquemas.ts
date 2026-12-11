@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import './errores-es.ts';
 import { contraste, CONTRASTE_MINIMO } from './contraste.ts';
+import { Presentacion } from './presentacion.ts';
 import { TIPOGRAFIAS_DISPONIBLES } from './tipografias.ts';
 
 // ---------------------------------------------------------------------------
@@ -156,6 +157,8 @@ export const PropuestaMarca = z
     tono_voz: z.string().trim().min(10).max(400),
     estilo: z.string().trim().min(3).max(200),
     justificacion: z.string().trim().min(10).max(800),
+    /** Cómo se presentan las fichas y la página según el rubro. Las marcas anteriores no la tienen. */
+    presentacion: Presentacion.nullish(),
   })
   .superRefine((marca, ctx) => {
     for (const rol of ['fondo', 'texto', 'primario'] as const) {
