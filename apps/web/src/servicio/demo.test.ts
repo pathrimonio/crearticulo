@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AltaNegocio, edicionManualDisponible } from '@crearticulo/agents';
+import { AltaNegocio, edicionManualDisponible, edicionOfrecidaTrasRechazos } from '@crearticulo/agents';
 import negocioDemo from '../../../../fixtures/demo/negocio.json';
 import { crearServicioDemo } from './demo.ts';
 import { SITUACION_VACIA, type FotosPorProducto, type Servicio, type Situacion } from './tipos.ts';
@@ -58,10 +58,11 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
       [2, 'rechazada', 'Más alegre'],
       [3, 'propuesta', null],
     ]);
-    expect(edicionManualDisponible(s.ejecucion!)).toBe(false);
+    expect(edicionOfrecidaTrasRechazos(s.ejecucion!)).toBe(false);
 
     await servicio.rechazarMarca(negocio.id, propuesta(s).id, 'Tampoco');
     s = await esperarA((x) => x.ejecucion?.rechazos_marca === 3);
+    expect(edicionOfrecidaTrasRechazos(s.ejecucion!)).toBe(true);
     expect(edicionManualDisponible(s.ejecucion!)).toBe(true);
     expect(s.marcas).toHaveLength(3);
 

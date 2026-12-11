@@ -116,6 +116,24 @@ test('HU05: pedir cambios da otra versión, se conservan las anteriores y tras 3
   await expect(page.getByRole('status')).toContainText('Tu marca quedó aprobada');
 });
 
+test('La primera propuesta se ajusta a mano antes de aprobarla, sin pedir cambios', async ({ page }) => {
+  await crearNegocio(page);
+  await expect(page.getByRole('tab', { name: /Versión 1 · por revisar/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Ajustar a mano' }).click();
+  const editor = page.getByRole('region', { name: 'Editar la marca a mano' });
+  await expect(editor).toBeVisible();
+  await editor.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(editor).toBeHidden();
+
+  await page.getByRole('button', { name: 'Ajustar a mano' }).click();
+  await editor.getByLabel('Tono de voz').fill('Cercano y alegre, como hablo con mis clientas.');
+  await editor.getByRole('button', { name: 'Usar mi versión' }).click();
+  await expect(page.getByRole('tab', { name: /Versión 2 \(tuya\) · por revisar/ })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Versión 1 · / })).toBeVisible();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await expect(page.getByRole('status')).toContainText('Tu marca quedó aprobada');
+});
+
 test('US-CRE-12: si el agente falla, el dueño lo ve y puede intentar de nuevo', async ({ page }) => {
   await crearNegocio(page, 'velocidad=rapida&simular_fallo=siempre');
   const avance = page.getByRole('region', { name: 'Avance' });

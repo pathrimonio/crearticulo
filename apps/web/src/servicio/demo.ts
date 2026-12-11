@@ -692,7 +692,7 @@ export function crearServicioDemo(
     },
     async guardarMarcaManual(_negocioId, propuesta) {
       if (!estado.ejecucion || !edicionManualDisponible(estado.ejecucion)) {
-        throw new Error('La edición a mano se ofrece después de 3 rechazos');
+        throw new Error('La marca se ajusta a mano mientras espera tu aprobación');
       }
       transicion(estado.ejecucion, { tipo: 'marca_manual' });
       const marca = agregarMarca(propuesta, 'manual');
