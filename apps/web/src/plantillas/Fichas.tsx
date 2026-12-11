@@ -28,10 +28,11 @@ export function Monograma({ nombre, logoUrl, tamano = 'h-14 w-14 text-xl' }: { n
   if (conLogo) {
     return (
       <span
-        className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-white p-[14%] ring-2 ring-offset-2 ${tamano}`}
+        className={`inline-flex shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-white ring-2 ring-offset-2 ${tamano}`}
         style={anillo}
       >
-        <img src={logoUrl!} alt={`Logo de ${nombre}`} className="h-full w-full object-contain" onError={() => setLogoRoto(logoUrl!)} />
+        {/* El logo ocupa el 72 % del sello, para que entre entero también en el círculo. */}
+        <img src={logoUrl!} alt={`Logo de ${nombre}`} className="h-[72%] w-[72%] object-contain" onError={() => setLogoRoto(logoUrl!)} />
       </span>
     );
   }
