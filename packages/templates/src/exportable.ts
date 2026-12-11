@@ -2,7 +2,9 @@ import {
   armarSecciones,
   construirEntradaMaquetador,
   piesDeRespaldo,
+  presentacionDe,
   textoDePrecio,
+  type Presentacion,
   type CategoriaDeCatalogo,
   type PiesDePublicacion,
   type PropuestaMarca,
@@ -39,7 +41,7 @@ export interface SeccionExportable {
 
 export interface CatalogoExportable {
   negocio: { nombre: string; frase: string; rubro: string; moneda: string };
-  marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'> & { version: number };
+  marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'> & { version: number; presentacion: Presentacion };
   portada: { pie: string };
   secciones: SeccionExportable[];
   /** De dónde salieron los pies: el Maquetador o la plantilla de respaldo. */
@@ -48,7 +50,7 @@ export interface CatalogoExportable {
 
 export interface DatosParaExportar {
   negocio: { nombre: string; frase: string; rubro: string; moneda: string; redes_sociales?: Record<string, string | undefined> | null };
-  marca: Pick<PropuestaMarca, 'paleta' | 'tipografias' | 'tono_voz'> & { version: number };
+  marca: Pick<PropuestaMarca, 'paleta' | 'tipografias' | 'tono_voz'> & Partial<Pick<PropuestaMarca, 'presentacion' | 'estilo'>> & { version: number };
   categorias: CategoriaDeCatalogo[];
   fichas: { producto_id: string; categoria_id: string | null; nombre: string; descripcion: string; caracteristicas: string[] }[];
   /** En el orden en que el dueño los cargó. */
@@ -72,7 +74,12 @@ export function armarCatalogoExportable(datos: DatosParaExportar): CatalogoExpor
   };
   const resultado: CatalogoExportable = {
     negocio: { nombre: datos.negocio.nombre, frase: datos.negocio.frase, rubro: datos.negocio.rubro, moneda: datos.negocio.moneda },
-    marca: { paleta: datos.marca.paleta, tipografias: datos.marca.tipografias, version: datos.marca.version },
+    marca: {
+      paleta: datos.marca.paleta,
+      tipografias: datos.marca.tipografias,
+      version: datos.marca.version,
+      presentacion: presentacionDe(datos.marca, datos.negocio.rubro),
+    },
     portada: { pie: pies.portada || respaldo?.portada || '' },
     secciones: secciones.map((s) => ({
       id: s.id,

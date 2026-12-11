@@ -12,3 +12,25 @@
 .marca h3 {
   font-family: var(--fuente-titulos);
 }
+
+/* El panel del negocio: los títulos con la tipografía de su marca. */
+.marca-panel {
+  font-family: var(--fuente-cuerpo, inherit);
+}
+.marca-panel h1,
+.marca-panel h2,
+.marca-panel h3,
+.marca-panel h4 {
+  font-family: var(--fuente-titulos, inherit);
+}
+
+/* Letra capitular de la entrada de una ficha, como en una revista. */
+.capitular::first-letter {
+  float: left;
+  font-family: var(--fuente-titulos);
+  font-weight: 700;
+  font-size: 3.6em;
+  line-height: 0.82;
+  padding: 0.06em 0.12em 0 0;
+  color: var(--color-primario-legible, var(--color-primario));
+}

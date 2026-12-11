@@ -161,3 +161,42 @@ test('FIA-9: descargas del catálogo', async ({ page }) => {
   await expect(descargas.getByRole('status')).toContainText('Descargaste');
   await capturar(page, 'FIA-9-02-pdf-descargado');
 });
+
+test('FIA-8: las fichas con la presentación de cada rubro y la marca en el panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?velocidad=rapida');
+  await llenarNegocio(page);
+  await page.getByRole('button', { name: 'Agregar un servicio' }).click();
+  await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await capturar(page, 'FIA-8-03-propuesta-editorial');
+
+  for (const [comentario, nombre] of [['Algo más fresco', 'FIA-8-04-propuesta-vitrina'], ['Más alegre', 'FIA-8-05-propuesta-cercana']] as const) {
+    await page.getByRole('button', { name: 'Pedir cambios' }).click();
+    await page.getByLabel('¿Qué te gustaría cambiar?').fill(comentario);
+    await page.getByRole('button', { name: 'Enviar comentario' }).click();
+    await expect(page.getByLabel('Cabecera de tu marca')).toContainText(/versión [23]/);
+    await page.waitForTimeout(500);
+    await capturar(page, nombre);
+  }
+  await page.getByRole('button', { name: 'Pedir cambios' }).click();
+  await page.getByLabel('¿Qué te gustaría cambiar?').fill('Tampoco');
+  await page.getByRole('button', { name: 'Enviar comentario' }).click();
+  await page.getByRole('button', { name: 'Editar la marca a mano' }).click();
+  await page.getByLabel('Cómo se presentan tus fichas').selectOption({ label: 'Ficha técnica' });
+  await page.getByRole('button', { name: 'Usar mi versión' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');
+  await capturar(page, 'FIA-8-06-fichas-tecnicas');
+});
+
+test('FIA-8: fichas editoriales en el celular', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?velocidad=rapida');
+  await llenarNegocio(page);
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');
+  await capturar(page, 'FIA-8-07-fichas-en-celular');
+});

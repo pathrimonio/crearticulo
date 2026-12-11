@@ -10,5 +10,6 @@
   "tipografias": { "titulos": "DM Serif Display", "cuerpo": "DM Sans" },
   "tono_voz": "Alegre y festivo, para celebrar. Invita a pedir con confianza y cuenta de dónde viene cada sabor.",
   "estilo": "Festivo, colorido y ordenado",
-  "justificacion": "Atiende el pedido de algo más alegre para cumpleaños: el rojo fresa como color principal da energía de celebración, y el verde y el maracuyá mantienen la fruta. DM Serif Display da carácter a los títulos y DM Sans es muy legible."
+  "justificacion": "Atiende el pedido de algo más alegre para cumpleaños: el rojo fresa como color principal da energía de celebración, y el verde y el maracuyá mantienen la fruta. DM Serif Display da carácter a los títulos y DM Sans es muy legible.",
+  "presentacion": { "estilo": "cercano", "densidad": "equilibrada", "esquinas": "redondas", "motivo": "Para cumpleaños y fiestas familiares, tarjetas cálidas y amables transmiten que lo hace alguien de confianza." }
 }
