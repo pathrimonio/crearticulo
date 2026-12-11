@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { NIVEL_POR_DEFECTO, NIVELES, type NivelDeDetalle } from '@crearticulo/agents';
 import type { Marca } from '@crearticulo/agents';
-import { ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
+import { consultaDeFotos, ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
 import { ConMarca } from '../plantillas/Marca.tsx';
 import { PiezaProducto } from '../plantillas/PiezaProducto.tsx';
 import type { CambioDeRecorte, EscenaConUrl, NegocioGuardado, PiezaGuardada, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { RecorteDePieza, type VistaDeRecorte } from '../componentes/RecorteDePieza.tsx';
 import { EscenasDePieza } from '../componentes/EscenasDePieza.tsx';
+import { AdjuntarImagen } from '../componentes/AdjuntarImagen.tsx';
 import { ElegirNivel, useModelosDisponibles } from '../componentes/NivelDeDetalle.tsx';
 import { Aviso, Boton, Insignia } from '../componentes/ui.tsx';
 import type { MetodoDeRecorte } from '../recorte/recortar.ts';
@@ -18,7 +19,7 @@ const ORIGEN: Record<string, string> = {
   sin_foto: 'Sin foto',
 };
 
-function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, alCrearEscena, alUsarEscena }: {
+function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, alCrearEscena, alUsarEscena, fotoParaProducto }: {
   pieza: PiezaGuardada | null;
   producto: ProductoGuardado;
   moneda: string;
@@ -32,8 +33,11 @@ function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, de
   nivel: NivelDeDetalle;
   alCrearEscena: (idea?: string) => Promise<void>;
   alUsarEscena: (escenaId: string | null) => Promise<void>;
+  /** Para un producto sin foto: "Adjuntar imagen" (subir, buscar en la web o crear con IA). */
+  fotoParaProducto?: (control: { abierto: boolean; alCambiarAbierto: (abierto: boolean) => void }) => ReactNode;
 }) {
   const [vista, setVista] = useState<VistaDeRecorte | null>(null);
+  const [adjuntando, setAdjuntando] = useState(false);
   const [pidiendo, setPidiendo] = useState(false);
   const [comentario, setComentario] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -98,6 +102,7 @@ function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, de
           {composicion.avisos.map((aviso) => <li key={aviso}>{aviso}</li>)}
         </ul>
       )}
+      {composicion.origen === 'sin_foto' && !rehaciendo && !vista && fotoParaProducto?.({ abierto: adjuntando, alCambiarAbierto: setAdjuntando })}
       {fotoUrl && !rehaciendo && (
         <RecorteDePieza
           pieza={pieza}
@@ -111,11 +116,13 @@ function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, de
       )}
       {!rehaciendo && !vista && (
         <EscenasDePieza
+          productoId={producto.id}
           nombre={producto.nombre}
           escenas={escenas}
           nivel={nivel}
           enUso={composicion.escena?.id ?? null}
           sinFoto={!fotoUrl}
+          alAdjuntar={composicion.origen === 'sin_foto' && fotoParaProducto ? () => setAdjuntando(true) : undefined}
           alCrear={alCrearEscena}
           alUsar={alUsarEscena}
         />
@@ -295,6 +302,24 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
               nivel={nivel}
               alCrearEscena={(idea) => servicio.generarEscena(negocio.id, producto.id, idea)}
               alUsarEscena={(escenaId) => servicio.usarEscena(negocio.id, piezaDe(producto.id)!.id, escenaId)}
+              fotoParaProducto={(enRevision || revisadas) && ejecucion.estado !== 'cancelada' ? ({ abierto, alCambiarAbierto }) => (
+                <AdjuntarImagen
+                  productoId={producto.id}
+                  nombre={producto.nombre}
+                  consultaInicial={consultaDeFotos(producto, negocio.rubro)}
+                  encontradas={situacion.imagenes_encontradas.filter((i) => i.producto_id === producto.id && i.estado === 'propuesta')}
+                  busquedasHechas={situacion.busquedas_de_fotos?.[producto.id] ?? 0}
+                  escenas={situacion.escenas?.[producto.id] ?? []}
+                  nivel={nivel}
+                  abierto={abierto}
+                  alCambiarAbierto={alCambiarAbierto}
+                  alBuscar={async (consulta) => { await servicio.buscarFotos(negocio.id, producto.id, consulta); }}
+                  alUsar={(imagenId) => servicio.usarFotoEncontrada(negocio.id, imagenId)}
+                  alSubir={(archivo) => servicio.subirFotoDeProducto(negocio.id, producto.id, archivo)}
+                  alCrearConIa={(idea) => servicio.generarEscena(negocio.id, producto.id, idea)}
+                  alUsarConIa={(escenaId) => servicio.usarEscenaComoFoto(negocio.id, escenaId)}
+                />
+              ) : undefined}
             />
           ))}
         </div>

@@ -1,6 +1,6 @@
 import type { Acceso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -92,6 +92,12 @@ export interface Situacion {
   busquedas: Record<string, ResultadoDeBusqueda>;
   /** producto_id → sus escenas con IA, de la más antigua a la más nueva. */
   escenas?: Record<string, EscenaConUrl[]>;
+  /** Productos guardados sin imagen: producto_id → la foto que el dueño subió después. */
+  fotos_subidas?: Record<string, string>;
+  /** Productos guardados sin imagen: producto_id → la imagen creada con IA que eligió como foto. */
+  fotos_con_ia?: Record<string, string>;
+  /** Productos guardados sin imagen: producto_id → cuántas veces buscó fotos en internet. */
+  busquedas_de_fotos?: Record<string, number>;
 }
 
 export const SITUACION_VACIA: Situacion = {
@@ -101,12 +107,16 @@ export const SITUACION_VACIA: Situacion = {
 
 /** US-CRE-21: el negocio con la foto de la marca en lugar de la del dueño, donde el dueño la aprobó. */
 export function conFotosDeLaMarca(negocio: NegocioGuardado, situacion: Situacion): NegocioGuardado {
-  if (Object.keys(situacion.fotos_de_la_marca).length === 0) return negocio;
+  const subidas = situacion.fotos_subidas ?? {};
+  const conIa = situacion.fotos_con_ia ?? {};
+  if ([situacion.fotos_de_la_marca, subidas, conIa].every((f) => Object.keys(f).length === 0)) return negocio;
   return {
     ...negocio,
     productos: negocio.productos.map((p) => {
-      const deLaMarca = situacion.fotos_de_la_marca[p.id];
-      return deLaMarca ? { ...p, foto_url: deLaMarca, foto_ilustrativa: true } : p;
+      // La de internet o la creada con IA se muestran como imagen ilustrativa.
+      const deLaMarca = situacion.fotos_de_la_marca[p.id] ?? conIa[p.id];
+      if (deLaMarca) return { ...p, foto_url: deLaMarca, foto_ilustrativa: true };
+      return p.foto_url || !subidas[p.id] ? p : { ...p, foto_url: subidas[p.id]! };
     }),
   };
 }
@@ -171,6 +181,14 @@ export interface Servicio extends Acceso {
   generarEscena(negocioId: string, productoId: string, idea?: string): Promise<void>;
   /** Usa una escena como imagen del producto en el catálogo, o vuelve a la imagen de antes (null). */
   usarEscena(negocioId: string, piezaId: string, escenaId: string | null): Promise<void>;
+  /** Producto guardado sin imagen: busca fotos en internet (se cobra; tope de 3 por producto). */
+  buscarFotos(negocioId: string, productoId: string, consulta?: string): Promise<{ encontradas: number; restantes: number }>;
+  /** Usa una de las fotos encontradas para la imagen de catálogo. */
+  usarFotoEncontrada(negocioId: string, imagenId: string): Promise<ResultadoDeFoto>;
+  /** Sube una foto del dueño para un producto que no tenía y la usa para la imagen de catálogo. */
+  subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
+  /** Usa como foto del producto una imagen que creó con IA (para un producto sin foto). */
+  usarEscenaComoFoto(negocioId: string, escenaId: string): Promise<ResultadoDeFoto>;
   /** US-CRE-22: las notas que el dueño les puso a sus piezas por plataforma. */
   calificaciones(negocioId: string): Promise<CalificacionDePieza[]>;
   /** US-CRE-22: el dueño califica de 1 a 5 qué tan convincente es una pieza para vender. Volver a calificar cambia la nota. */
