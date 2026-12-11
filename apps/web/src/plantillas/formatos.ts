@@ -26,7 +26,7 @@ export interface DatosDePieza {
   producto: { nombre: string; descripcion: string; caracteristicas: string[] };
 }
 
-function cargarImagen(url: string): Promise<HTMLImageElement> {
+export function cargarImagen(url: string): Promise<HTMLImageElement> {
   return new Promise((resolver, rechazar) => {
     const imagen = new Image();
     if (!url.startsWith('blob:') && !url.startsWith('data:')) imagen.crossOrigin = 'anonymous';
@@ -36,7 +36,7 @@ function cargarImagen(url: string): Promise<HTMLImageElement> {
   });
 }
 
-async function imagenDeBlob(blob: Blob): Promise<HTMLImageElement> {
+export async function imagenDeBlob(blob: Blob): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(blob);
   try {
     return await cargarImagen(url);
@@ -65,7 +65,7 @@ export function partirTexto(ctx: Pick<CanvasRenderingContext2D, 'measureText'>, 
   return [...lineas.slice(0, maximo - 1), `${ultima.trimEnd()}…`];
 }
 
-interface Colores {
+export interface Colores {
   fondo: string;
   texto: string;
   primario: string;
@@ -75,7 +75,7 @@ interface Colores {
   sobreAcento: string;
 }
 
-function coloresDe(marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>): Colores {
+export function coloresDe(marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>): Colores {
   const v = variablesDeMarca(marca);
   return {
     fondo: v['--color-fondo'] ?? '#FFFFFF',
@@ -88,13 +88,13 @@ function coloresDe(marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>): Color
   };
 }
 
-const titulos = (marca: Pick<PropuestaMarca, 'tipografias'>, tamano: number, peso = 700) =>
+export const titulos = (marca: Pick<PropuestaMarca, 'tipografias'>, tamano: number, peso = 700) =>
   `${peso} ${Math.round(tamano)}px "${marca.tipografias.titulos}", Georgia, serif`;
-const cuerpo = (marca: Pick<PropuestaMarca, 'tipografias'>, tamano: number, peso = 500) =>
+export const cuerpo = (marca: Pick<PropuestaMarca, 'tipografias'>, tamano: number, peso = 500) =>
   `${peso} ${Math.round(tamano)}px "${marca.tipografias.cuerpo}", system-ui, sans-serif`;
 
 /** El sello del negocio: su logo recortado en círculo o, sin logo, sus iniciales sobre el acento. */
-function sello(ctx: CanvasRenderingContext2D, cx: number, cy: number, radio: number, logo: HTMLImageElement | null, nombre: string, marca: DatosDePieza['marca'], c: Colores) {
+export function sello(ctx: CanvasRenderingContext2D, cx: number, cy: number, radio: number, logo: HTMLImageElement | null, nombre: string, marca: DatosDePieza['marca'], c: Colores) {
   ctx.save();
   ctx.shadowColor = 'rgba(0,0,0,0.18)';
   ctx.shadowBlur = radio * 0.25;
@@ -125,7 +125,7 @@ function sello(ctx: CanvasRenderingContext2D, cx: number, cy: number, radio: num
 }
 
 /** Una pastilla con texto. Devuelve su ancho. `x` es su borde izquierdo, o el derecho si alinear es 'right'. */
-function pastilla(ctx: CanvasRenderingContext2D, texto: string, x: number, y: number, tamano: number, fondo: string, tinta: string, fuente: string, alinear: 'left' | 'right' | 'center' = 'left'): number {
+export function pastilla(ctx: CanvasRenderingContext2D, texto: string, x: number, y: number, tamano: number, fondo: string, tinta: string, fuente: string, alinear: 'left' | 'right' | 'center' = 'left'): number {
   ctx.font = fuente;
   const ancho = ctx.measureText(texto).width + tamano * 1.4;
   const alto = tamano * 1.9;
@@ -142,7 +142,7 @@ function pastilla(ctx: CanvasRenderingContext2D, texto: string, x: number, y: nu
 }
 
 /** Recorta el texto de una línea con "…" hasta que entre en el ancho. */
-function caber(ctx: CanvasRenderingContext2D, texto: string, ancho: number): string {
+export function caber(ctx: CanvasRenderingContext2D, texto: string, ancho: number): string {
   if (ctx.measureText(texto).width <= ancho) return texto;
   let corto = texto;
   while (corto.length > 1 && ctx.measureText(`${corto}…`).width > ancho) corto = corto.slice(0, -1);

@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, RedesSociales, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
+import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -426,6 +427,28 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     },
     async imagenesRevisadas(negocioId) {
       await coordinador({ accion: 'imagenes_revisadas', negocio_id: negocioId });
+    },
+    async calificaciones(negocioId) {
+      // RLS: el dueño solo lee las notas de su negocio.
+      const { data, error } = await db.from('calificaciones_de_pieza')
+        .select('producto_id, formato, estructura, puntaje')
+        .eq('negocio_id', negocioId)
+        .limit(5000);
+      if (error) throw new Error('No pudimos leer tus calificaciones.');
+      return (data ?? []) as CalificacionDePieza[];
+    },
+    async calificarPieza(negocioId, c) {
+      const { error } = await db.from('calificaciones_de_pieza').upsert(
+        { negocio_id: negocioId, producto_id: c.producto_id, formato: c.formato, estructura: c.estructura, puntaje: c.puntaje },
+        { onConflict: 'negocio_id,pieza,formato,estructura' },
+      );
+      if (error) throw new Error('No pudimos guardar tu calificación. Intenta de nuevo.');
+    },
+    async estructurasDelRubro(negocioId) {
+      // Solo promedios: la función deja fuera las notas propias y los grupos con menos de 3 negocios.
+      const { data, error } = await db.rpc('estructuras_del_rubro', { p_negocio: negocioId });
+      if (error) return [];
+      return ((data ?? []) as EstructuraDelRubro[]).map((r) => ({ ...r, promedio: Number(r.promedio), votos: Number(r.votos) }));
     },
     async registrarExportacion(negocioId, tipo, archivo) {
       return coordinador<{ marca_version: number }>({ accion: 'registrar_exportacion', negocio_id: negocioId, tipo, archivo });

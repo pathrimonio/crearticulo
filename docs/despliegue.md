@@ -45,8 +45,17 @@ solo las mira y decide por el coordinador), suma `imagen_encontrada` a las
 entidades de `aprobaciones` y deja que el bucket acepte WEBP. La descripción de
 cada producto usa la columna `notas_dueno`, que ya existía.
 
+Pendiente de aplicar (US-CRE-22, `20261211233500_crearticulo_calificaciones.sql`):
+crea la tabla `calificaciones_de_pieza`, donde el dueño califica de 1 a 5 qué tan
+convincente le parece cada pieza por plataforma (por formato y estructura). Solo
+el dueño ve y cambia sus notas. La función `estructuras_del_rubro(negocio)` le
+devuelve los promedios de otros negocios de su mismo rubro, sin sus propias
+notas y solo en los grupos con notas de al menos 3 negocios distintos, para que
+nadie pueda leer las de otro. Hasta aplicarla, la sección "Exporta para tus
+redes" arma y descarga todo, pero al calificar avisa que no pudo guardar la nota.
+
 Qué crea:
-- El schema `crearticulo` con 20 tablas, todas con RLS (incluye `imagenes_encontradas`, `escenas` y `costos_api`). `costos_api` guarda una fila por llamada a Gemini (textos, escenas) o Tavily con su costo en dólares; el dueño solo lee lo suyo y escriben los agentes.
+- El schema `crearticulo` con 21 tablas, todas con RLS (incluye `imagenes_encontradas`, `escenas`, `costos_api` y `calificaciones_de_pieza`). `costos_api` guarda una fila por llamada a Gemini (textos, escenas) o Tavily con su costo en dólares; el dueño solo lee lo suyo y escriben los agentes.
 - Funciones auxiliares solo dentro de `crearticulo`.
 - El bucket privado `crearticulo-fotos` (JPG, PNG y HEIC de hasta 10 MB) y dos
   políticas en `storage.objects` que solo miran ese bucket.
