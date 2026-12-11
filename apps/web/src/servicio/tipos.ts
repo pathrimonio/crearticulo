@@ -1,5 +1,5 @@
 import type { Acceso } from './acceso.ts';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -87,6 +87,10 @@ export interface Situacion {
   busquedas: Record<string, ResultadoDeBusqueda>;
   /** producto_id → sus escenas con IA, de la más antigua a la más nueva. */
   escenas?: Record<string, EscenaConUrl[]>;
+  /** Productos guardados sin imagen: producto_id → la foto que el dueño subió después. */
+  fotos_subidas?: Record<string, string>;
+  /** Productos guardados sin imagen: producto_id → cuántas veces buscó fotos en internet. */
+  busquedas_de_fotos?: Record<string, number>;
 }
 
 export const SITUACION_VACIA: Situacion = {
@@ -96,10 +100,11 @@ export const SITUACION_VACIA: Situacion = {
 
 /** US-CRE-21: el negocio con la foto de la marca en lugar de la del dueño, donde el dueño la aprobó. */
 export function conFotosDeLaMarca(negocio: NegocioGuardado, situacion: Situacion): NegocioGuardado {
-  if (Object.keys(situacion.fotos_de_la_marca).length === 0) return negocio;
+  const subidas = situacion.fotos_subidas ?? {};
+  if (Object.keys(situacion.fotos_de_la_marca).length === 0 && Object.keys(subidas).length === 0) return negocio;
   return {
     ...negocio,
-    productos: negocio.productos.map((p) => ({ ...p, foto_url: situacion.fotos_de_la_marca[p.id] ?? p.foto_url })),
+    productos: negocio.productos.map((p) => ({ ...p, foto_url: situacion.fotos_de_la_marca[p.id] ?? p.foto_url ?? subidas[p.id] ?? null })),
   };
 }
 
@@ -161,4 +166,10 @@ export interface Servicio extends Acceso {
   generarEscena(negocioId: string, productoId: string, idea?: string): Promise<void>;
   /** Usa una escena como imagen del producto en el catálogo, o vuelve a la imagen de antes (null). */
   usarEscena(negocioId: string, piezaId: string, escenaId: string | null): Promise<void>;
+  /** Producto guardado sin imagen: busca fotos en internet (se cobra; tope de 3 por producto). */
+  buscarFotos(negocioId: string, productoId: string, consulta?: string): Promise<{ encontradas: number; restantes: number }>;
+  /** Usa una de las fotos encontradas para la imagen de catálogo. */
+  usarFotoEncontrada(negocioId: string, imagenId: string): Promise<ResultadoDeFoto>;
+  /** Sube una foto del dueño para un producto que no tenía y la usa para la imagen de catálogo. */
+  subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
 }

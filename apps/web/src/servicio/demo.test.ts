@@ -469,3 +469,50 @@ describe('Nivel de detalle y escenas con IA en modo demo', () => {
     expect(piezaDe(s).escena_url).toBeUndefined();
   });
 });
+
+describe('Productos guardados sin imagen en modo demo: buscar o subir una foto', () => {
+  it('en la revisión, el dueño busca fotos, elige una y el Diseñador prepara la imagen con ella', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    let s = await esperarA(imagenesListas);
+    const producto = negocio.productos[9]!;
+    const piezaDe = (x: Situacion) => x.piezas.find((p) => p.producto_id === producto.id)!;
+    expect(piezaDe(s).composicion.origen).toBe('sin_foto');
+
+    const busqueda = await servicio.buscarFotos(negocio.id, producto.id, 'evento con mesas decoradas');
+    expect(busqueda).toEqual({ encontradas: 3, restantes: 2 });
+    s = await esperarA((x) => x.imagenes_encontradas.filter((i) => i.producto_id === producto.id).length === 3);
+    expect(s.busquedas_de_fotos?.[producto.id]).toBe(1);
+    const costos = await servicio.costos(negocio.id);
+    expect(costos.filter((c) => c.agente === 'fotos' && c.servicio === 'tavily')).toHaveLength(1);
+
+    const elegida = s.imagenes_encontradas.find((i) => i.producto_id === producto.id)!;
+    expect(await servicio.usarFotoEncontrada(negocio.id, elegida.id)).toBe('rehaciendo');
+    s = await esperarA((x) => piezaDe(x).composicion.origen !== 'sin_foto' && x.ejecucion?.estado === 'espera_dueno');
+    expect(piezaDe(s).aprobada).toBeNull();
+    expect(s.fotos_de_la_marca[producto.id]).toBe(elegida.imagen_url);
+  });
+
+  it('tope de 3 búsquedas por producto', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasImagenes();
+    await esperarA(imagenesListas);
+    const producto = negocio.productos[9]!;
+    for (let i = 0; i < 3; i += 1) await servicio.buscarFotos(negocio.id, producto.id);
+    await expect(servicio.buscarFotos(negocio.id, producto.id)).rejects.toThrow(/Ya buscaste 3 veces/);
+  });
+
+  it('con el catálogo terminado, la foto que sube el dueño entra lista con la plantilla de su marca', async () => {
+    const { servicio, negocio, esperarA } = await hastaElCatalogo();
+    let s = await esperarA(terminado);
+    const producto = negocio.productos[9]!;
+    const piezaDe = (x: Situacion) => x.piezas.find((p) => p.producto_id === producto.id)!;
+
+    await expect(servicio.subirFotoDeProducto(negocio.id, producto.id, new File(['x'], 'foto.gif', { type: 'image/gif' })))
+      .rejects.toThrow(/JPG, PNG o WEBP/);
+    const foto = new File(['foto'], 'evento.jpg', { type: 'image/jpeg' });
+    expect(await servicio.subirFotoDeProducto(negocio.id, producto.id, foto)).toBe('lista');
+    s = await esperarA((x) => piezaDe(x).composicion.origen === 'original');
+    expect(piezaDe(s).aprobada).toBe(true);
+    expect(s.fotos_subidas?.[producto.id]).toBeTruthy();
+    expect(s.ejecucion).toMatchObject({ etapa: 'terminada', estado: 'completada' });
+  });
+});
