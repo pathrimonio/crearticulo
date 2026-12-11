@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:db": "bash tests/db/correr.sh",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "capturas": "playwright test -c playwright.capturas.config.ts"
   },
   "engines": {
     "node": ">=22"
