@@ -4,6 +4,7 @@ import { formatearPrecio } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
 import { CampoDeCapa, CapasDeLaPresentacion } from '../componentes/Capas.tsx';
 import { leerPrecio } from '../borrador.ts';
+import { ImagenConGaleria } from '../componentes/GaleriaDeFicha.tsx';
 import { SelectorDeSeccion } from '../componentes/SelectorDeSeccion.tsx';
 import { EditorDeFicha, nombreCompleto, opcionesDeSeccion } from './Catalogo.tsx';
 import type { CategoriaGuardada, EtiquetaDeProducto, PiezaGuardada, ProductoGuardado } from '../servicio/tipos.ts';
@@ -86,7 +87,14 @@ export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, present
               antetitulo,
               numero,
             }}
-            imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto.foto_url} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
+            imagen={
+              <ImagenConGaleria
+                nombre={ficha.nombre}
+                principalUrl={producto.foto_url}
+                galeria={producto.galeria}
+                principal={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto.foto_url} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
+              />
+            }
           />
         </div>
         {editando && (

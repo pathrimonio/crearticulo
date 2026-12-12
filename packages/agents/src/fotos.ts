@@ -114,6 +114,18 @@ export interface ResultadoDeFotosParaNuevo {
 /** Cuántas fotos se le muestran en el formulario. */
 export const FOTOS_PARA_NUEVO = 9;
 
+/** Cuántas fotos de internet puede elegir el dueño para un producto nuevo: la principal y las de su galería. */
+export const FOTOS_DE_GALERIA = 4;
+
+/**
+ * Elegir o soltar una foto encontrada: la primera elegida es la principal (la
+ * del mosaico, las escenas y el PDF); las demás van a la galería de la ficha.
+ */
+export function alternarFotoElegida<T extends { imagen_url: string }>(elegidas: T[], foto: T, maximo = FOTOS_DE_GALERIA): T[] {
+  if (elegidas.some((f) => f.imagen_url === foto.imagen_url)) return elegidas.filter((f) => f.imagen_url !== foto.imagen_url);
+  return elegidas.length >= maximo ? elegidas : [...elegidas, foto];
+}
+
 /**
  * Lo que se busca para un producto nuevo: lo que escribió el dueño en la
  * búsqueda, o el nombre con lo que contó de él (las primeras palabras, que es
@@ -161,6 +173,8 @@ export const PedidoDeFotos = z.discriminatedUnion('accion', [
   }),
   /** La foto de internet que eligió en el formulario pasa a ser la del producto recién agregado. */
   z.object({ accion: z.literal('adoptar_encontrada'), negocio_id: Id, producto_id: Id, foto: FotoParaNuevo }),
+  // Las otras fotos de internet que eligió al agregarlo: se ven en su ficha; la principal sigue siendo la de arriba.
+  z.object({ accion: z.literal('adoptar_galeria'), negocio_id: Id, producto_id: Id, fotos: z.array(FotoParaNuevo).min(1).max(FOTOS_DE_GALERIA - 1) }),
   /** La imagen creada con IA en el formulario pasa a ser la foto del producto recién agregado. */
   z.object({ accion: z.literal('adoptar_escena'), negocio_id: Id, escena_id: Id }),
 ]);

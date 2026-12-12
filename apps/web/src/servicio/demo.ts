@@ -870,6 +870,12 @@ export function crearServicioDemo(
         es_comercial: false,
         marca_modelo: null,
         ...(!nuevo.foto && (nuevo.foto_encontrada || nuevo.foto_con_ia) ? { foto_ilustrativa: true } : {}),
+        // Las otras fotos que eligió, como en el servidor, solo con una principal de internet.
+        ...(!nuevo.foto && nuevo.foto_encontrada && nuevo.fotos_extra?.length ? {
+          galeria: nuevo.fotos_extra.map((f) => ({
+            url: f.imagen_url, dominio: f.dominio, pagina_url: f.pagina_url, fuente: f.fuente, licencia: f.licencia || null, autor: f.autor || null,
+          })),
+        } : {}),
       };
       if (!nuevo.foto && nuevo.foto_con_ia) await esperar(pausa);
       // Al final de las dos listas: los pasos de la demo van por posición.
