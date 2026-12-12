@@ -151,7 +151,7 @@ test('FIA-9: descargas del catálogo', async ({ page }) => {
   await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
   const descargas = page.getByRole('region', { name: 'Descargas' });
-  await expect(descargas).toContainText('Tu catálogo está listo');
+  await expect(descargas).toContainText('Todas tus descargas');
   await descargas.scrollIntoViewIfNeeded();
   await capturar(page, 'FIA-9-01-descargas');
 
@@ -274,7 +274,7 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 800], ['celular',
     await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
     const descargas = page.getByRole('region', { name: 'Descargas' });
-    await expect(descargas).toContainText('Tu catálogo está listo');
+    await expect(descargas).toContainText('Todas tus descargas');
     await descargas.scrollIntoViewIfNeeded();
     await capturar(page, `FIA-9-03-descargas-con-recorte${sufijo}`);
   });
@@ -303,6 +303,7 @@ test('FIA-8: la cabecera de la marca con el logo que el dueño subió al iniciar
     return lienzo.toDataURL('image/png').split(',')[1]!;
   }), 'base64');
   await llenarNegocio(page);
+  await page.getByText('Más detalles').click();
   await page.getByLabel('Sí, quiero que la marca los respete').check();
   await page.getByLabel('Logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
@@ -370,7 +371,7 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
     await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
-    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Todas tus descargas');
 
     await page.getByRole('button', { name: /Agregar contactos|Cambiar contactos/ }).click();
     await page.getByRole('textbox', { name: 'WhatsApp', exact: true }).fill('999 888 777');
@@ -453,7 +454,7 @@ for (const ancho of [360, 430]) {
     await capturar(page, `CEL-${ancho}-04-imagenes`);
     await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
-    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Todas tus descargas');
     await capturar(page, `CEL-${ancho}-05-descargas`);
     await abrirPestana(page, 'Costos');
     await capturar(page, `CEL-${ancho}-06-costos`);
