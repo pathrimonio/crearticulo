@@ -29,6 +29,7 @@ import type { EtiquetaDeProducto, NegocioGuardado, ProductoGuardado, ProductoNue
 import { Entrega } from './Entrega.tsx';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
 import { ExportarParaRedes } from './ExportarParaRedes.tsx';
+import { TextosParaRedes } from './TextosParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
 import { RevisionDelCatalogo } from './Revision.tsx';
 import { guardarEntregas, leerEntregas, type EleccionDeEntregas, type Entregable } from '../preferencias.ts';
@@ -451,20 +452,18 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         {exportable.origen_de_pies === 'respaldo' && (
           <p className="text-sm text-stone-500">Algunos textos salieron de una plantilla porque no pudimos escribirlos a tiempo. Revísalos antes de publicar.</p>
         )}
-        <PieDePublicacion titulo="Portada del catálogo" texto={exportable.portada.pie} />
-        {exportable.secciones.map((seccion) => (
-          <section key={seccion.id} aria-label={`Textos de ${seccion.nombre}`} className="space-y-3 border-t border-stone-100 pt-3">
-            <PieDePublicacion titulo={`Página de ${seccion.nombre}`} texto={seccion.pie} />
-            {seccion.productos.map((p) => (
-              <article key={p.id} aria-label={`Texto de ${p.nombre}`} className="space-y-1 pl-3">
-                <PieDePublicacion titulo={p.nombre} texto={p.pie} />
-                <Boton tamano="sm" variante="secundario" cargando={ocupado === `jpg-${p.id}`} disabled={ocupado !== null} onClick={() => void jpg(p.id, p.nombre)}>
-                  {ocupado === `jpg-${p.id}` ? 'Armando…' : 'Descargar su JPG'}
-                </Boton>
-              </article>
-            ))}
-          </section>
-        ))}
+        <TextosParaRedes
+          catalogo={exportable}
+          perfil={{
+            usuario: exportable.negocio.contacto.find((l) => l.red === 'instagram')?.texto.trim().replace(/^@/, '') || negocio.nombre,
+            logoUrl: negocio.logo_url,
+            color: aprobada.paleta.find((c) => c.rol === 'primario')?.hex ?? aprobada.paleta[0]?.hex ?? '#1C1917',
+          }}
+          armar={async (id) => (await piezaDe(id, 'post')).blob}
+          ocupado={ocupado}
+          alDescargar={(p) => void jpg(p.id, p.nombre)}
+          Pie={PieDePublicacion}
+        />
       </div>
     </section>
   );
