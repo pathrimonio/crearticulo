@@ -27,6 +27,8 @@ import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
 import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/formatos.ts';
 import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
+import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
+import { MEDIDA_DE_FLYER } from '../flyer/diseno.ts';
 import { ExportarParaRedes } from './ExportarParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
 import { RevisionDelCatalogo } from './Revision.tsx';
@@ -347,6 +349,27 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         ocupado={ocupado}
         descargar={descargar}
         Pie={PieDePublicacion}
+        direccionDelNegocio={negocio.redes?.direccion}
+      />
+
+      <EditorDeFlyer
+        negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {} }}
+        marca={aprobada}
+        productos={productos.map((p): ProductoDelFlyer => {
+          const guardado = productoDe(p.id);
+          const pieza = piezas.find((x) => x.producto_id === p.id);
+          return {
+            id: p.id, nombre: p.nombre, precio: p.precio, caracteristicas: p.caracteristicas,
+            fotoUrl: guardado?.foto_url ?? null, ilustrativa: guardado?.foto_ilustrativa,
+            recorteUrl: pieza?.composicion.recorte ? pieza.recorte_url ?? null : null,
+            escenaUrl: pieza?.escena_url ?? null,
+          };
+        })}
+        metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
+        ocupado={ocupado}
+        alDescargar={(p, formato, armar) => void descargar(`flyer-${p.id}-${formato}`, 'jpg',
+          nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} flyer ${MEDIDA_DE_FLYER[formato].nombre}`),
+          async () => ({ bytes: await armar(), sinFoto: 0 }))}
       />
 
       <PlanDeDifusion
