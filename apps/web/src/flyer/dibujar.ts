@@ -253,6 +253,17 @@ function pintarCapa(ctx: CanvasRenderingContext2D, capa: Capa, W: number, H: num
         ctx.setLineDash([]);
         return caja;
       }
+      if (capa.relleno) {
+        // Escena con IA: llena la caja de borde a borde, sin marco blanco.
+        const radio = caja.ancho >= W * 0.98 && caja.alto >= H * 0.98 ? 0 : Math.min(caja.ancho, caja.alto) * 0.04;
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(caja.x, caja.y, caja.ancho, caja.alto, radio);
+        ctx.clip();
+        cubrir(ctx, r.producto, caja);
+        ctx.restore();
+        return caja;
+      }
       if (capa.marco) {
         // Foto con su fondo: llena la caja, con esquinas redondeadas y un borde de la marca.
         const radio = Math.min(caja.ancho, caja.alto) * 0.05;

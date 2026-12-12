@@ -16,6 +16,7 @@ import {
   cambiarCapa,
   cambiarFormato,
   claveDeFlyer,
+  conEscena,
   coloresDelFlyer,
   coloresParaElegir,
   DETALLE_DE_USO,
@@ -29,6 +30,7 @@ import {
   NOMBRE_DE_USO,
   quitarCapa,
   reordenarCapa,
+  sinEscena,
   sugerirDisenos,
   ponerDatos,
   TAMANO_MAXIMO_DE_TEXTO,
@@ -277,8 +279,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (diseno || disenoActual.current || !datos || (urlDelProducto && !imagenes.producto)) return;
     const conFondo = !(sinFondo && recorteDisponible);
     const inicial = uso === 'flyer'
-      ? sugerirDisenos(formaActual(), 'post', datos, { conFondo })[0]!.diseno
-      : disenoDelUso(uso, datos, { conFondo, fondoDeMarca: fondoInicial });
+      ? sugerirDisenos(formaActual(), 'post', datos, { conFondo, escena: origen === 'escena' })[0]!.diseno
+      : conLaImagen(disenoDelUso(uso, datos, { conFondo, fondoDeMarca: fondoInicial }));
     if (producto) duenoDelDiseno.current.set(inicial, duenoActual);
     setDiseno(inicial);
   }, [diseno, datos, imagenes.producto, urlDelProducto]);
@@ -471,7 +473,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   /** Arma el flyer con la composición de una referencia y la marca del negocio. */
   function usarReceta(receta: Receta, mensaje: string, conNotas: boolean) {
     const { diseno: nuevo, notas } = disenoDesdeReceta(receta, diseno?.formato ?? 'post', datos!, { conFondo: !(sinFondo && recorteDisponible) });
-    aplicar(() => nuevo);
+    aplicar(() => conLaImagen(nuevo));
     setSugerencias(null);
     setSeleccion(null);
     setAviso([mensaje, ...(conNotas ? notas : [])].join(' '));
@@ -502,7 +504,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
 
   function abrirVarita() {
     const forma = formaActual();
-    setSugerencias({ forma, lista: sugerirDisenos(forma, diseno?.formato ?? 'post', datos!, { conFondo: !(sinFondo && recorteDisponible) }) });
+    setSugerencias({ forma, lista: sugerirDisenos(forma, diseno?.formato ?? 'post', datos!, { conFondo: !(sinFondo && recorteDisponible), escena: origen === 'escena' }) });
   }
 
   async function quitarFondo() {
@@ -527,9 +529,12 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     setSinFondo(valor);
     aplicar((d) => ({
       ...d,
-      capas: d.capas.map((c) => (c.tipo === 'producto' ? { ...c, marco: valor ? null : colores.fondo, sombra: valor } : c)),
+      capas: d.capas.map((c) => (c.tipo === 'producto' ? { ...sinEscena(c), marco: valor ? null : colores.fondo, sombra: valor } : c)),
     }));
   }
+
+  /** Con la escena con IA elegida, la imagen va de borde a borde y sin marco. */
+  const conLaImagen = (d: DisenoDeFlyer, o: Origen = origen) => (o === 'escena' ? conEscena(d) : d);
 
   function subirImagen(e: ChangeEvent<HTMLInputElement>) {
     const archivo = e.target.files?.[0];
@@ -545,7 +550,20 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   }
 
   function elegirOrigen(o: Origen) {
+    if (o === origen) return;
     setOrigen(o);
+    if (o === 'escena') {
+      // La escena ya trae su ambiente: en un flyer va de borde a borde (plantilla
+      // Foto); en el perfil y la ficha llena el espacio de la imagen. Sin marco blanco.
+      setSinFondo(false);
+      const sinAviso = datos ? { ...datos, producto: { ...datos.producto, ilustrativa: false } } : null;
+      aplicar((d) => (uso === 'flyer' && sinAviso
+        ? conEscena(armarDiseno('foto', d.formato, sinAviso, { conFondo: true }))
+        : conEscena(d)));
+      setSeleccion(null);
+      if (uso === 'flyer') setAviso('Pusimos tu escena de borde a borde. Si preferías el diseño anterior, toca Deshacer.');
+      return;
+    }
     const tieneRecorte = o === 'foto' && Boolean(producto?.recorteUrl);
     ponerSinFondo(tieneRecorte);
   }
@@ -556,14 +574,14 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   /** El diseño elegido tal como venía, sin los cambios del dueño. Se puede deshacer. */
   function volverAlOriginal() {
     aplicar((d) => {
-      const original = armarDiseno(d.plantilla, d.formato, datos!, opcionesDe(d));
+      const original = conLaImagen(armarDiseno(d.plantilla, d.formato, datos!, opcionesDe(d)));
       return JSON.stringify(original) === JSON.stringify(d) ? d : original;
     });
     setSeleccion(null);
   }
 
   function refrescarDatos() {
-    aplicar((d) => ponerDatos(d, datos!, opcionesDe(d)));
+    aplicar((d) => conLaImagen(ponerDatos(d, datos!, opcionesDe(d))));
     setAviso('Pusimos otra vez el nombre, el precio y los contactos de tu negocio en los textos.');
   }
 
@@ -824,6 +842,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
             formato={formato}
             datos={datos}
             conFondo={!(sinFondo && recorteDisponible)}
+            escena={origen === 'escena'}
             recursos={recursos}
             puedeSubir={Boolean(alLeerReferencia)}
             leyendo={leyendo}
@@ -919,11 +938,13 @@ const formatoDeDolares = (usd: number) => `US$ ${usd.toLocaleString('es-PE', { m
  * letra): el diseño se arma con la marca y los datos de este negocio. Subir un
  * flyer propio queda como opción, al final.
  */
-function ReferenciasDeDiseno({ familia, formato, datos, conFondo, recursos, maquetas, internet, puedeBuscar, puedeSubir, leyendo, referenciaSubida, alElegir, alBuscar, alSubir }: {
+function ReferenciasDeDiseno({ familia, formato, datos, conFondo, escena, recursos, maquetas, internet, puedeBuscar, puedeSubir, leyendo, referenciaSubida, alElegir, alBuscar, alSubir }: {
   familia: ReturnType<typeof familiaDelRubro>;
   formato: FormatoDeFlyer;
   datos: DatosDelFlyer;
   conFondo: boolean;
+  /** La imagen es una escena con IA: va sin marco. */
+  escena: boolean;
   recursos: RecursosDelFlyer;
   maquetas: { receta: Receta; negocios: number }[];
   internet: EstadoDeInternet;
@@ -935,7 +956,10 @@ function ReferenciasDeDiseno({ familia, formato, datos, conFondo, recursos, maqu
   alBuscar: () => void;
   alSubir: (e: ChangeEvent<HTMLInputElement>) => void;
 }) {
-  const vista = useCallback((receta: Receta, nombre: string, motivo: string) => ({ nombre, motivo, diseno: disenoDesdeReceta(receta, formato, datos, { conFondo }).diseno }), [formato, datos, conFondo]);
+  const vista = useCallback((receta: Receta, nombre: string, motivo: string) => {
+    const { diseno } = disenoDesdeReceta(receta, formato, datos, { conFondo });
+    return { nombre, motivo, diseno: escena ? conEscena(diseno) : diseno };
+  }, [formato, datos, conFondo, escena]);
   const propias = useMemo(() => referenciasDelRubro(familia).map((r) => ({ id: r.id, receta: r.receta, alUsar: `la referencia ${r.nombre}`, vista: vista(r.receta, r.nombre, r.detalle) })), [familia, vista]);
   const delRubro = useMemo(() => maquetas.slice(0, 4).map((m, i) => ({
     id: `rubro-${i}`, receta: m.receta, alUsar: 'una maqueta de tu rubro',

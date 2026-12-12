@@ -257,7 +257,8 @@ export function instruccionesDeEscena(datos: DatosDeEscena): string {
       : `Ponlo ${ambiente}.`,
     'Si el nombre menciona ciudades, lugares o una ruta, muestra lugares reales y reconocibles de esos sitios.',
     'Respeta la escala real: si es un vehículo, un mueble o algo grande, muéstralo a tamaño real en su entorno, nunca como miniatura o maqueta sobre una mesa.',
-    `Todo lo que aparezca debe ser propio de este rubro o de lo que pidió el dueño. No agregues objetos de otros rubros ni de otros negocios, por ejemplo: ${ajenos}. Ante la duda, deja el fondo limpio.`,
+    `Todo lo que aparezca debe ser propio de este rubro o de lo que pidió el dueño. No agregues objetos de otros rubros ni de otros negocios, por ejemplo: ${ajenos}. Ante la duda, arma un ambiente sencillo y propio del rubro.`,
+    'Usa todo el cuadro, de borde a borde: sin marcos, bordes, tarjetas, recuadros ni un fondo blanco alrededor del producto. Intégralo de verdad en el ambiente, con luz, sombras y reflejos coherentes, y con libertad creativa en el encuadre y la composición.',
     `El estilo de la marca es ${datos.marca.estilo}. Usa sus colores (${colores}) en el ambiente, la luz o los objetos de apoyo, de forma sutil.`,
     'Luz natural y suave, buena nitidez en el producto, fondo con algo de desenfoque. Sin texto, letras, precios, marcas de agua ni logos agregados. Sin personas con la cara visible.',
   ].filter(Boolean).join('\n');
