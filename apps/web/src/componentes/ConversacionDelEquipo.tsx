@@ -174,6 +174,21 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
       agregar(mensaje('jefe', `No pude subir tu foto: ${(e as Error).message}`));
     }
   }
+  /** "Foto" junto a un producto ya creado: la persona sube la suya y queda en el catálogo. */
+  const [subiendoFoto, setSubiendoFoto] = useState<string | null>(null);
+  async function ponerFotoAProducto(productoId: string, nombre: string, archivo: File) {
+    const problema = validarFoto(archivo);
+    if (problema) return agregar(mensaje('jefe', problema));
+    setSubiendoFoto(productoId);
+    try {
+      await servicio.subirFotoDeProducto(negocio.id, productoId, archivo);
+      agregar(mensaje('jefe', `Listo, puse tu foto en ${nombre}. Ya sale en tu catálogo y en sus imágenes.`));
+    } catch (e) {
+      agregar(mensaje('jefe', `No pude subir tu foto: ${(e as Error).message}`));
+    } finally {
+      setSubiendoFoto(null);
+    }
+  }
   useEffect(() => {
     if (!guia || guia.fotos !== 'pendiente' || !alCambiarGuia) return;
     const tarjetas = new Map(mensajes.flatMap((m) => (m.interactivo?.tipo === 'fotos' ? [[m.interactivo.productoId, m.interactivo] as const] : [])));
@@ -348,7 +363,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
         ...mensaje('jefe', 'Así se verá cuando lo compartas en tus redes y en WhatsApp:', { interactivo: { tipo: 'redes' } }),
         id: 'resultado:redes',
       }, {
-        ...mensaje('jefe', '¿Quieres ajustar algún producto? Toca uno y lo abro en el editor de su ficha: foto, nombre, precio, aviso y texto.', { interactivo: { tipo: 'editar' } }),
+        ...mensaje('jefe', '¿Quieres ajustar algún producto? Toca uno y lo abro en el editor de su ficha, o toca 📷 Foto para ponerle tu foto.', { interactivo: { tipo: 'editar' } }),
         id: 'resultado:editar',
       });
     }
@@ -710,12 +725,20 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     return (
       <ul aria-label="Productos para editar" className="flex flex-wrap gap-2">
         {negocio.productos.slice(0, 12).map((p) => (
-          <li key={p.id}>
+          <li key={p.id} className="flex flex-wrap gap-1.5">
             <button type="button" className={chip} onClick={() => {
               if (!ancho) setAbierta(false);
               if (alEditarFicha) alEditarFicha(p.id);
               else alIr('catalogo');
             }}>✏️ {p.nombre}</button>
+            <label className={`${chip} cursor-pointer focus-within:ring-2 focus-within:ring-stone-900 ${subiendoFoto === p.id ? 'opacity-60' : ''}`}>
+              {subiendoFoto === p.id ? 'Subiendo…' : '📷 Foto'}
+              <input type="file" accept="image/jpeg,image/png,image/heic,image/heif" aria-label={`Agregar foto a ${p.nombre}`} className="sr-only" disabled={subiendoFoto !== null} onChange={(e) => {
+                const archivo = e.target.files?.[0];
+                e.target.value = '';
+                if (archivo) void ponerFotoAProducto(p.id, p.nombre, archivo);
+              }} />
+            </label>
           </li>
         ))}
       </ul>
