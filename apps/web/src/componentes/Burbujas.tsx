@@ -11,7 +11,7 @@ function Avatar({ de, quien }: { de: MensajeDeConversacion['de']; quien?: string
       aria-hidden="true"
       className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold ${jefe ? 'bg-stone-900 text-white' : 'bg-amber-100 text-amber-900'}`}
     >
-      {jefe ? 'J' : (quien ?? 'E').replace(/^(Diseña|Ordena|Escribe|Prepara|Arma) tus? /i, '').charAt(0).toUpperCase()}
+      {jefe ? 'C' : (quien ?? 'E').replace(/^(Diseña|Ordena|Escribe|Prepara|Arma) tus? /i, '').charAt(0).toUpperCase()}
     </span>
   );
 }
@@ -43,7 +43,7 @@ export function Burbuja({ m, alIr, fotos }: { m: MensajeDeConversacion; alIr?: (
     <li className={`flex animate-aparecer gap-2.5 ${persona ? 'justify-end' : ''}`}>
       <Avatar de={m.de} quien={m.quien} />
       <div className={`min-w-0 max-w-[85%] sm:max-w-[75%] ${persona ? 'text-right' : ''}`}>
-        {!persona && <p className="mb-0.5 text-xs font-semibold text-stone-500">{m.de === 'jefe' ? 'Jefe de equipo' : m.quien}</p>}
+        {!persona && <p className="mb-0.5 text-xs font-semibold text-stone-500">{m.de === 'jefe' ? 'Catalia' : m.quien}</p>}
         <div className={`inline-block whitespace-pre-line rounded-2xl px-3.5 py-2 text-left text-[0.95rem] leading-snug ${persona ? 'rounded-br-md bg-stone-900 text-white' : 'rounded-bl-md bg-white text-stone-800 shadow-sm ring-1 ring-black/5'}`}>
           {m.texto}
           {fotos}

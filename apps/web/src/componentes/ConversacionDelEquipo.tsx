@@ -377,20 +377,20 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
         id="conversacion-del-equipo"
         role="dialog"
         aria-modal={!ancho}
-        aria-label="Conversación con tu equipo"
+        aria-label="Conversación con Catalia"
         hidden={!abierta}
         className={`chat-flotante fixed inset-x-0 bottom-0 z-50 ${abierta ? 'flex' : 'hidden'} h-[92dvh] flex-col overflow-hidden rounded-t-3xl bg-stone-50 shadow-2xl ring-1 ring-black/10 lg:inset-x-auto lg:bottom-4 lg:right-4 lg:top-4 lg:h-auto lg:w-[26rem] lg:rounded-3xl`}
       >
         <div aria-hidden="true" className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-stone-300 lg:hidden" />
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-3">
           <span className="flex min-w-0 items-center gap-2.5">
-            <span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">J</span>
+            <span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">C</span>
             <span className="min-w-0">
-              <span className="block font-semibold">Habla con tu equipo</span>
+              <span className="block font-semibold">Catalia</span>
               <span className="block truncate text-sm text-stone-600">{estado}</span>
             </span>
           </span>
-          <button type="button" onClick={cerrar} aria-label="Cerrar la conversación" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-stone-600 transition hover:bg-stone-100 hover:text-stone-900">×</button>
+          <button type="button" onClick={cerrar} aria-label="Cerrar Catalia" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-stone-600 transition hover:bg-stone-100 hover:text-stone-900">×</button>
         </header>
         <ul ref={lista} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4">
           {mensajes.map((m) => <Burbuja key={m.id} m={m} alIr={irDesdeTarjeta} />)}
@@ -413,7 +413,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
               }}
             />
           </label>
-          <label htmlFor="pedido-al-jefe" className="sr-only">Pide un cambio a tu equipo</label>
+          <label htmlFor="pedido-al-jefe" className="sr-only">Pide un cambio a Catalia</label>
           <input
             id="pedido-al-jefe"
             value={texto}
@@ -432,7 +432,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
             {asomo && ultimo && asomo === ultimo.id && (
               <div className="relative mb-1 max-w-[17rem] animate-aparecer rounded-2xl rounded-br-md bg-white py-2.5 pl-3.5 pr-8 text-left text-sm text-stone-800 shadow-lg ring-1 ring-black/10">
                 <button type="button" onClick={abrir} className="block text-left">
-                  <span className="block text-xs font-semibold text-stone-500">{ultimo.de === 'jefe' ? 'Jefe de equipo' : ultimo.quien}</span>
+                  <span className="block text-xs font-semibold text-stone-500">{ultimo.de === 'jefe' ? 'Catalia' : ultimo.quien}</span>
                   <span className="line-clamp-3">{ultimo.texto}</span>
                 </button>
                 <button type="button" aria-label="Ocultar el mensaje" onClick={() => { setAsomoCerrado(ultimo.id); setAsomo(null); }} className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-base leading-none text-stone-500 hover:bg-stone-100">×</button>
@@ -449,7 +449,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
             className="relative inline-flex h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-full bg-stone-900 px-4 sm:pr-5 font-semibold text-white shadow-xl ring-1 ring-black/10 transition hover:bg-stone-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
           >
             <span aria-hidden="true" className="text-xl leading-none">💬</span>
-            <span className="sr-only sm:not-sr-only">Habla con tu equipo</span>
+            <span className="sr-only sm:not-sr-only">Habla con Catalia</span>
             {trabajando && <span aria-hidden="true" className="absolute left-2 top-2 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-stone-900 motion-safe:animate-pulse" />}
             {sinLeer > 0 && (
               <span className="absolute -right-1 -top-1 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-400 px-1.5 text-xs font-bold text-stone-950 ring-2 ring-white">

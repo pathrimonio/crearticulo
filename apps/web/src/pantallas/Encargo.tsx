@@ -12,7 +12,7 @@ const EJEMPLOS = [
   'Barbería Don Lucho en Lima. Ofrezco corte clásico a 25, corte y barba a 40 y perfilado de cejas a 10.',
 ];
 
-const SALUDO = mensaje('jefe', 'Hola, soy el Jefe de tu equipo. Cuéntame de tu negocio como se lo contarías a un amigo: cómo se llama, qué vendes y a qué precio. Si tienes fotos de tus productos, súbelas también.\n\nCon eso mi equipo arma solo tu marca, tus fichas, las imágenes para tus redes y tu catálogo.');
+const SALUDO = mensaje('jefe', 'Hola, soy Catalia y coordino a tu equipo de IA. Cuéntame de tu negocio como se lo contarías a un amigo: cómo se llama, qué vendes y a qué precio. Si tienes fotos de tus productos, súbelas también.\n\nCon eso mi equipo arma solo tu marca, tus fichas, las imágenes para tus redes y tu catálogo.');
 
 function precio(p: EncargoEntendido['productos'][number], moneda: string): string {
   if (p.precio === null) return 'sin precio';
@@ -174,7 +174,7 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
             <span className="sr-only sm:hidden">Subir fotos de tus productos</span>
             <input type="file" accept="image/jpeg,image/png,image/heic,image/heif" multiple className="sr-only" onChange={(e) => { elegirFotos(e.target.files); e.target.value = ''; }} />
           </label>
-          <label className="sr-only" htmlFor="instruccion">Cuéntale a tu equipo qué vendes</label>
+          <label className="sr-only" htmlFor="instruccion">Cuéntale a Catalia qué vendes</label>
           <textarea
             id="instruccion"
             value={texto}
