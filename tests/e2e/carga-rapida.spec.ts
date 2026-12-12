@@ -42,8 +42,9 @@ test('varias fotos a la vez: una tarjeta por foto, con el nombre del archivo cua
     { name: 'IMG_20261211_181052.png', mimeType: 'image/png', buffer: await foto(page, '#C0392B') },
     { name: 'pie_de_manzana.png', mimeType: 'image/png', buffer: await foto(page, '#E0A458') },
   ]);
-  const productos = page.getByRole('list', { name: 'Tus productos' });
-  await expect(productos.getByRole('listitem')).toHaveCount(3);
+  // Cada tarjeta es un elemento directo del carrusel (las miniaturas de fotos van dentro).
+  const tarjetas = page.getByRole('list', { name: 'Tus productos' }).locator(':scope > li');
+  await expect(tarjetas).toHaveCount(3);
   await expect(page.getByLabel('Producto 1', { exact: true })).toHaveValue('Torta de chocolate');
   await expect(page.getByLabel('Producto 2', { exact: true })).toHaveValue('');
   await expect(page.getByLabel('Producto 3', { exact: true })).toHaveValue('Pie de manzana');
@@ -62,7 +63,7 @@ test('pegar una lista: un producto por línea, con su descripción y su precio',
   await page.getByRole('button', { name: 'Pegar una lista' }).click();
   await page.getByLabel('Tu lista de productos').fill('1. Torta de chocolate - Con fudge, para 12 personas - 75\n2. Pie de manzana - 48\n3. Alfajores');
   await page.getByRole('button', { name: 'Agregar a mis productos' }).click();
-  await expect(page.getByRole('list', { name: 'Tus productos' }).getByRole('listitem')).toHaveCount(3);
+  await expect(page.getByRole('list', { name: 'Tus productos' }).locator(':scope > li')).toHaveCount(3);
   await expect(page.getByLabel('Producto 1', { exact: true })).toHaveValue('Torta de chocolate');
   await expect(page.getByLabel('Descripción del producto 1')).toHaveValue('Con fudge, para 12 personas');
   await expect(page.getByLabel('Precio').first()).toHaveValue('75');
@@ -96,7 +97,7 @@ test('escenas con IA: el dueño elige un estilo de foto de su rubro en vez de es
 
   await escenas.getByRole('button', { name: /Ver más estilos/ }).click();
   await expect(estilos).toContainText('Luces de neón');
-  await escenas.getByRole('radio', { name: /Con sus ingredientes/ }).check();
+  await estilos.getByText('Con sus ingredientes', { exact: true }).click();
   await expect(escenas.getByRole('radio', { name: /Con sus ingredientes/ })).toBeChecked();
   await escenas.getByRole('button', { name: /^Crear escena por US\$/ }).click();
   await expect(escenas.getByRole('img', { name: 'Escena 1 de Torta de chocolate' })).toBeVisible();

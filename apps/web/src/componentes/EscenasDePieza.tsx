@@ -298,7 +298,7 @@ function EleccionDeEstilo({ nombre, rubro, fotoUrl, recomendados, otros, verTodo
     );
   };
   return (
-    <fieldset className="space-y-2">
+    <fieldset className="min-w-0 space-y-2">
       <legend className="etiqueta">Elige el estilo de la foto</legend>
       <p className="text-xs text-stone-500">Toca uno y tu equipo arma la escena. Tu producto sale igual que en tu foto.</p>
       <ul role="list" aria-label="Estilos de foto" className="grid grid-cols-2 gap-2 sm:grid-cols-3">

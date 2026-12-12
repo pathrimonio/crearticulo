@@ -447,7 +447,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
 /** Una parte numerada del formulario. */
 function Seccion({ numero, titulo, detalle, children }: { numero: number; titulo: string; detalle: string; children: ReactNode }) {
   return (
-    <fieldset className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-900/10 sm:p-6">
+    <fieldset className="min-w-0 space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-900/10 sm:p-6">
       <legend className="sr-only">{titulo}</legend>
       <div aria-hidden="true" className="flex items-start gap-3">
         <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-sm font-bold text-orange-800">{numero}</span>
