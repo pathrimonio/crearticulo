@@ -95,7 +95,7 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
         <label className="block space-y-1 text-sm">
           <span className="font-medium">Nombre</span>
           <input ref={nombreRef} value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={80} required autoComplete="off"
-            placeholder={tipo === 'producto' ? 'Por ejemplo: Audífonos inalámbricos' : 'Por ejemplo: Instalación a domicilio'} className={campo} />
+            placeholder="Como lo conocen tus clientes" className={campo} />
         </label>
         <label className="block space-y-1 text-sm">
           <span className="font-medium">Precio</span>

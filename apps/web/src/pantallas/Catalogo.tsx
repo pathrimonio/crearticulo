@@ -701,7 +701,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
         </div>
       )}
 
-      {esperaRevision && (
+      {esperaRevision && !agregando && (
         <div className="sticky bottom-3 z-10 space-y-3 rounded-2xl bg-stone-900 p-4 text-white shadow-xl sm:p-5">
           <p className="font-semibold">Las fichas están listas para que las revises.</p>
           <p className="text-sm text-stone-200">

@@ -244,7 +244,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
 
         {conCatalogo && (
           <div {...panel('catalogo')} className="space-y-4 outline-none">
-            {aprobada && (etapa === 'estructura' || etapa === 'fichas') && situacion.ejecucion?.estado === 'activa' && (
+            {aprobada && (etapa === 'estructura' || etapa === 'fichas') && situacion.ejecucion?.estado === 'activa' && agregados.length === 0 && (
               <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-950 ring-1 ring-emerald-200">
                 <span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[0.7rem] text-white">✓</span>
                 <span className="font-semibold">Tu marca quedó aprobada.</span>
