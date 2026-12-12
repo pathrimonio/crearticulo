@@ -179,7 +179,9 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
 
   // Un producto sin diseño guardado arranca con lo primero que propone la varita.
   useEffect(() => {
-    if (diseno || !datos || (urlDelProducto && !imagenes.producto)) return;
+    // Se mira la referencia y no el estado: si en esta misma vuelta se leyó el
+    // diseño guardado, todavía no llegó al estado y no hay que pisarlo.
+    if (diseno || disenoActual.current || !datos || (urlDelProducto && !imagenes.producto)) return;
     const inicial = sugerirDisenos(formaActual(), 'post', datos, { conFondo: !(sinFondo && recorteDisponible) })[0]!.diseno;
     if (producto) duenoDelDiseno.current.set(inicial, producto.id);
     setDiseno(inicial);
