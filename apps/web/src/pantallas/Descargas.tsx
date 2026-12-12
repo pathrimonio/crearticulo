@@ -17,6 +17,7 @@ import {
   hojaDelPlan,
   hojasDelCatalogo,
   nombreDeArchivo,
+  porPaginaDe,
   revisarCatalogo,
   todosLosProductos,
   type CatalogoExportable,
@@ -31,8 +32,37 @@ import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
 import { ExportarParaRedes } from './ExportarParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
 import { RevisionDelCatalogo } from './Revision.tsx';
+import { guardarEntregas, leerEntregas, type EleccionDeEntregas, type Entregable } from '../preferencias.ts';
 
 const LADO_EN_PDF = 720;
+
+/** Las imágenes para redes que el dueño puede pedir, en el orden en que van al .zip. */
+const IMAGENES: { entregable: Entregable; formato: FormatoDePieza }[] = [
+  { entregable: 'posts', formato: 'post' },
+  { entregable: 'historias', formato: 'historia' },
+  { entregable: 'fichas', formato: 'ficha' },
+];
+const EVENTO_ENTREGAS = 'crearticulo:entregas';
+
+/**
+ * FIA-9: lo que el dueño eligió recibir. Las dos vistas de descargas están en
+ * la misma página; al cambiarlo en una, la otra se entera.
+ */
+function useEntregas(negocioId: string): [EleccionDeEntregas, (e: EleccionDeEntregas) => void] {
+  const [eleccion, setEleccion] = useState<EleccionDeEntregas>(() => leerEntregas(negocioId));
+  useEffect(() => {
+    setEleccion(leerEntregas(negocioId));
+    const alCambiar = () => setEleccion(leerEntregas(negocioId));
+    window.addEventListener(EVENTO_ENTREGAS, alCambiar);
+    return () => window.removeEventListener(EVENTO_ENTREGAS, alCambiar);
+  }, [negocioId]);
+  const cambiar = (nueva: EleccionDeEntregas) => {
+    guardarEntregas(negocioId, nueva);
+    setEleccion(leerEntregas(negocioId));
+    window.dispatchEvent(new Event(EVENTO_ENTREGAS));
+  };
+  return [eleccion, cambiar];
+}
 
 const MIME: Record<TipoDeExportacion, string> = {
   pdf: 'application/pdf',
@@ -100,6 +130,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [entregas, cambiarEntregas] = useEntregas(negocio.id);
 
   // El aviso de una descarga se va solo, para no tapar la página.
   useEffect(() => {
@@ -206,20 +237,25 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
       imagenes[p.id] = new Uint8Array(await blob.arrayBuffer());
       if (sin_foto) sinFoto += 1;
     }
-    return { bytes: await construirPdf(exportable, { imagenes, logo: await logoEnPng(negocio.logo_url) }), sinFoto };
+    const porPagina = entregas.paginas === 0 ? null : entregas.paginas;
+    return { bytes: await construirPdf(exportable, { imagenes, logo: await logoEnPng(negocio.logo_url), porPagina }), sinFoto };
   });
 
-  const zip = () => descargar('zip', 'zip', nombreDeArchivo(negocio.nombre, 'zip', 'imagenes'), async () => {
+  /** Las imágenes elegidas (post, historia, ficha) de cada producto, con los textos, en un .zip. */
+  const formatosElegidos = IMAGENES.filter((i) => entregas.entregables.includes(i.entregable)).map((i) => i.formato);
+  const zip = (formatos: FormatoDePieza[] = formatosElegidos.length > 0 ? formatosElegidos : ['post', 'historia']) => descargar('zip', 'zip', nombreDeArchivo(negocio.nombre, 'zip', 'imagenes'), async () => {
     const archivos: Record<string, Uint8Array> = {};
     let sinFoto = 0;
     for (const [i, p] of productos.entries()) {
       const nombre = `${String(i + 1).padStart(2, '0')}-${nombreDeArchivo(negocio.nombre, 'jpg', p.nombre).replace(/^catalogo-/, '')}`;
-      // El post cuadrado va suelto, como siempre; las historias, en su carpeta.
-      const { blob, sin_foto } = await piezaDe(p.id, 'post');
-      archivos[nombre] = new Uint8Array(await blob.arrayBuffer());
-      const historia = await piezaDe(p.id, 'historia');
-      archivos[`${FORMATO.historia.carpeta}/${nombre}`] = new Uint8Array(await historia.blob.arrayBuffer());
-      if (sin_foto) sinFoto += 1;
+      let leida = true;
+      for (const formato of formatos) {
+        // El post cuadrado va suelto, como siempre; las historias y las fichas, en su carpeta.
+        const { blob, sin_foto } = await piezaDe(p.id, formato);
+        archivos[formato === 'post' ? nombre : `${FORMATO[formato].carpeta}/${nombre}`] = new Uint8Array(await blob.arrayBuffer());
+        if (sin_foto) leida = false;
+      }
+      if (!leida) sinFoto += 1;
     }
     archivos['textos-para-redes.txt'] = strToU8([
       `Portada\n${exportable.portada.pie}`,
@@ -274,7 +310,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
 
   const formatos = [
     { clave: 'pdf', icono: '▤', titulo: 'Catálogo en PDF', detalle: 'Portada, secciones y una ficha por producto, listo para enviar por WhatsApp o imprimir.', accion: pdf, texto: 'Descargar catálogo en PDF', armando: 'Armando el PDF…', principal: true },
-    { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Un post y una historia por producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: zip, texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
+    { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Las imágenes que elegiste de cada producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: () => zip(), texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
     { clave: 'xlsx', icono: '▥', titulo: 'Lista en Excel', detalle: 'Nombre, precio, sección y tags de cada producto, para tu inventario o tienda en línea.', accion: xlsx, texto: 'Descargar lista en Excel', armando: 'Armando el Excel…', principal: false },
   ] as const;
   const avisos = (
@@ -310,8 +346,12 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           categorias={catalogo.categorias}
           ocupado={ocupado}
           Pie={PieDePublicacion}
+          entregas={entregas}
+          alCambiarEntregas={cambiarEntregas}
+          delEquipo={porPaginaDe(exportable.marca.presentacion?.estilo)}
           alDescargarPdf={() => void pdf()}
           alDescargarImagenes={() => void zip()}
+          alDescargarExcel={() => void xlsx()}
           alDescargarPlan={(plan) => void imagenesDelPlan(plan)}
           alDescargarPieza={(p, formato) => void jpg(p.id, p.nombre, formato, `pieza-${p.id}-${formato}`)}
           alDescargarCalendario={calendario}
