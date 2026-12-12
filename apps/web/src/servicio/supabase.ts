@@ -3,6 +3,7 @@ import { AltaNegocio, InspiracionWeb, leerInspiraciones, type RespuestaDeInspira
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA } from './tipos.ts';
+import { leerProductoNuevo } from './productoNuevo.ts';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -385,6 +386,29 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     async cambiarEstadoDeProducto(negocioId, productoId, estado) {
       const { error } = await db.from('productos').update({ estado }).eq('id', productoId).eq('negocio_id', negocioId);
       if (error) throw new Error(estado === 'retirado' ? 'No pudimos quitar el producto. Intenta de nuevo.' : 'No pudimos volver a agregar el producto. Intenta de nuevo.');
+    },
+    async agregarProducto(negocioId, nuevo) {
+      const datos = leerProductoNuevo(nuevo);
+      const { data: ultimo } = await db.from('productos').select('orden').eq('negocio_id', negocioId)
+        .order('orden', { ascending: false }).limit(1).maybeSingle();
+      const { data: producto, error } = await db.from('productos').insert({
+        negocio_id: negocioId, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null,
+        notas_dueno: datos.notas_dueno ?? null, orden: (ultimo?.orden ?? -1) + 1, es_comercial: false,
+      }).select('id').single();
+      if (error) throw new Error('No pudimos guardar el producto. Intenta de nuevo.');
+      let fotoUrl: string | null = null;
+      if (nuevo.foto) {
+        // La foto se guarda antes de avisar al coordinador, para que el Diseñador la use.
+        const ruta = `${negocioId}/${producto.id}/${crypto.randomUUID()}.${extension(nuevo.foto.name)}`;
+        const subida = await db.storage.from(BUCKET).upload(ruta, nuevo.foto, { contentType: nuevo.foto.type || undefined });
+        if (subida.error) throw new Error('Guardamos el producto, pero no pudimos subir la foto. Súbela desde Imágenes.');
+        const { error: e2 } = await db.from('fotos').insert({ producto_id: producto.id, tipo: 'original', ruta });
+        if (e2) throw new Error('Guardamos el producto, pero no pudimos guardar la foto. Súbela desde Imágenes.');
+        fotoUrl = await firmar(ruta);
+      }
+      await coordinador({ accion: 'agregar_producto', negocio_id: negocioId, producto_id: producto.id, categoria_id: nuevo.categoria_id ?? null });
+      for (const refrescar of refrescos) refrescar();
+      return { id: producto.id, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null, foto_url: fotoUrl, es_comercial: false, marca_modelo: null, insignia: null };
     },
     async ordenarProductos(negocioId, productoIds) {
       const resultados = await Promise.all(productoIds.map((id, orden) =>

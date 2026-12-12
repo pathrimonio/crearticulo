@@ -101,12 +101,15 @@ export const ProductoEntrada = z
   });
 export type ProductoEntrada = z.infer<typeof ProductoEntrada>;
 
+/** Por ahora, cuántos productos o servicios admite un catálogo. */
+export const PRODUCTOS_MAXIMOS = 50;
+
 export const AltaNegocio = z.object({
   negocio: NegocioEntrada,
   productos: z
     .array(ProductoEntrada)
     .min(1, 'Agrega al menos un producto o servicio')
-    .max(50, 'Por ahora el catálogo admite hasta 50 productos o servicios'),
+    .max(PRODUCTOS_MAXIMOS, `Por ahora el catálogo admite hasta ${PRODUCTOS_MAXIMOS} productos o servicios`),
   /** Qué modelos de Gemini escriben las fichas y generan las escenas (ver niveles.ts). */
   nivel_detalle: NivelDeDetalle.default(NIVEL_POR_DEFECTO),
 });

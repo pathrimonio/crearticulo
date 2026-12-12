@@ -20,6 +20,18 @@ export interface ProductoGuardado {
   insignia?: string | null;
 }
 
+/** Un producto o servicio que el dueño registra desde el catálogo. */
+export interface ProductoNuevo {
+  tipo: 'producto' | 'servicio';
+  nombre: string;
+  precio: number | null;
+  /** Qué es, cómo es, qué incluye: ayuda al Redactor. */
+  notas_dueno?: string;
+  /** La sección del catálogo donde va; sin ella, queda en "Sin sección". */
+  categoria_id?: string | null;
+  foto?: File | null;
+}
+
 /** Lo que el dueño cambia en la etiqueta de un producto en el catálogo (el nombre va por la ficha). */
 export interface EtiquetaDeProducto {
   precio: number | null;
@@ -163,6 +175,12 @@ export interface Servicio extends Acceso {
   guardarRedes(negocioId: string, redes: RedesSociales): Promise<RedesSociales>;
   /** US-CRE-17: quita un producto del catálogo ('retirado') o lo vuelve a agregar ('activo'). No borra su ficha ni sus imágenes. */
   cambiarEstadoDeProducto(negocioId: string, productoId: string, estado: 'activo' | 'retirado'): Promise<void>;
+  /**
+   * Registra un producto o servicio nuevo desde el catálogo, con su foto si
+   * hay, y lo manda por el mismo camino que los demás: el Redactor escribe su
+   * ficha y el Diseñador prepara su imagen. Devuelve el producto guardado.
+   */
+  agregarProducto(negocioId: string, nuevo: ProductoNuevo): Promise<ProductoGuardado>;
   /** El orden de los productos en el catálogo, en las descargas y en el PDF: todos los ids, en el orden nuevo. */
   ordenarProductos(negocioId: string, productoIds: string[]): Promise<void>;
   /** Cambia el precio y la insignia de un producto. */

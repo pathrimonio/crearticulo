@@ -1,0 +1,71 @@
+import { expect, test, type Page } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.evaluate(() => localStorage.clear());
+});
+
+/** Un negocio con 2 productos y 1 servicio, con la marca aprobada y las fichas escritas. */
+async function hastaElCatalogo(page: Page) {
+  await page.goto('/?velocidad=rapida');
+  await page.getByLabel('Nombre del negocio').fill('Dulce Pacha');
+  await page.getByLabel('Frase que lo describe').fill('Postres caseros de Arequipa');
+  await page.getByLabel('Rubro').fill('Repostería');
+  await page.getByLabel('Producto 1', { exact: true }).fill('Torta de chocolate con fudge');
+  await page.getByLabel('Precio').first().fill('75');
+  await page.getByRole('button', { name: 'Agregar otro producto' }).click();
+  await page.getByLabel('Producto 2', { exact: true }).fill('Pie de manzana');
+  await page.getByRole('button', { name: 'Agregar un servicio' }).click();
+  await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
+  await page.getByRole('button', { name: 'Crear mi marca' }).click();
+  await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+  const catalogo = page.getByRole('region', { name: 'Catálogo' });
+  await expect(catalogo).toContainText('3 de 3 fichas escritas');
+  return catalogo;
+}
+
+test('el dueño registra un producto nuevo en una sección y recibe su ficha como los demás', async ({ page }) => {
+  const catalogo = await hastaElCatalogo(page);
+  const boton = catalogo.getByRole('button', { name: 'Agregar producto' });
+  await boton.click();
+  await expect(boton).toHaveAttribute('aria-expanded', 'true');
+  const formulario = catalogo.getByRole('form', { name: 'Agregar un producto o servicio' });
+  await expect(formulario.getByLabel('Nombre')).toBeFocused();
+
+  // Sin nombre no se agrega; un precio que no es número se corrige.
+  await formulario.getByLabel('Precio').fill('treinta');
+  await formulario.getByLabel('Nombre').fill('Cheesecake de maracuyá');
+  await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();
+  await expect(formulario.getByRole('alert')).toContainText('Escribe el precio con números');
+  await formulario.getByLabel('Precio').fill('S/ 48,50');
+  await formulario.getByLabel('Sección').selectOption({ label: 'Productos' });
+  await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();
+
+  await expect(formulario).toBeHidden();
+  await expect(catalogo.getByRole('status')).toContainText('Agregaste Cheesecake de maracuyá');
+  await expect(catalogo).toContainText('4 de 4 fichas escritas');
+  const productos = page.getByRole('region', { name: 'Sección Productos' });
+  await expect(productos.getByRole('button', { name: 'Ver la ficha de Cheesecake de maracuyá' })).toContainText(/S\/\s?48\.50/);
+  await expect(catalogo.getByRole('button', { name: 'Seguir con las imágenes' })).toBeVisible();
+
+  // Queda guardado.
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('4 de 4 fichas escritas');
+});
+
+test('en el celular el formulario entra en la pantalla y sus botones se tocan bien', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const catalogo = await hastaElCatalogo(page);
+  const boton = catalogo.getByRole('button', { name: 'Agregar producto' });
+  expect((await boton.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await boton.click();
+  const formulario = catalogo.getByRole('form', { name: 'Agregar un producto o servicio' });
+  const caja = (await formulario.boundingBox())!;
+  expect(caja.x).toBeGreaterThanOrEqual(0);
+  expect(caja.x + caja.width).toBeLessThanOrEqual(390);
+  for (const nombre of ['Producto', 'Servicio']) {
+    expect((await formulario.getByRole('radio', { name: nombre }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await formulario.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(formulario).toBeHidden();
+});

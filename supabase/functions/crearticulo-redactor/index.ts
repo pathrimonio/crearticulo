@@ -31,6 +31,7 @@ Deno.serve(async (req) => {
       { data: tags, error: e5 },
       { data: fichas, error: e6 },
       { data: busqueda, error: e8 },
+      { data: propio, error: e9 },
     ] = await Promise.all([
       db.from('negocios').select('nombre, rubro, moneda, publico, nivel_detalle').eq('id', paso.negocio_id).single(),
       db.from('productos').select('tipo, nombre, precio, notas_dueno, es_comercial, marca_modelo').eq('id', productoId).single(),
@@ -43,10 +44,14 @@ Deno.serve(async (req) => {
       // Lo que encontró el Buscador, si el producto es de marca comercial (US-CRE-21).
       db.from('pasos_agente').select('salida').eq('ejecucion_id', paso.ejecucion_id).eq('agente', 'buscador')
         .eq('producto_id', productoId).eq('estado', 'listo').order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      // La sección que eligió el dueño para un producto que agregó después.
+      db.from('pasos_agente').select('entrada').eq('id', paso.id).single(),
     ]);
-    if (e1 || e2 || e3 || e4 || e5 || e6 || e8) throw e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e6 ?? e8;
+    if (e1 || e2 || e3 || e4 || e5 || e6 || e8 || e9) throw e1 ?? e2 ?? e3 ?? e4 ?? e5 ?? e6 ?? e8 ?? e9;
 
-    const categoriaId = (taxonomo?.salida as { asignaciones?: Record<string, string> } | null)?.asignaciones?.[productoId] ?? null;
+    const elegida = (propio?.entrada as { categoria_id?: unknown } | null)?.categoria_id;
+    const categoriaId = (taxonomo?.salida as { asignaciones?: Record<string, string> } | null)?.asignaciones?.[productoId]
+      ?? (typeof elegida === 'string' ? elegida : null);
     let seccion: string | null = null;
     if (categoriaId) {
       const { data: categoria } = await db.from('categorias').select('nombre, padre:padre_id(nombre)').eq('id', categoriaId).maybeSingle();
