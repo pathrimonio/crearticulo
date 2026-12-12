@@ -94,6 +94,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   const [imagenes, setImagenes] = useState<{ producto: Imagen | null; foto: Imagen | null; logo: Imagen | null }>({ producto: null, foto: null, logo: null });
   const [diseno, setDisenoGuardado] = useState<DisenoDeFlyer | null>(null);
   const disenoActual = useRef<DisenoDeFlyer | null>(null);
+  /** De qué producto es cada diseño, para no guardar el de uno con la clave de otro al cambiar de producto. */
+  const duenoDelDiseno = useRef(new WeakMap<DisenoDeFlyer, string>());
   const setDiseno = useCallback((d: DisenoDeFlyer | null) => {
     disenoActual.current = d;
     setDisenoGuardado(d);
@@ -145,6 +147,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (guardado) {
       setOrigen(guardado.origen);
       setSinFondo(guardado.sinFondo && (guardado.origen !== 'foto' || Boolean(producto.recorteUrl)));
+      duenoDelDiseno.current.set(guardado.diseno, producto.id);
       setDiseno(guardado.diseno);
     } else {
       setOrigen(producto.fotoUrl || !producto.escenaUrl ? 'foto' : 'escena');
@@ -177,21 +180,43 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   // Un producto sin diseño guardado arranca con lo primero que propone la varita.
   useEffect(() => {
     if (diseno || !datos || (urlDelProducto && !imagenes.producto)) return;
-    setDiseno(sugerirDisenos(formaActual(), 'post', datos, { conFondo: !(sinFondo && recorteDisponible) })[0]!.diseno);
+    const inicial = sugerirDisenos(formaActual(), 'post', datos, { conFondo: !(sinFondo && recorteDisponible) })[0]!.diseno;
+    if (producto) duenoDelDiseno.current.set(inicial, producto.id);
+    setDiseno(inicial);
   }, [diseno, datos, imagenes.producto, urlDelProducto]);
 
-  // Guarda el diseño en este navegador, para seguir después.
+  // Guarda el diseño en este navegador, para seguir después. Se espera un poco
+  // entre cambios (al arrastrar llegan muchos), pero lo pendiente se escribe
+  // igual si la pantalla se cierra o se recarga antes.
+  const pendiente = useRef<{ clave: string; valor: string } | null>(null);
+  const escribirPendiente = useCallback(() => {
+    const p = pendiente.current;
+    pendiente.current = null;
+    if (!p) return;
+    try {
+      localStorage.setItem(p.clave, p.valor);
+    } catch {
+      // Sin espacio en el navegador: el diseño sigue en pantalla, solo no se guarda.
+    }
+  }, []);
   useEffect(() => {
-    if (!diseno || !producto) return;
-    const reloj = setTimeout(() => {
-      try {
-        localStorage.setItem(claveDeFlyer(negocio.id, producto.id), JSON.stringify({ diseno, origen: origen === 'subida' ? 'foto' : origen, sinFondo } satisfies Guardado));
-      } catch {
-        // Sin espacio en el navegador: el diseño sigue en pantalla, solo no se guarda.
-      }
-    }, 400);
+    if (!diseno || !producto || duenoDelDiseno.current.get(diseno) !== producto.id) return;
+    const clave = claveDeFlyer(negocio.id, producto.id);
+    if (pendiente.current && pendiente.current.clave !== clave) escribirPendiente();
+    pendiente.current = {
+      clave,
+      valor: JSON.stringify({ diseno, origen: origen === 'subida' ? 'foto' : origen, sinFondo } satisfies Guardado),
+    };
+    const reloj = setTimeout(escribirPendiente, 400);
     return () => clearTimeout(reloj);
   }, [diseno, origen, sinFondo, producto?.id, negocio.id]);
+  useEffect(() => {
+    window.addEventListener('pagehide', escribirPendiente);
+    return () => {
+      window.removeEventListener('pagehide', escribirPendiente);
+      escribirPendiente();
+    };
+  }, [escribirPendiente]);
 
   // Carga las fuentes que usa el diseño y repinta cuando llegan.
   const fuentesDelDiseno = diseno?.capas.map((c) => (c.tipo === 'texto' ? `${c.fuente}:${c.peso}` : '')).join('|') ?? '';
@@ -230,6 +255,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (!actual) return;
     const nuevo = cambio(actual);
     if (nuevo === actual) return;
+    const dueno = duenoDelDiseno.current.get(actual);
+    if (dueno) duenoDelDiseno.current.set(nuevo, dueno);
     disenoActual.current = nuevo;
     setDiseno(nuevo);
     if (conHistorial) setHistorial((h) => [...h.slice(-29), actual]);
