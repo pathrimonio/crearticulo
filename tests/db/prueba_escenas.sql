@@ -68,6 +68,46 @@ exception when check_violation then null;
 end;
 $$;
 
+-- Dirección de fotografía: la revisión de fidelidad, la escena de referencia
+-- y el estilo del catálogo guardado con la marca.
+do $$
+declare
+  primera uuid;
+begin
+  select id into primera from crearticulo.escenas where estado = 'lista' order by created_at limit 1;
+  update crearticulo.escenas set fiel = false, aviso = 'Revisa esta imagen antes de usarla: la tapa salió gris.'
+  where id = primera;
+  update crearticulo.escenas set fiel = true, estilo_de = primera
+  where estado = 'lista' and id <> primera;
+  if (select count(*) from crearticulo.escenas where estilo_de = primera) <> 2 then
+    raise exception 'FALLA: no se guardó la escena de referencia';
+  end if;
+  begin
+    update crearticulo.escenas set aviso = repeat('a', 301) where id = primera;
+    raise exception 'FALLA: se aceptó un aviso de más de 300 letras';
+  exception when check_violation then null;
+  end;
+end;
+$$;
+
+insert into crearticulo.marcas (negocio_id, version, estado, paleta, tipografias, tono_voz, estilo, origen)
+select 'eeeeeeee-0000-0000-0000-000000000001', 1, 'aprobada',
+       '[{"rol":"primario","hex":"#6B3E26"},{"rol":"secundario","hex":"#D9B38C"},{"rol":"acento","hex":"#2F5D50"},{"rol":"fondo","hex":"#FAF6F0"}]'::jsonb, '{}'::jsonb, 'cercano', 'cálido', 'agente'
+where not exists (select 1 from crearticulo.marcas where negocio_id = 'eeeeeeee-0000-0000-0000-000000000001');
+
+do $$
+begin
+  update crearticulo.marcas set estilo_fotografico = '{"fondo":"gris cálido","fotos":2}'::jsonb
+  where negocio_id = 'eeeeeeee-0000-0000-0000-000000000001';
+  begin
+    update crearticulo.marcas set estilo_fotografico = '["no"]'::jsonb
+    where negocio_id = 'eeeeeeee-0000-0000-0000-000000000001';
+    raise exception 'FALLA: se aceptó un estilo fotográfico que no es un objeto';
+  exception when check_violation then null;
+  end;
+end;
+$$;
+
 -- La dueña ve las suyas y cambia su nivel.
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '88888888-8888-8888-8888-888888888881', true);

@@ -8,6 +8,7 @@ import {
   PROPORCION_DE_FORMATO,
   type EstiloDeEscena,
 } from './estilos-de-escena.ts';
+import { lineasDelEstiloFotografico, type EstiloFotografico } from './fotografia.ts';
 
 export * from './estilos-de-escena.ts';
 
@@ -39,6 +40,10 @@ export const EscenaGuardada = z.object({
   nivel: NivelDeDetalle,
   modelo: z.string(),
   costo_usd: z.coerce.number(),
+  /** La revisión de fidelidad: true si el producto se ve igual, false si cambió, null si no se revisó. */
+  fiel: z.boolean().nullish(),
+  /** Qué revisar antes de usarla, cuando el producto cambió. */
+  aviso: z.string().nullish(),
   /** Dónde se pensó usar; las escenas de antes son del catálogo. */
   formato: FormatoDeEscena.nullish().transform((f) => f ?? FORMATO_DE_ESCENA_POR_DEFECTO),
   error: z.string().nullable().optional(),
@@ -251,6 +256,10 @@ export interface DatosDeEscena {
   sinReferencia?: boolean;
   /** Dónde se va a usar. Sin dato, el catálogo. */
   formato?: FormatoDeEscena;
+  /** El estilo que fijó el director de fotografía para todo el catálogo. */
+  estiloFotografico?: EstiloFotografico | null;
+  /** Va otra escena aprobada del catálogo como referencia de estilo, después de la foto. */
+  conReferenciaDeEstilo?: boolean;
 }
 
 /** Lo que se le pide a Gemini para una escena: el estilo elegido, la proporción y las instrucciones. */
@@ -293,11 +302,15 @@ export function instruccionesDeEscena(datos: DatosDeEscena, estiloElegido?: Esti
     `Crea una fotografía publicitaria realista de "${datos.producto.nombre}", de ${datos.negocio.nombre}, un negocio de ${datos.negocio.rubro}.${frase ? ` El negocio se presenta así: "${frase}".` : ''}`,
     datos.sinReferencia
       ? `No hay foto de este ${datos.producto.tipo}: muéstralo fiel y realista, como se ve en la vida real. Si el nombre trae una marca y un modelo, muéstralo como es ese modelo, sin inventar logos, letras ni detalles. Que se vea uno solo, completo y como protagonista.`
-      : `Usa la imagen adjunta como referencia exacta del ${datos.producto.tipo}: mantén su forma, colores, proporciones, etiquetas y detalles tal como son. Es el mismo ${datos.producto.tipo}, fotografiado de nuevo: construye la escena alrededor de él. No lo cambies, no lo redibujes, no lo dupliques y no inventes otro.`,
+      : `Usa la ${datos.conReferenciaDeEstilo ? 'primera imagen adjunta' : 'imagen adjunta'} como referencia exacta del ${datos.producto.tipo}: mantén su forma, colores, proporciones, etiquetas y detalles tal como son. Es el mismo ${datos.producto.tipo}, fotografiado de nuevo: construye la escena alrededor de él. No lo cambies, no lo redibujes, no lo dupliques y no inventes otro.`,
     guia
       ? `Diséñala ${guia.estilo}.`
       : `Diséñala como anuncian este mismo producto o servicio las empresas más reconocidas del rubro ${datos.negocio.rubro}.`,
     ...instruccionesDelEstilo(estilo, formato),
+    datos.estiloFotografico ? lineasDelEstiloFotografico(datos.estiloFotografico, estilo === 'ambiente' || Boolean(idea)) : null,
+    datos.conReferenciaDeEstilo
+      ? `La ${datos.sinReferencia ? 'imagen adjunta' : 'segunda imagen adjunta'} es otra foto ya aprobada del mismo catálogo: copia su luz, sus tonos, su tipo de fondo y su encuadre para que las dos se vean de la misma serie. No copies su producto, sus objetos ni sus textos.`
+      : null,
     idea
       ? `El dueño pide: ${idea}. Haz exactamente eso como fondo y ambiente, sin agregar otros objetos que no pidió.`
       : fondoDelEstilo[estilo],

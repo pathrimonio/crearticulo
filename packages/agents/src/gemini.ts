@@ -130,6 +130,8 @@ export async function generarImagenGemini(opciones: OpcionesGemini & {
   instrucciones: string;
   /** Sin referencia, la imagen sale solo de las instrucciones (producto sin foto). */
   referencia?: { mime: string; base64: string } | null;
+  /** Otra imagen ya aprobada del catálogo, para copiar su estilo. Va después de la referencia. */
+  referenciaDeEstilo?: { mime: string; base64: string } | null;
   proporcion?: ProporcionDeImagen;
   tamano?: TamanoDeImagen | null;
 }): Promise<ImagenGenerada> {
@@ -141,7 +143,9 @@ export async function generarImagenGemini(opciones: OpcionesGemini & {
       contents: [{
         role: 'user',
         parts: [
-          ...(opciones.referencia ? [{ inline_data: { mime_type: opciones.referencia.mime, data: opciones.referencia.base64 } }] : []),
+          ...[opciones.referencia, opciones.referenciaDeEstilo]
+            .filter((r): r is { mime: string; base64: string } => Boolean(r))
+            .map((r) => ({ inline_data: { mime_type: r.mime, data: r.base64 } })),
           { text: opciones.instrucciones },
         ],
       }],

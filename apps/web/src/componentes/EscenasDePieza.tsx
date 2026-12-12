@@ -43,6 +43,8 @@ export function EscenasDePieza({ productoId, nombre, escenas, nivel, disponibles
   const quedan = quedanEscenas(escenas);
   const listas = escenas.filter((e) => e.estado === 'lista' && e.url);
   const fallida = [...escenas].reverse().find((e) => e.estado === 'fallida');
+  // Las que la revisión encontró distintas a la foto: se avisa antes de usarlas.
+  const aRevisar = listas.map((e, i) => ({ escena: e, numero: i + 1 })).filter(({ escena }) => escena.fiel === false);
   const costo = montoEnDolares(NIVELES[elegido].escenas.usdPorImagen);
 
   async function crear() {
@@ -104,6 +106,7 @@ export function EscenasDePieza({ productoId, nombre, escenas, nivel, disponibles
               >
                 <img src={escena.url!} alt={`Escena ${i + 1} de ${nombre}`} className="aspect-square w-full object-cover" />
               </button>
+              {escena.fiel === false && <p className="text-center text-xs font-medium text-amber-800">Revísala</p>}
               {enUso === escena.id ? (
                 <Boton tamano="sm" variante="secundario" className="w-full" disabled={usando} onClick={() => void usar(null)} aria-label={`Dejar de usar la escena ${i + 1}`}>
                   En uso
@@ -117,6 +120,11 @@ export function EscenasDePieza({ productoId, nombre, escenas, nivel, disponibles
           ))}
         </ul>
       )}
+      {aRevisar.map(({ escena, numero }) => (
+        <p key={escena.id} className="text-xs text-amber-800">
+          Escena {numero}: {escena.aviso ?? 'el producto puede verse distinto al de tu foto. Revísala antes de usarla.'}
+        </p>
+      ))}
       {fallida?.error && <p className="text-xs text-amber-800">La última escena no se pudo crear: {fallida.error}</p>}
       {sinFoto ? (
         <p className="text-xs text-stone-500">Sube una foto de este producto para crear escenas.</p>
