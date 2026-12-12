@@ -1,31 +1,13 @@
-import {
-  ChangeError,
-  STAGE_LABEL,
-  STATUS_LABEL,
-  applyChange,
-  formatPrice,
-  normalize,
-  productStatus,
-  readCatalog,
-  readPhotos,
-  stageOf,
-  LIMITS,
-} from './state.js'
-import { FONT_LABEL, buildCatalogHtml, buildCsv, buildWhatsApp, slug } from './catalog.js'
+import { ChangeError, applyChange, formatPrice, normalize, productStatus, readCatalog, readPhotos, stageOf, LIMITS } from './state.js'
+import { buildCatalogHtml, buildCsv, buildWhatsApp, escapeHtml, slug, textOn } from './catalog.js'
 
 const $ = (id) => document.getElementById(id)
 
 // Acciones de escritura que pueden usar los agentes. Aprobar la marca no está: eso lo hace la persona.
-const AGENT_WRITES = new Set([
-  'set_business',
-  'add_product',
-  'update_product',
-  'remove_product',
-  'set_brand',
-  'set_layout',
-  'prepare_catalog',
-])
+const AGENT_WRITES = new Set(['set_business', 'add_product', 'update_product', 'remove_product', 'set_brand', 'set_layout', 'prepare_catalog'])
 const WRITE_ERRORS = new Set(['invalid', 'conflict', 'not_found'])
+// Si el agente hizo algo en estos minutos, su ayudante se muestra trabajando.
+const WORKING_MS = 3 * 60 * 1000
 
 let state = normalize(null)
 let historyCount = 0
@@ -64,7 +46,7 @@ async function undo() {
   return serial(async () => {
     const history = (await deska.storage.get('history')) ?? []
     const last = history.pop()
-    if (!last) return
+    if (!last) return false
     const current = await loadState()
     const restored = normalize(last.state)
     restored.rev = (current.rev || 0) + 1
@@ -75,6 +57,7 @@ async function undo() {
     state = restored
     historyCount = history.length
     render()
+    return true
   })
 }
 
@@ -86,7 +69,8 @@ async function keepPhoto(blob) {
     const scale = Math.min(1, 1200 / Math.max(bmp.width, bmp.height))
     const w = Math.round(bmp.width * scale)
     const h = Math.round(bmp.height * scale)
-    const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })
+    const canvas =
+      typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })
     const ctx = canvas.getContext('2d')
     ctx.fillStyle = '#FFFFFF'
     ctx.fillRect(0, 0, w, h)
@@ -124,12 +108,9 @@ async function answerAgent({ callId, action, input }) {
       afterAgentWrite(action)
     }
   } catch (err) {
-    result =
-      action === 'read_catalog' || action === 'read_photos'
-        ? action === 'read_photos'
-          ? { photos: [], more: false }
-          : readCatalog(state)
-        : { ok: false, error: WRITE_ERRORS.has(err.code) ? err.code : 'failed' }
+    if (action === 'read_photos') result = { photos: [], more: false }
+    else if (action === 'read_catalog') result = readCatalog(state)
+    else result = { ok: false, error: WRITE_ERRORS.has(err.code) ? err.code : 'failed' }
   }
   await deska.agent.respond(callId, result).catch((err) => console.warn(`No se pudo responder ${action}: ${err.code}`))
 }
@@ -137,9 +118,9 @@ async function answerAgent({ callId, action, input }) {
 async function afterAgentWrite(action) {
   const notice =
     action === 'prepare_catalog'
-      ? { title: 'Tu catálogo está listo', body: 'Ábrelo en Crearticulo y guárdalo con un clic.' }
+      ? { title: 'Tu catálogo está listo', body: 'Ábrelo en Crearticulo y descárgalo con un toque.' }
       : action === 'set_brand'
-        ? { title: 'Tu agente propuso una marca', body: 'Revísala en Crearticulo y apruébala si te gusta.' }
+        ? { title: 'Tu marca está lista', body: 'Mírala en Crearticulo y dinos si te gusta.' }
         : null
   if (!notice) return
   try {
@@ -160,6 +141,48 @@ await loadState()
 historyCount = ((await deska.storage.get('history')) ?? []).length
 markReady()
 
+// ---------- Lo que se le pide al agente ----------
+
+function requestText(kind) {
+  const name = state.business.name ? ` Mi negocio se llama ${state.business.name}.` : ''
+  const how = 'Usa las acciones del panel Crearticulo, no leas la pantalla.'
+  if (kind === 'brand') {
+    return `Propón otra marca para mi catálogo en Crearticulo, distinta de la actual: llama a set_brand con colores nuevos, letra, tono y una frase corta que vaya con mis productos.${name} ${how}`
+  }
+  if (kind === 'folder') {
+    return `Arma el catálogo de mi negocio en Crearticulo con las fotos de esta carpeta. Por cada foto llama a add_product con la foto, un nombre claro, un precio sugerido en soles y una descripción corta. Después llama a set_business con el nombre del negocio, a set_brand con colores, letra y frase según mis productos, y a prepare_catalog al terminar. ${how}`
+  }
+  return `Arma mi catálogo en Crearticulo. Llama a read_photos para mirar cada producto; después, por cada uno, a update_product con un nombre claro, un precio sugerido en soles, una descripción corta y su categoría. Luego llama a set_brand con colores, letra y una frase que vayan con mis productos, y a prepare_catalog cuando todo esté completo.${name} ${how}`
+}
+
+// Prende el botón de Deska para mandar el pedido a una tarea. Si no se puede, lo copia.
+async function askAgent(kind) {
+  const files = state.products
+    .map((p) => p.photo)
+    .filter(Boolean)
+    .slice(0, 6)
+  const text = requestText(kind)
+  const hint = $('send-hint')
+  try {
+    if (!deska.agent?.offer) throw Object.assign(new Error('no_offer'), { code: 'no_offer' })
+    await deska.agent.offer(kind === 'folder' ? { text } : { text, files })
+    hint.textContent = 'Listo. Toca «Send to task» en la barra de Deska, arriba del panel, y tu agente empieza.'
+    hint.hidden = false
+    return true
+  } catch {
+    try {
+      await deska.clipboard.write(text)
+      hint.textContent = 'Copié el pedido. Pégalo en una tarea de Deska y tu agente empieza.'
+      hint.hidden = false
+      toast('Pedido copiado.')
+      return true
+    } catch (err) {
+      toast(friendly(err), true)
+      return false
+    }
+  }
+}
+
 // ---------- Pantalla ----------
 
 const thumbs = new Map()
@@ -172,29 +195,31 @@ async function thumbUrl(id) {
 }
 
 let toastTimer = null
-function toast(text, error = false) {
-  const el = $('toast')
-  el.textContent = text
-  el.classList.toggle('error', error)
-  el.hidden = false
+function toast(text, error = false, canUndo = false) {
+  $('toast-text').textContent = text
+  $('toast').classList.toggle('error', error)
+  $('toast-undo').hidden = !canUndo
+  $('toast').hidden = false
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => (el.hidden = true), 4000)
+  toastTimer = setTimeout(() => ($('toast').hidden = true), canUndo ? 6000 : 4000)
 }
 
 function friendly(err) {
   if (err instanceof ChangeError) {
     if (err.code === 'conflict') return 'Ya tienes un producto con ese nombre.'
-    if (err.code === 'not_found') return 'Ese producto ya no está en el catálogo.'
+    if (err.code === 'not_found') return 'Ese producto ya no está en tu catálogo.'
     return 'Revisa los datos: algo no está completo.'
   }
-  if (err?.code === 'not_focused') return 'Haz clic en el panel y vuelve a intentarlo.'
+  if (err?.code === 'not_focused') return 'Toca el panel y vuelve a intentarlo.'
   if (err?.code === 'storage_full' || err?.code === 'too_large') return 'El panel se quedó sin espacio. Quita algunas fotos.'
-  return 'No se pudo completar. Inténtalo otra vez.'
+  return 'No se pudo hacer. Inténtalo otra vez.'
 }
 
-async function personDo(action, input) {
+async function personDo(action, input, okText) {
   try {
-    return await change(action, input, 'person')
+    const r = await change(action, input, 'person')
+    if (okText) toast(okText, false, action !== 'prepare_catalog')
+    return r
   } catch (err) {
     toast(friendly(err), true)
     return null
@@ -212,212 +237,260 @@ function el(tag, attrs = {}, ...children) {
   return node
 }
 
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+const hasCard = (p) => p.price != null && Boolean(p.description)
+const agentBusy = () => {
+  const last = state.activity.find((a) => a.who === 'agent')
+  return Boolean(last) && Date.now() - new Date(last.at).getTime() < WORKING_MS
+}
+
+// Portada en miniatura con los colores de la marca.
+function paintCover(node, line) {
+  const brand = state.brand
+  const palette = brand?.palette?.length ? brand.palette : ['#1C1917', '#F59E0B', '#FAFAF9']
+  const main = palette[0]
+  node.style.background = main
+  node.style.color = textOn(main)
+  node.innerHTML =
+    `<b>${escapeHtml(state.business.name || 'Tu negocio')}</b>` +
+    `<span>${escapeHtml(line || brand?.slogan || '')}</span>` +
+    `<span class="band">${palette.map((c) => `<i style="background:${escapeHtml(c)}"></i>`).join('')}</span>`
+}
+
+// Los ayudantes del equipo, con el mismo lenguaje que la web.
+function team() {
+  const ps = state.products
+  const n = ps.length
+  const noPhoto = ps.filter((p) => !p.photo).length
+  const cards = ps.filter(hasCard).length
+  const busy = agentBusy()
+  const { stage } = stageOf(state)
+  const helpers = [
+    {
+      name: 'Ordena tus productos',
+      status: n && !noPhoto ? 'listo' : n ? 'te_espera' : 'en_espera',
+      detail: !n ? 'Esperando tus fotos' : noPhoto ? `Falta la foto de ${plural(noPhoto, 'producto', 'productos')}` : plural(n, 'producto', 'productos'),
+    },
+    {
+      name: 'Escribe tus fichas',
+      status: n && cards === n ? 'listo' : 'en_espera',
+      detail: n ? `${cards} de ${plural(n, 'ficha lista', 'fichas listas')}` : 'Nombre, precio y descripción',
+    },
+    {
+      name: 'Diseña tu marca',
+      status: state.brand?.approved ? 'listo' : state.brand ? 'te_espera' : 'en_espera',
+      detail: state.brand?.approved ? 'Aprobada por ti' : state.brand ? 'Revisa tu marca arriba' : 'Colores, letra y una frase',
+    },
+    {
+      name: 'Arma tu catálogo',
+      status: stage === 'ready' ? 'listo' : 'en_espera',
+      detail: stage === 'ready' ? 'Listo para descargar' : 'Cuando todo lo demás esté listo',
+    },
+  ]
+  // El agente trabaja en lo primero que le toca.
+  if (busy) {
+    const next = helpers.find((h, i) => (i === 1 || i === 2) && h.status === 'en_espera')
+    if (next) next.status = 'trabajando'
+  }
+  return helpers
+}
+
+const STATUS_TEXT = { en_espera: 'En espera', trabajando: 'Trabajando', te_espera: 'Te toca a ti', listo: 'Listo' }
+const FILL = { listo: 1, te_espera: 1, trabajando: 0.6, en_espera: 0 }
+const HEADER = { empty: 'Sin empezar', products: 'Tu equipo trabaja', brand: 'Te toca ver tu marca', ready: 'Tu catálogo está listo' }
+
+function screenFor(stage) {
+  if (stage === 'ready') return 'ready'
+  if (!state.products.length && !state.business.name) return 'start'
+  return 'work'
+}
+
 function render() {
   if (deska.place === 'connector') return
-  const { stage, missing } = stageOf(state)
+  const { stage } = stageOf(state)
   const b = state.business
+  const screen = screenFor(stage)
 
-  $('stage').textContent = STAGE_LABEL[stage]
+  $('business-name').textContent = b.name || 'Crearticulo'
+  $('stage').textContent = HEADER[stage]
+  for (const s of ['start', 'work', 'ready']) $(`screen-${s}`).hidden = s !== screen
+  $('change').hidden = screen === 'start'
   $('undo').hidden = historyCount === 0
-  $('intro').hidden = stage !== 'empty'
 
-  const done = {
-    business: Boolean(b.name),
-    products: state.products.length > 0 && state.products.every((p) => productStatus(p) === 'complete'),
-    brand: Boolean(state.brand?.approved),
-    ready: stage === 'ready',
-  }
-  let nowSet = false
-  for (const li of $('steps').children) {
-    const key = li.dataset.step
-    li.classList.toggle('done', done[key])
-    const now = !done[key] && !nowSet
-    li.classList.toggle('now', now)
-    if (now) nowSet = true
-  }
-
-  // Negocio
-  $('business-line').textContent = b.name ? [b.name, b.category].filter(Boolean).join(' · ') : 'Sin datos'
-  const bf = $('business-form')
-  if (!bf.contains(document.activeElement)) {
-    for (const k of ['name', 'category', 'city', 'currency', 'whatsapp']) bf.elements[k].value = b[k] || (k === 'currency' ? 'PEN' : '')
-  }
-
-  // Productos
-  const complete = state.products.filter((p) => productStatus(p) === 'complete').length
-  $('products-line').textContent = state.products.length ? `${complete} de ${state.products.length} completos` : 'Ninguno'
-  const list = $('product-list')
-  list.replaceChildren()
-  if (!state.products.length) list.append(el('li', { class: 'empty', text: 'Todavía no hay productos.' }))
-  for (const p of state.products) {
-    const img = el('img', { class: 'thumb', alt: '' })
-    if (p.photo) thumbUrl(p.photo).then((u) => u && (img.src = u))
-    const status = productStatus(p)
-    const btn = el(
-      'button',
-      { type: 'button', 'aria-label': `Editar ${p.name}` },
-      img,
-      el('span', { class: 'pname' }, el('b', { text: p.name }), el('span', { text: p.price != null ? formatPrice(p.price, b.currency) : 'Sin precio' })),
-      el('span', { class: `chip${status === 'complete' ? ' ok' : ''}`, text: STATUS_LABEL[status] }),
-    )
-    btn.addEventListener('click', () => openProduct(p.id))
-    list.append(el('li', {}, btn))
-  }
-
-  // Marca
-  const brand = state.brand
-  const view = $('brand-view')
-  view.replaceChildren()
-  if (!brand) {
-    $('brand-line').textContent = 'Sin proponer'
-    view.append(el('p', { class: 'empty', text: 'Tu agente puede proponerla, o puedes elegirla tú.' }))
-  } else {
-    $('brand-line').textContent = brand.approved ? 'Aprobada' : 'Propuesta'
-    view.append(el('div', { class: 'swatches' }, ...brand.palette.map((c) => el('i', { style: `background:${c}`, title: c }))))
-    view.append(el('span', { class: 'font', text: `Letra ${FONT_LABEL[brand.font] || 'Moderna'}` }))
-    if (brand.slogan) view.append(el('span', { text: `“${brand.slogan}”` }))
-    if (brand.tone) view.append(el('span', { class: 'tone', text: brand.tone }))
-  }
-  $('approve-brand').hidden = !brand || brand.approved
-
-  // Catálogo
-  $('export-line').textContent = stage === 'ready' ? 'Listo' : `${state.perPage} por página`
-  for (const r of $('per-page').querySelectorAll('input')) r.checked = Number(r.value) === state.perPage
-  $('missing').textContent = missing
-  const hasProducts = state.products.length > 0
-  for (const id of ['save-html', 'save-csv', 'copy-wa']) $(id).disabled = !hasProducts
-
-  // Actividad
-  const act = $('activity')
-  act.replaceChildren()
-  if (!state.activity.length) act.append(el('li', { class: 'empty', text: 'Aquí verás lo que hacen tú y tus agentes.' }))
-  for (const a of state.activity.slice(0, 8)) {
-    const time = new Intl.DateTimeFormat(init.locale || 'es-PE', { hour: '2-digit', minute: '2-digit' }).format(new Date(a.at))
-    act.append(el('li', {}, el('time', { datetime: a.at, text: time }), el('span', {}, el('b', { text: a.who === 'agent' ? 'Agente: ' : 'Tú: ' }), a.label)))
-  }
+  if (screen === 'work') renderWork()
+  if (screen === 'ready') renderReady()
+  if (!$('change').hidden) renderChange()
 
   const n = state.products.length
-  const title = `${STAGE_LABEL[stage]} · ${n} ${n === 1 ? 'producto' : 'productos'}`
   try {
-    deska.setTitle(title.slice(0, 60))
+    deska.setTitle(`${HEADER[stage]} · ${plural(n, 'producto', 'productos')}`.slice(0, 60))
   } catch {}
 }
 
-// ---------- Formularios ----------
+function renderWork() {
+  const brand = state.brand
+  $('brand-review').hidden = !brand || brand.approved
+  if (brand && !brand.approved) paintCover($('brand-cover'), brand.slogan || brand.tone)
 
-$('business-form').addEventListener('submit', async (e) => {
-  e.preventDefault()
-  const f = e.currentTarget.elements
-  const r = await personDo('set_business', {
-    name: f.name.value,
-    category: f.category.value,
-    city: f.city.value,
-    currency: f.currency.value,
-    whatsapp: f.whatsapp.value,
-  })
-  if (r) toast('Negocio guardado.')
-})
+  const helpers = team()
+  $('strip').replaceChildren(
+    ...helpers.map((h) => {
+      const i = el('i')
+      i.style.transform = `scaleX(${FILL[h.status]})`
+      return el('span', { class: h.status }, i)
+    }),
+  )
+  $('team').replaceChildren(
+    ...helpers.map((h) => el('li', {}, el('b', { text: h.name }), el('span', { class: `chip ${h.status}`, text: STATUS_TEXT[h.status] }), el('p', { text: h.detail }))),
+  )
 
-const productForm = $('product-form')
-function openProduct(id) {
-  const p = id ? state.products.find((x) => x.id === id) : null
-  const f = productForm.elements
-  f.id.value = p?.id || ''
-  f.name.value = p?.name || ''
-  f.price.value = p?.price ?? ''
-  f.category.value = p?.category || ''
-  f.description.value = p?.description || ''
-  f.tags.value = p?.tags || ''
-  f.photo.value = ''
-  $('product-remove').hidden = !p
-  productForm.hidden = false
-  f.name.focus()
+  const agentLeft = state.products.some((p) => !hasCard(p)) || !state.brand
+  $('nudge').hidden = !agentLeft || agentBusy() || !state.products.length
+
+  const recent = state.activity.slice(0, 4)
+  $('latest-card').hidden = !recent.length
+  const fmt = new Intl.DateTimeFormat(init.locale || 'es-PE', { hour: '2-digit', minute: '2-digit' })
+  $('latest').replaceChildren(
+    ...recent.map((a) => el('li', {}, el('time', { datetime: a.at, text: fmt.format(new Date(a.at)) }), a.who === 'agent' ? `Tu agente ${a.label}` : a.label.charAt(0).toUpperCase() + a.label.slice(1))),
+  )
 }
 
-$('add-product').addEventListener('click', () => openProduct(null))
-$('product-cancel').addEventListener('click', () => (productForm.hidden = true))
-$('product-remove').addEventListener('click', async () => {
-  const r = await personDo('remove_product', { id: productForm.elements.id.value })
-  if (r) {
-    productForm.hidden = true
-    toast(`Quitaste un producto. Puedes deshacerlo.`)
-  }
-})
-
-productForm.addEventListener('submit', async (e) => {
-  e.preventDefault()
-  const f = productForm.elements
-  const data = {
-    name: f.name.value,
-    price: f.price.value === '' ? null : Number(f.price.value),
-    category: f.category.value,
-    description: f.description.value,
-    tags: f.tags.value,
-  }
-  const file = f.photo.files?.[0]
-  if (file) data.photo = await keepPhoto(file)
-  const r = f.id.value ? await personDo('update_product', { ...data, id: f.id.value }) : await personDo('add_product', data)
-  if (r) productForm.hidden = true
-})
-
-function nameFromFile(fileName) {
-  const base = fileName.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').replace(/\s+/g, ' ').trim()
-  return (base.charAt(0).toUpperCase() + base.slice(1)).slice(0, 70) || 'Producto'
+function renderReady() {
+  const n = state.products.length
+  paintCover($('ready-cover'), state.brand?.slogan)
+  $('ready-line').textContent = `${plural(n, 'producto', 'productos')} con tu marca, ${state.perPage} por página.`
 }
 
-$('photos-input').addEventListener('change', async (e) => {
+let openSheet = null
+function renderChange() {
+  for (const btn of $('change-menu').querySelectorAll('[data-open]')) btn.classList.toggle('on', btn.dataset.open === openSheet)
+  $('form-business').hidden = openSheet !== 'business'
+  $('sheet-products').hidden = openSheet !== 'products'
+  $('form-brand').hidden = openSheet !== 'brand'
+  $('form-layout').hidden = openSheet !== 'layout'
+  if (openSheet === 'products') renderProducts()
+  for (const r of $('form-layout').querySelectorAll('input')) r.checked = Number(r.value) === state.perPage
+}
+
+const MISSING = { missing_photo: 'Falta la foto', missing_price: 'Falta el precio', missing_description: 'Falta la descripción' }
+function renderProducts() {
+  const list = $('product-list')
+  list.replaceChildren(
+    ...state.products.map((p) => {
+      const img = el('img', { class: 'thumb', alt: '' })
+      if (p.photo) thumbUrl(p.photo).then((u) => u && (img.src = u))
+      const status = productStatus(p)
+      const btn = el(
+        'button',
+        { type: 'button', 'aria-label': `Cambiar ${p.name}` },
+        img,
+        el('span', { class: 'pname' }, el('b', { text: p.name }), el('span', { text: p.price != null ? formatPrice(p.price, state.business.currency) : 'Sin precio' })),
+        status === 'complete' ? null : el('span', { class: 'miss', text: MISSING[status] }),
+      )
+      btn.addEventListener('click', () => openProduct(p.id))
+      return el('li', {}, btn)
+    }),
+  )
+}
+
+function fillBusiness() {
+  const f = $('form-business').elements
+  const b = state.business
+  f.name.value = b.name
+  f.category.value = b.category
+  f.whatsapp.value = b.whatsapp
+  f.currency.value = b.currency || 'PEN'
+}
+
+function fillBrand() {
+  const f = $('form-brand').elements
+  const brand = state.brand
+  if (!brand) return
+  brand.palette.slice(0, 4).forEach((c, i) => (f[`c${i}`].value = c.toLowerCase()))
+  f.slogan.value = brand.slogan || ''
+}
+
+function show(sheet) {
+  openSheet = openSheet === sheet ? null : sheet
+  $('form-product').hidden = true
+  if (openSheet === 'business') fillBusiness()
+  if (openSheet === 'brand') fillBrand()
+  renderChange()
+}
+
+// ---------- 1. El pedido ----------
+
+let pending = []
+
+const GENERIC = /^(img|dsc|pxl|photo|foto|image|imagen|whatsapp image|screenshot|captura|\d)/i
+function nameFromFile(fileName, n) {
+  const base = fileName
+    .replace(/\.[^.]+$/, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!base || GENERIC.test(base)) return `Producto ${n}`
+  return (base.charAt(0).toUpperCase() + base.slice(1)).slice(0, 70)
+}
+
+function uniqueName(name) {
+  let out = name
+  const taken = (x) => state.products.some((p) => p.name.toLowerCase() === x.toLowerCase()) || pending.some((p) => p.name.toLowerCase() === x.toLowerCase())
+  for (let i = 2; taken(out); i++) out = `${name} ${i}`
+  return out
+}
+
+$('start-photos').addEventListener('change', async (e) => {
   const files = [...e.target.files]
   e.target.value = ''
-  let added = 0
+  $('drop-title').textContent = 'Preparando tus fotos…'
   for (const file of files) {
-    const photo = await keepPhoto(file)
-    let name = nameFromFile(file.name)
-    for (let n = 2; state.products.some((p) => p.name.toLowerCase() === name.toLowerCase()); n++) name = `${nameFromFile(file.name)} ${n}`
-    if (await personDo('add_product', { name, photo })) added++
+    if (pending.length >= LIMITS.products) break
+    try {
+      const photo = await keepPhoto(file)
+      pending.push({ photo, name: uniqueName(nameFromFile(file.name, state.products.length + pending.length + 1)) })
+    } catch (err) {
+      toast(friendly(err), true)
+    }
   }
-  if (added) toast(`Agregaste ${added} ${added === 1 ? 'producto' : 'productos'}. Completa su precio y descripción, o pídeselo a tu agente.`)
+  const n = pending.length
+  $('drop-title').textContent = n ? `${plural(n, 'foto lista', 'fotos listas')}` : 'Sube las fotos de tus productos'
+  $('drop-detail').textContent = n ? 'Toca para sumar más.' : 'Una foto por producto. Toca para elegirlas.'
+  $('drop-title').closest('.drop').classList.toggle('has', n > 0)
 })
 
-$('approve-brand').addEventListener('click', async () => {
-  if (await personDo('approve_brand', {})) toast('Marca aprobada.')
-})
-
-const brandForm = $('brand-form')
-$('edit-brand').addEventListener('click', () => {
-  const f = brandForm.elements
-  const brand = state.brand
-  if (brand) {
-    brand.palette.slice(0, 4).forEach((c, i) => (f[`c${i}`].value = c.toLowerCase()))
-    f.font.value = brand.font
-    f.slogan.value = brand.slogan || ''
-    f.tone.value = brand.tone || ''
-  }
-  brandForm.hidden = false
-})
-$('brand-cancel').addEventListener('click', () => (brandForm.hidden = true))
-brandForm.addEventListener('submit', async (e) => {
+$('start-form').addEventListener('submit', async (e) => {
   e.preventDefault()
-  const f = brandForm.elements
-  const r = await personDo('set_brand', {
-    palette: [0, 1, 2, 3].map((i) => f[`c${i}`].value),
-    font: f.font.value,
-    slogan: f.slogan.value,
-    tone: f.tone.value,
-    approved: true,
-  })
-  if (r) {
-    brandForm.hidden = true
-    toast('Marca guardada y aprobada.')
+  const btn = e.currentTarget.querySelector('button[type=submit]')
+  btn.disabled = true
+  try {
+    const name = e.currentTarget.elements.name.value
+    if (!(await personDo('set_business', { name }))) return
+    for (const p of pending) await personDo('add_product', p)
+    pending = []
+    if (state.products.length) await askAgent('catalog')
+    else await askAgent('folder')
+  } finally {
+    btn.disabled = false
   }
 })
 
-$('per-page').addEventListener('change', (e) => {
-  if (e.target.name === 'per_page') personDo('set_layout', { per_page: e.target.value })
+$('copy-start').addEventListener('click', async () => {
+  try {
+    await deska.clipboard.write(requestText('folder'))
+    toast('Pedido copiado. Pégalo en una tarea de Deska.')
+  } catch (err) {
+    toast(friendly(err), true)
+  }
 })
 
-$('undo').addEventListener('click', () => undo().catch((err) => toast(friendly(err), true)))
+// ---------- 2. El equipo trabaja ----------
 
-// ---------- Guardar ----------
+$('send-agent').addEventListener('click', () => askAgent('catalog'))
+$('approve').addEventListener('click', () => personDo('approve_brand', {}, 'Marca aprobada.'))
+$('another').addEventListener('click', () => askAgent('brand'))
+
+// ---------- 3. Listo ----------
 
 function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
@@ -448,7 +521,7 @@ $('save-html').addEventListener('click', async () => {
       if (blob) photos[p.photo] = await blobToDataUrl(blob)
     }
     const html = buildCatalogHtml(state, photos)
-    await saveFile(new Blob([html], { type: 'text/html' }), `catalogo-${slug(state.business.name)}.html`, 'Catálogo guardado. Ábrelo e imprímelo en PDF.')
+    await saveFile(new Blob([html], { type: 'text/html' }), `catalogo-${slug(state.business.name)}.html`, 'Catálogo descargado. Ábrelo e imprímelo en PDF.')
   } catch (err) {
     toast(friendly(err), true)
   } finally {
@@ -457,7 +530,7 @@ $('save-html').addEventListener('click', async () => {
 })
 
 $('save-csv').addEventListener('click', () =>
-  saveFile(new Blob([buildCsv(state)], { type: 'text/csv' }), `catalogo-${slug(state.business.name)}.csv`, 'Hoja de cálculo guardada.'),
+  saveFile(new Blob([buildCsv(state)], { type: 'text/csv' }), `catalogo-${slug(state.business.name)}.csv`, 'Lista descargada. Ábrela en Excel.'),
 )
 
 $('copy-wa').addEventListener('click', async () => {
@@ -469,25 +542,105 @@ $('copy-wa').addEventListener('click', async () => {
   }
 })
 
-// ---------- Ideas para pedirle al agente ----------
+// ---------- Cambiar algo ----------
 
-const PROMPTS = [
-  'Mira las fotos de mi carpeta de productos y arma mi catálogo en Crearticulo: un producto por foto, con nombre, precio sugerido en soles y una descripción corta.',
-  'Revisa mi catálogo en Crearticulo y completa lo que falta en cada producto.',
-  'Propón la marca de mi negocio en Crearticulo según mis productos: colores, letra, tono y una frase corta.',
-]
-for (const text of PROMPTS) {
-  const copy = el('button', { type: 'button', class: 'small secondary', text: 'Copiar' })
-  copy.addEventListener('click', async () => {
-    try {
-      await deska.clipboard.write(text)
-      toast('Copiado. Pégalo en una tarea de Deska.')
-    } catch (err) {
-      toast(friendly(err), true)
-    }
-  })
-  $('prompts').append(el('li', {}, el('p', { text: text }), copy))
+$('change-menu').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-open]')
+  if (btn) show(btn.dataset.open)
+})
+for (const btn of document.querySelectorAll('[data-close]')) btn.addEventListener('click', () => show(null))
+
+$('form-business').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const f = e.currentTarget.elements
+  const r = await personDo(
+    'set_business',
+    { name: f.name.value, category: f.category.value, whatsapp: f.whatsapp.value, currency: f.currency.value },
+    'Guardé los datos de tu negocio.',
+  )
+  if (r) show(null)
+})
+
+const productForm = $('form-product')
+function openProduct(id) {
+  const p = state.products.find((x) => x.id === id)
+  if (!p) return
+  const f = productForm.elements
+  f.id.value = p.id
+  f.name.value = p.name
+  f.price.value = p.price ?? ''
+  f.description.value = p.description || ''
+  f.photo.value = ''
+  productForm.hidden = false
+  f.name.focus()
 }
+
+for (const btn of document.querySelectorAll('[data-close-product]')) btn.addEventListener('click', () => (productForm.hidden = true))
+
+$('product-remove').addEventListener('click', async () => {
+  const r = await personDo('remove_product', { id: productForm.elements.id.value }, 'Quitaste el producto.')
+  if (r) productForm.hidden = true
+})
+
+productForm.addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const f = productForm.elements
+  const data = {
+    id: f.id.value,
+    name: f.name.value,
+    price: f.price.value === '' ? null : Number(f.price.value),
+    description: f.description.value,
+  }
+  const file = f.photo.files?.[0]
+  if (file) data.photo = await keepPhoto(file)
+  if (await personDo('update_product', data, 'Guardé el producto.')) productForm.hidden = true
+})
+
+$('more-photos').addEventListener('change', async (e) => {
+  const files = [...e.target.files]
+  e.target.value = ''
+  let added = 0
+  for (const file of files) {
+    const photo = await keepPhoto(file)
+    const name = uniqueName(nameFromFile(file.name, state.products.length + 1))
+    if (await personDo('add_product', { name, photo })) added++
+  }
+  if (added) toast(`Sumaste ${plural(added, 'producto', 'productos')}. Pídele a tu agente que escriba sus fichas.`, false, true)
+})
+
+$('form-brand').addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const f = e.currentTarget.elements
+  const r = await personDo(
+    'set_brand',
+    {
+      palette: [0, 1, 2, 3].map((i) => f[`c${i}`].value),
+      font: state.brand?.font || 'sans',
+      tone: state.brand?.tone || '',
+      slogan: f.slogan.value,
+      approved: true,
+    },
+    'Usé tus colores.',
+  )
+  if (r) show(null)
+})
+
+$('form-layout').addEventListener('change', (e) => {
+  if (e.target.name === 'per_page') personDo('set_layout', { per_page: e.target.value }, `Ahora van ${e.target.value} productos por página.`)
+})
+
+async function undoLast() {
+  try {
+    if (await undo()) toast('Deshice el último cambio.')
+  } catch (err) {
+    toast(friendly(err), true)
+  }
+}
+$('undo').addEventListener('click', undoLast)
+$('toast-undo').addEventListener('click', () => {
+  $('toast').hidden = true
+  undoLast()
+})
 
 // ---------- Cambios desde otra copia del panel ----------
 
@@ -499,5 +652,8 @@ deska.on('storage', ({ key }) => {
     render()
   })
 })
+
+// "Trabajando" depende de la hora: se revisa cada medio minuto mientras el panel se ve.
+if (deska.place !== 'connector') setInterval(() => document.visibilityState !== 'hidden' && render(), 30000)
 
 render()

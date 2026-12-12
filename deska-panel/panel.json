@@ -21,7 +21,7 @@
     "actions": [
       {
         "name": "set_business",
-        "description": "Guarda los datos del negocio: nombre, rubro, ciudad, moneda (PEN o USD) y número de WhatsApp. Los campos que no se envían quedan como estaban.",
+        "description": "Catálogo Crearticulo: guarda los datos del negocio: nombre, rubro, ciudad, moneda (PEN o USD) y número de WhatsApp. Los campos que no se envían quedan como estaban.",
         "kind": "write",
         "input": {
           "type": "object",
@@ -36,7 +36,7 @@
       },
       {
         "name": "add_product",
-        "description": "Agrega un producto al catálogo con nombre y, si se tienen, precio, descripción, categoría, etiquetas separadas por comas y una foto de la carpeta de la tarea. Si ya hay un producto con ese nombre responde conflict.",
+        "description": "Catálogo Crearticulo: agrega un producto al catálogo con nombre y, si se tienen, precio, descripción, categoría, etiquetas separadas por comas y una foto de la carpeta de la tarea. Si ya hay un producto con ese nombre responde conflict.",
         "kind": "write",
         "input": {
           "type": "object",
@@ -53,7 +53,7 @@
       },
       {
         "name": "update_product",
-        "description": "Cambia un producto que ya está en el catálogo, buscado por su nombre actual: nombre nuevo, precio, descripción, categoría, etiquetas o foto. Los campos que no se envían quedan como estaban. Si no existe responde not_found.",
+        "description": "Catálogo Crearticulo: cambia un producto que ya está en el catálogo, buscado por su nombre actual: nombre nuevo, precio, descripción, categoría, etiquetas o foto. Los campos que no se envían quedan como estaban. Si no existe responde not_found.",
         "kind": "write",
         "input": {
           "type": "object",
@@ -71,7 +71,7 @@
       },
       {
         "name": "remove_product",
-        "description": "Quita un producto del catálogo, buscado por su nombre. La persona puede deshacerlo desde el panel. Si no existe responde not_found.",
+        "description": "Catálogo Crearticulo: quita un producto del catálogo, buscado por su nombre. La persona puede deshacerlo desde el panel. Si no existe responde not_found.",
         "kind": "write",
         "input": {
           "type": "object",
@@ -83,7 +83,7 @@
       },
       {
         "name": "set_brand",
-        "description": "Propone la marca del catálogo: de 2 a 6 colores en hexadecimal (#RRGGBB, el primero es el principal), estilo de letra, tono y frase corta. Queda como propuesta hasta que la persona la apruebe en el panel.",
+        "description": "Catálogo Crearticulo: propone la marca del catálogo: de 2 a 6 colores en hexadecimal (#RRGGBB, el primero es el principal), estilo de letra, tono y frase corta. Queda como propuesta hasta que la persona la apruebe en el panel.",
         "kind": "write",
         "input": {
           "type": "object",
@@ -102,7 +102,7 @@
       },
       {
         "name": "set_layout",
-        "description": "Elige cuántos productos van en cada página del catálogo: 2, 3 o 4.",
+        "description": "Catálogo Crearticulo: elige cuántos productos van en cada página del catálogo: 2, 3 o 4.",
         "kind": "write",
         "input": {
           "type": "object",
@@ -114,7 +114,7 @@
       },
       {
         "name": "read_catalog",
-        "description": "Lee el catálogo tal como está: datos del negocio, marca y si la persona la aprobó, cada producto con lo que le falta, productos por página, etapa y una frase con lo que falta para terminar.",
+        "description": "Catálogo Crearticulo: lee el catálogo tal como está: datos del negocio, marca y si la persona la aprobó, cada producto con lo que le falta, productos por página, etapa y una frase con lo que falta para terminar.",
         "kind": "read",
         "input": { "type": "object" },
         "output": {
@@ -166,7 +166,7 @@
       },
       {
         "name": "read_photos",
-        "description": "Devuelve las fotos de los productos, hasta 10 por llamada, para mirarlas y escribir sus descripciones. Con product trae solo la de ese producto; con from salta los primeros productos.",
+        "description": "Catálogo Crearticulo: devuelve las fotos de los productos, hasta 10 por llamada, para mirarlas y escribir sus descripciones. Con product trae solo la de ese producto; con from salta los primeros productos.",
         "kind": "read",
         "input": {
           "type": "object",
@@ -197,7 +197,7 @@
       },
       {
         "name": "prepare_catalog",
-        "description": "Avisa a la persona que su catálogo está listo para guardar. Solo funciona si cada producto tiene precio, descripción y foto y la persona ya aprobó la marca; si no, responde invalid y read_catalog dice qué falta.",
+        "description": "Catálogo Crearticulo: avisa a la persona que su catálogo está listo para guardar. Solo funciona si cada producto tiene precio, descripción y foto y la persona ya aprobó la marca; si no, responde invalid y read_catalog dice qué falta.",
         "kind": "write",
         "input": { "type": "object" }
       }

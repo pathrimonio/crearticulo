@@ -11,131 +11,145 @@
   <header class="top">
     <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1C1917"/><path d="M8 10.5c2.6-1.2 5.3-1.2 8 0v12c-2.7-1.2-5.4-1.2-8 0z" fill="#F5F5F4"/><path d="M16 10.5c2.6-1.2 5.3-1.2 8 0v12c-2.7-1.2-5.4-1.2-8 0z" fill="#E7E5E4"/><path d="M23.5 4.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#F97316"/></svg>
     <div class="title">
-      <strong>Crearticulo</strong>
+      <strong id="business-name">Crearticulo</strong>
       <span id="stage" class="stage">Sin empezar</span>
     </div>
-    <button id="undo" class="ghost small" type="button" hidden title="Deshacer el último cambio">Deshacer</button>
   </header>
 
-  <ol class="steps" id="steps" aria-label="Avance">
-    <li data-step="business">Negocio</li>
-    <li data-step="products">Productos</li>
-    <li data-step="brand">Marca</li>
-    <li data-step="ready">Catálogo</li>
-  </ol>
+  <p id="mcp-off" class="note" hidden>Tu agente todavía no puede usar este panel. Actívalo en Ajustes, Agentes, Panel MCPs.</p>
 
-  <p id="mcp-off" class="note" hidden>Tus agentes todavía no pueden usar este panel. Puedes activarlo en Ajustes › Agentes › Panel MCPs.</p>
-  <p id="toast" class="toast" role="status" hidden></p>
-
-  <main id="main">
-    <section id="intro" class="card intro" hidden>
-      <h2>Tu catálogo, armado por tus agentes</h2>
-      <p>Pídele a tu agente de Deska que cargue tu negocio y tus productos desde las fotos de una carpeta. Tú apruebas la marca y guardas el catálogo. También puedes llenarlo tú.</p>
+  <main>
+    <!-- 1. El pedido -->
+    <section id="screen-start" class="screen" hidden>
+      <p class="kicker">Empecemos</p>
+      <h1>Tu catálogo, armado por tu equipo</h1>
+      <p class="lead">Sube las fotos de tus productos. Tu agente les pone nombre, precio y descripción, y crea tu marca.</p>
+      <form id="start-form" class="stack">
+        <label class="field">¿Cómo se llama tu negocio?
+          <input name="name" maxlength="80" required autocomplete="organization" placeholder="Dulce Pacha">
+        </label>
+        <label class="drop">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3l2-2h6l2 2h3v12H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          <b id="drop-title">Sube las fotos de tus productos</b>
+          <span id="drop-detail">Una foto por producto. Toca para elegirlas.</span>
+          <input id="start-photos" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+        </label>
+        <button type="submit" class="primary big">Armar mi catálogo</button>
+      </form>
+      <p class="quiet">¿Tus fotos ya están en una carpeta? <button type="button" class="link" id="copy-start">Copia el pedido</button> y pégalo en una tarea de Deska.</p>
     </section>
 
-    <details class="card" id="sec-business" open>
-      <summary><span>Tu negocio</span><em id="business-line"></em></summary>
-      <form id="business-form" class="form">
-        <label>Nombre <input name="name" maxlength="80" required placeholder="Pathrimonio Club"></label>
-        <label>Rubro <input name="category" maxlength="60" placeholder="Equipos para salir al aire libre"></label>
-        <div class="row">
-          <label>Ciudad <input name="city" maxlength="60" placeholder="Lima"></label>
-          <label>Moneda
-            <select name="currency"><option value="PEN">Soles (S/)</option><option value="USD">Dólares (US$)</option></select>
-          </label>
+    <!-- 2. El equipo trabaja -->
+    <section id="screen-work" class="screen" hidden>
+      <div id="brand-review" class="card turn" hidden>
+        <p class="kicker">Te toca a ti</p>
+        <h2>Tu marca está lista</h2>
+        <div class="cover" id="brand-cover"></div>
+        <div class="buttons">
+          <button type="button" class="primary" id="approve">Me gusta, seguir</button>
+          <button type="button" class="secondary" id="another">Pedir otra</button>
         </div>
-        <label>WhatsApp <input name="whatsapp" maxlength="20" inputmode="tel" placeholder="987 654 321"></label>
-        <button type="submit" class="primary">Guardar negocio</button>
-      </form>
-    </details>
-
-    <details class="card" id="sec-products" open>
-      <summary><span>Tus productos</span><em id="products-line"></em></summary>
-      <ul id="product-list" class="products"></ul>
-      <div class="actions">
-        <label class="button secondary file">Subir fotos
-          <input id="photos-input" type="file" accept="image/png,image/jpeg,image/webp" multiple>
-        </label>
-        <button id="add-product" type="button" class="secondary">Agregar producto</button>
       </div>
-      <p class="hint">Cada foto que subas crea un producto con el nombre del archivo.</p>
-      <form id="product-form" class="form editor" hidden>
-        <input type="hidden" name="id">
-        <label>Nombre <input name="name" maxlength="80" required></label>
-        <div class="row">
-          <label>Precio <input name="price" type="number" min="0" max="1000000" step="0.01" inputmode="decimal"></label>
-          <label>Categoría <input name="category" maxlength="60"></label>
-        </div>
-        <label>Descripción <textarea name="description" maxlength="400" rows="3"></textarea></label>
-        <label>Etiquetas <input name="tags" maxlength="200" placeholder="separadas por comas"></label>
-        <label class="button secondary file">Cambiar foto
-          <input name="photo" type="file" accept="image/png,image/jpeg,image/webp">
-        </label>
-        <div class="actions">
-          <button type="submit" class="primary">Guardar</button>
-          <button type="button" class="ghost" id="product-cancel">Cancelar</button>
-          <button type="button" class="danger" id="product-remove">Quitar</button>
-        </div>
-      </form>
-    </details>
 
-    <details class="card" id="sec-brand" open>
-      <summary><span>Tu marca</span><em id="brand-line"></em></summary>
-      <div id="brand-view" class="brand"></div>
-      <div class="actions">
-        <button id="approve-brand" type="button" class="primary" hidden>Aprobar marca</button>
-        <button id="edit-brand" type="button" class="secondary">Elegirla yo</button>
+      <div class="card">
+        <h2>Tu equipo</h2>
+        <div class="strip" id="strip" aria-hidden="true"></div>
+        <ul class="team" id="team" aria-live="polite"></ul>
+        <div id="nudge" class="nudge" hidden>
+          <p>Tu agente trabaja cuando se lo pides.</p>
+          <button type="button" class="primary" id="send-agent">Pedírselo a mi agente</button>
+        </div>
+        <p id="send-hint" class="hint" hidden></p>
       </div>
-      <form id="brand-form" class="form" hidden>
+
+      <div class="card quietcard" id="latest-card" hidden>
+        <h3>Lo último</h3>
+        <ul class="latest" id="latest"></ul>
+      </div>
+    </section>
+
+    <!-- 3. Listo -->
+    <section id="screen-ready" class="screen" hidden>
+      <div class="cover big" id="ready-cover"></div>
+      <h1>Tu catálogo está listo</h1>
+      <p class="lead" id="ready-line"></p>
+      <ul class="deliver">
+        <li>
+          <div><b>Catálogo para WhatsApp</b><span>Ábrelo e imprímelo en PDF para mandarlo a tus clientes.</span></div>
+          <button type="button" class="primary" id="save-html">Descargar catálogo</button>
+        </li>
+        <li>
+          <div><b>Lista en Excel</b><span>Nombre, precio y sección de cada producto.</span></div>
+          <button type="button" class="secondary" id="save-csv">Descargar Excel</button>
+        </li>
+        <li>
+          <div><b>Mensaje con precios</b><span>Para pegar en un chat o en tu estado.</span></div>
+          <button type="button" class="secondary" id="copy-wa">Copiar mensaje</button>
+        </li>
+      </ul>
+    </section>
+
+    <!-- Cambiar algo: lo que el dueño edita, guardado hasta que lo pide -->
+    <details id="change" class="change" hidden>
+      <summary>Cambiar algo</summary>
+      <div class="menu" id="change-menu">
+        <button type="button" data-open="business">Tu negocio</button>
+        <button type="button" data-open="products">Tus productos</button>
+        <button type="button" data-open="brand">Colores y frase</button>
+        <button type="button" data-open="layout">Productos por página</button>
+        <button type="button" id="undo" hidden>Deshacer el último cambio</button>
+      </div>
+
+      <form id="form-business" class="stack sheet" hidden>
+        <label class="field">Nombre <input name="name" maxlength="80" required></label>
+        <label class="field">¿A qué se dedica? <input name="category" maxlength="60" placeholder="Postres caseros"></label>
+        <label class="field">WhatsApp <input name="whatsapp" maxlength="20" inputmode="tel" placeholder="987 654 321"></label>
+        <label class="field">Moneda
+          <select name="currency"><option value="PEN">Soles (S/)</option><option value="USD">Dólares (US$)</option></select>
+        </label>
+        <div class="buttons"><button type="submit" class="primary">Guardar</button><button type="button" class="link" data-close>Cancelar</button></div>
+      </form>
+
+      <div id="sheet-products" class="sheet" hidden>
+        <ul class="products" id="product-list"></ul>
+        <label class="button secondary file">Agregar fotos
+          <input id="more-photos" type="file" accept="image/png,image/jpeg,image/webp" multiple>
+        </label>
+        <form id="form-product" class="stack editor" hidden>
+          <input type="hidden" name="id">
+          <label class="field">Nombre <input name="name" maxlength="80" required></label>
+          <label class="field">Precio <input name="price" type="number" min="0" max="1000000" step="0.01" inputmode="decimal"></label>
+          <label class="field">Descripción <textarea name="description" maxlength="400" rows="3"></textarea></label>
+          <label class="button secondary file">Cambiar la foto <input name="photo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+          <div class="buttons">
+            <button type="submit" class="primary">Guardar</button>
+            <button type="button" class="link" data-close-product>Cancelar</button>
+            <button type="button" class="link danger" id="product-remove">Quitar</button>
+          </div>
+        </form>
+      </div>
+
+      <form id="form-brand" class="stack sheet" hidden>
+        <p class="hint">Tus colores. El primero es el principal.</p>
         <div class="swatches-edit">
           <input type="color" name="c0" aria-label="Color principal" value="#8C3B2E">
           <input type="color" name="c1" aria-label="Color de acento" value="#F59E0B">
-          <input type="color" name="c2" aria-label="Color 3" value="#FFFFFF">
-          <input type="color" name="c3" aria-label="Color 4" value="#1C1917">
+          <input type="color" name="c2" aria-label="Color claro" value="#FFFFFF">
+          <input type="color" name="c3" aria-label="Color oscuro" value="#1C1917">
         </div>
-        <label>Letra
-          <select name="font">
-            <option value="serif">Clásica</option>
-            <option value="sans">Moderna</option>
-            <option value="rounded">Amigable</option>
-            <option value="slab">Con carácter</option>
-          </select>
-        </label>
-        <label>Frase corta <input name="slogan" maxlength="80" placeholder="Todo para tu próxima salida"></label>
-        <label>Tono <input name="tone" maxlength="120" placeholder="Cercano, aventurero, sin exagerar"></label>
-        <div class="actions">
-          <button type="submit" class="primary">Usar esta marca</button>
-          <button type="button" class="ghost" id="brand-cancel">Cancelar</button>
-        </div>
+        <label class="field">Frase de tu negocio <input name="slogan" maxlength="80" placeholder="Una línea, como se lo dirías a un cliente"></label>
+        <div class="buttons"><button type="submit" class="primary">Usar estos colores</button><button type="button" class="link" data-close>Cancelar</button></div>
       </form>
-    </details>
 
-    <details class="card" id="sec-export" open>
-      <summary><span>Tu catálogo</span><em id="export-line"></em></summary>
-      <fieldset class="segmented" id="per-page">
-        <legend>Productos por página</legend>
-        <label><input type="radio" name="per_page" value="2"><span>2</span></label>
-        <label><input type="radio" name="per_page" value="3"><span>3</span></label>
-        <label><input type="radio" name="per_page" value="4"><span>4</span></label>
+      <fieldset id="form-layout" class="sheet choices" hidden>
+        <legend>¿Cuántos productos van en cada página?</legend>
+        <label><input type="radio" name="per_page" value="2"><span><b>2</b> grandes</span></label>
+        <label><input type="radio" name="per_page" value="3"><span><b>3</b> por página</span></label>
+        <label><input type="radio" name="per_page" value="4"><span><b>4</b> por página</span></label>
       </fieldset>
-      <p id="missing" class="hint"></p>
-      <div class="actions">
-        <button id="save-html" type="button" class="primary">Guardar catálogo</button>
-        <button id="save-csv" type="button" class="secondary">Hoja de cálculo</button>
-        <button id="copy-wa" type="button" class="secondary">Copiar para WhatsApp</button>
-      </div>
-      <p class="hint">El catálogo se guarda como página web: ábrelo e imprímelo en PDF.</p>
-    </details>
-
-    <details class="card" id="sec-ask">
-      <summary><span>Pídeselo a tu agente</span></summary>
-      <ul id="prompts" class="prompts"></ul>
-    </details>
-
-    <details class="card" id="sec-activity" open>
-      <summary><span>Actividad</span></summary>
-      <ul id="activity" class="activity"></ul>
     </details>
   </main>
+
+  <div id="toast" class="toast" role="status" hidden><span id="toast-text"></span><button type="button" class="link" id="toast-undo" hidden>Deshacer</button></div>
 </body>
 </html>
