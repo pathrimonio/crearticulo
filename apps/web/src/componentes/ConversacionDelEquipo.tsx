@@ -237,10 +237,16 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
         await servicio.aprobarMarca(negocio.id, marcaId);
       } else {
         // La paleta elegida queda como una versión hecha a mano de la misma propuesta, y esa es la que se aprueba.
-        await servicio.guardarMarcaManual(negocio.id, {
-          paleta, tipografias: base.tipografias, tono_voz: base.tono_voz, estilo: base.estilo, justificacion: base.justificacion, presentacion: base.presentacion ?? null,
-        });
+        // Se anota antes de guardar: la versión nueva puede llegar antes de que termine la llamada.
         esperandoManual.current = { desde: base.version, nombre };
+        try {
+          await servicio.guardarMarcaManual(negocio.id, {
+            paleta, tipografias: base.tipografias, tono_voz: base.tono_voz, estilo: base.estilo, justificacion: base.justificacion, presentacion: base.presentacion ?? null,
+          });
+        } catch (e) {
+          esperandoManual.current = null;
+          throw e;
+        }
         return;
       }
       cerrarPaleta(id, nombre);
