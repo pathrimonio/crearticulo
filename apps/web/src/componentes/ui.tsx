@@ -17,7 +17,8 @@ const VARIANTES = {
 } as const;
 
 const TAMANOS = {
-  sm: 'min-h-9 gap-1.5 rounded-lg px-3 py-1.5 text-sm',
+  // En el celular, todo botón mide al menos 44 px de alto para tocarlo sin errar.
+  sm: 'min-h-11 gap-1.5 rounded-lg px-3 py-1.5 text-sm sm:min-h-9',
   md: 'min-h-11 gap-2 rounded-xl px-4 py-2 text-sm sm:text-base',
   lg: 'min-h-12 gap-2 rounded-xl px-5 py-3 text-base',
 } as const;
