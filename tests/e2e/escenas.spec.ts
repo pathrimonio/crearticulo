@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirHerramienta } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -51,6 +52,7 @@ test('el dueño elige el nivel de detalle con su costo, crea una escena con IA y
   await expect(imagenes).toContainText('Nivel de detalle: Máximo.');
 
   const torta = imagenes.getByRole('article', { name: 'Torta de chocolate con fudge' });
+  await abrirHerramienta(torta, 'Escenas con IA');
   const escenas = torta.getByRole('region', { name: 'Escenas con IA de Torta de chocolate con fudge' });
   await expect(escenas).toContainText('Quedan 3 de 3');
   await escenas.getByRole('button', { name: 'Crear escena' }).click();

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { abrirPestana, esperarPestana } from './ayudas.ts';
+import { abrirEnEditor, abrirPestana, esperarPestana } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
 const PNG = Buffer.from(
@@ -32,22 +32,23 @@ async function hastaLasImagenes(page: Page, parametros = 'velocidad=rapida') {
   await expect(page.getByRole('region', { name: 'Imágenes' })).toContainText('Las imágenes están listas para que las revises');
 }
 
-const tarjeta = (page: Page, nombre: string) => page.getByRole('region', { name: 'Imágenes' }).getByRole('article', { name: nombre });
+/** Cada producto se revisa abriéndolo en el editor, desde la tira de productos. */
+const tarjeta = (page: Page, nombre: string) => abrirEnEditor(page, nombre);
 
 test('HU07: cada producto tiene su imagen con nombre y precio como texto, sobre la foto original', async ({ page }) => {
   await hastaLasImagenes(page);
-  const torta = tarjeta(page, 'Torta de chocolate con fudge');
+  const torta = await tarjeta(page, 'Torta de chocolate con fudge');
   await expect(torta.getByRole('figure', { name: 'Imagen de Torta de chocolate con fudge' })).toContainText(/S\/\s?75\.00/);
   await expect(torta.getByRole('img', { name: 'Torta de chocolate con fudge' })).toBeVisible();
   await expect(torta).toContainText('Propuesta del Diseñador');
   await expect(torta).toContainText('Por revisar');
-  await expect(tarjeta(page, 'Mesa de postres para eventos')).toContainText('Sin foto');
+  await expect(await tarjeta(page, 'Mesa de postres para eventos')).toContainText('Sin foto');
   await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Las imágenes esperan tu revisión');
 });
 
 test('HU09: pedir otra con un comentario, aprobar y volver a la foto original', async ({ page }) => {
   await hastaLasImagenes(page);
-  const torta = tarjeta(page, 'Torta de chocolate con fudge');
+  const torta = await tarjeta(page, 'Torta de chocolate con fudge');
   await torta.getByRole('button', { name: 'Pedir otra' }).click();
   await expect(torta.getByRole('button', { name: 'Pedir otra versión' })).toBeDisabled();
   await torta.getByLabel('¿Qué cambiarías?').fill('Que se vea la torta entera');
@@ -57,7 +58,7 @@ test('HU09: pedir otra con un comentario, aprobar y volver a la foto original', 
   await torta.getByRole('button', { name: 'Aprobar' }).click();
   await expect(torta).toContainText('Aprobada');
 
-  const pie = tarjeta(page, 'Pie de manzana');
+  const pie = await tarjeta(page, 'Pie de manzana');
   await pie.getByRole('button', { name: 'Usar mi foto original' }).click();
   await expect(pie).toContainText('Tu foto original');
   await expect(pie).toContainText('Aprobada');
@@ -66,7 +67,7 @@ test('HU09: pedir otra con un comentario, aprobar y volver a la foto original', 
   await expect(page.getByRole('button', { name: 'Armar el catálogo' })).toBeDisabled();
 
   // Sin foto no hay otra versión que pedir: solo se aprueba.
-  const mesa = tarjeta(page, 'Mesa de postres para eventos');
+  const mesa = await tarjeta(page, 'Mesa de postres para eventos');
   await expect(mesa.getByRole('button', { name: 'Pedir otra' })).toHaveCount(0);
   await mesa.getByRole('button', { name: 'Aprobar' }).click();
 
@@ -91,7 +92,7 @@ test('HU09: aprobar de una vez todas las que faltan', async ({ page }) => {
 
 test('HU07 criterio 3: si el modelo no responde, se usa la foto original y el dueño lo ve', async ({ page }) => {
   await hastaLasImagenes(page, 'velocidad=rapida&simular_fallo=imagen');
-  const torta = tarjeta(page, 'Torta de chocolate con fudge');
+  const torta = await tarjeta(page, 'Torta de chocolate con fudge');
   await expect(torta).toContainText('No pudimos analizar la foto, así que la dejamos como la subiste.');
   await expect(torta.getByRole('button', { name: 'Usar mi foto original' })).toHaveCount(0);
 });
