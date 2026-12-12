@@ -1,6 +1,6 @@
 import type { Acceso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
 
 /** La estructura de un flyer, sin la descripción del modelo. */
 export type MaquetaDeFlyer = InspiracionWeb['receta'];
@@ -84,9 +84,13 @@ export type EscenaConUrl = EscenaGuardada & { url: string | null };
 /**
  * Recortar el producto de una pieza, cambiarle el fondo de marca, moverlo o
  * cambiarle el tamaño, o quitar el recorte (null). Sin posición se conserva la
- * que tenía; un recorte nuevo empieza centrado.
+ * que tenía; un recorte nuevo empieza centrado. Con restaurar se vuelve a un
+ * recorte que la pieza ya tuvo, al deshacer o rehacer un cambio.
  */
-export type CambioDeRecorte = { png?: Blob; metodo?: 'modelo' | 'rapido'; fondo: FondoDeRecorte; posicion?: PosicionDeRecorte } | null;
+export type CambioDeRecorte =
+  | { png?: Blob; metodo?: 'modelo' | 'rapido'; fondo: FondoDeRecorte; posicion?: PosicionDeRecorte; restaurar?: never }
+  | { restaurar: Recorte }
+  | null;
 
 /** Todo lo que la pantalla del dueño necesita para mostrar el avance, la marca y el catálogo. */
 export interface Situacion {

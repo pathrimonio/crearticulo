@@ -1,6 +1,6 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { NIVEL_POR_DEFECTO, NIVELES, type NivelDeDetalle } from '@crearticulo/agents';
-import type { Marca } from '@crearticulo/agents';
+import { mismaPosicionDeRecorte, type Marca, type Recorte } from '@crearticulo/agents';
 import { consultaDeFotos, ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
 import { ConMarca } from '../plantillas/Marca.tsx';
 import { PiezaProducto } from '../plantillas/PiezaProducto.tsx';
@@ -10,6 +10,8 @@ import { EscenasDePieza } from '../componentes/EscenasDePieza.tsx';
 import { AdjuntarImagen } from '../componentes/AdjuntarImagen.tsx';
 import { ElegirNivel, useModelosDisponibles } from '../componentes/NivelDeDetalle.tsx';
 import { Aviso, BarraDeAvance, Boton, Insignia } from '../componentes/ui.tsx';
+import { BarraDeHistorial } from '../componentes/BarraDeHistorial.tsx';
+import { anotar, deshacer, historialVacio, rehacer, useAtajosDeHistorial, type Historial } from '../componentes/historial.ts';
 import type { MetodoDeRecorte } from '../recorte/recortar.ts';
 import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
 import { MEDIDA_DE_FLYER, NOMBRE_DE_USO } from '../flyer/diseno.ts';
@@ -179,6 +181,21 @@ function PanelDeHerramientas({ nombre, herramientas, activa, alElegir, children 
  * estado y las decisiones debajo, y las herramientas (fondo, foto y escenas)
  * en el panel de al lado. En el celular el panel queda debajo del lienzo.
  */
+/** Lo que el dueño cambia de una imagen y se puede deshacer: el recorte con su fondo y la escena con IA. */
+interface EstadoDeImagen {
+  recorte: Recorte | null;
+  escenaId: string | null;
+}
+
+function estadoDeImagen(pieza: PiezaGuardada): EstadoDeImagen {
+  return { recorte: pieza.composicion.recorte ?? null, escenaId: pieza.composicion.escena?.id ?? null };
+}
+
+function mismoRecorte(a: Recorte | null, b: Recorte | null): boolean {
+  if (!a || !b) return a === b;
+  return a.ruta === b.ruta && a.fondo === b.fondo && a.metodo === b.metodo && mismaPosicionDeRecorte(a.posicion, b.posicion);
+}
+
 function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, alCrearEscena, alUsarEscena, fotoParaProducto }: {
   pieza: PiezaGuardada | null;
   producto: ProductoGuardado;
@@ -203,6 +220,63 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [elegida, setElegida] = useState<Herramienta | null>(null);
+  // Los cambios guardados de esta imagen, para deshacerlos. Una imagen nueva (pedir otra) empieza sin historial.
+  const [cambios, setCambios] = useState<{ piezaId: string | null; historial: Historial<EstadoDeImagen> }>({ piezaId: null, historial: historialVacio() });
+  const historial = pieza && cambios.piezaId === pieza.id ? cambios.historial : historialVacio<EstadoDeImagen>();
+  const contenedor = useRef<HTMLElement | null>(null);
+
+  /** Guarda un cambio de la imagen y anota cómo estaba antes, para poder deshacerlo. */
+  async function conHistorial(accion: () => Promise<void>) {
+    if (!pieza) return;
+    const { id } = pieza;
+    const antes = estadoDeImagen(pieza);
+    await accion();
+    setCambios((c) => ({ piezaId: id, historial: anotar(c.piezaId === id ? c.historial : historialVacio<EstadoDeImagen>(), antes) }));
+  }
+
+  /** Lleva la imagen a un estado que ya tuvo: el recorte y la escena de ese momento. */
+  async function irA(destino: EstadoDeImagen) {
+    if (!pieza) return;
+    const actual = estadoDeImagen(pieza);
+    if (!mismoRecorte(actual.recorte, destino.recorte)) await alGuardarRecorte(destino.recorte ? { restaurar: destino.recorte } : null);
+    if (actual.escenaId !== destino.escenaId) await alUsarEscena(destino.escenaId);
+  }
+
+  async function moverEnHistorial(direccion: 'deshacer' | 'rehacer') {
+    if (!pieza || ocupado) return;
+    const paso = (direccion === 'deshacer' ? deshacer : rehacer)(historial, estadoDeImagen(pieza));
+    if (!paso) return;
+    const { id } = pieza;
+    setOcupado(true);
+    setError(null);
+    try {
+      await irA(paso.valor);
+      setCambios({ piezaId: id, historial: paso.historial });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function volverAlOriginal() {
+    if (!pieza || ocupado) return;
+    setOcupado(true);
+    setError(null);
+    try {
+      await conHistorial(() => irA({ recorte: null, escenaId: null }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  // Mientras se prueba un fondo sin guardar, deshacer actúa sobre esos ajustes.
+  useAtajosDeHistorial(contenedor, {
+    deshacer: () => (vista ? vista.historial.deshacer() : void moverEnHistorial('deshacer')),
+    rehacer: () => (vista ? vista.historial.rehacer() : void moverEnHistorial('rehacer')),
+  });
 
   async function decidir(decision: DecisionDePieza, texto?: string) {
     setOcupado(true);
@@ -253,8 +327,19 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
   const activa: Herramienta | undefined = elegida && herramientas.includes(elegida) ? elegida : herramientas[0];
 
   return (
-    <article aria-label={producto.nombre} className="grid grid-cols-1 gap-4 text-stone-900 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
+    <article ref={contenedor} aria-label={producto.nombre} className="grid grid-cols-1 gap-4 text-stone-900 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
       <div className="min-w-0 space-y-3">
+        {!rehaciendo && (
+          <BarraDeHistorial
+            nombre={producto.nombre}
+            puedeDeshacer={vista ? vista.historial.puedeDeshacer : historial.pasado.length > 0}
+            puedeRehacer={vista ? vista.historial.puedeRehacer : historial.futuro.length > 0}
+            alDeshacer={() => (vista ? vista.historial.deshacer() : void moverEnHistorial('deshacer'))}
+            alRehacer={() => (vista ? vista.historial.rehacer() : void moverEnHistorial('rehacer'))}
+            original={{ disponible: !vista && Boolean(composicion.recorte || composicion.escena), alVolver: () => void volverAlOriginal() }}
+            ocupado={ocupado}
+          />
+        )}
         <div className={`${lienzo} ${pieza.aprobada === null && decidible ? 'ring-2 ring-amber-300' : ''}`} style={puntos}>
           <div className="w-full max-w-[34rem] overflow-hidden rounded-lg bg-white shadow-lg shadow-black/10 lg:max-w-[min(34rem,calc(100dvh-17rem))]">
             <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} alMoverRecorte={vista?.alMover} escenaUrl={vista ? null : pieza.escena_url} />
@@ -336,7 +421,7 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
               marca={marca}
               metodo={metodo}
               nombre={producto.nombre}
-              alGuardar={alGuardarRecorte}
+              alGuardar={(cambio) => conHistorial(() => alGuardarRecorte(cambio))}
               alVerPrevia={setVista}
             />
           )}
@@ -351,7 +436,7 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
                 sinFoto={!fotoUrl}
                 alAdjuntar={puedeAdjuntar ? () => { setAdjuntando(true); setElegida('foto'); } : undefined}
                 alCrear={alCrearEscena}
-                alUsar={alUsarEscena}
+                alUsar={(escenaId) => conHistorial(() => alUsarEscena(escenaId))}
               />
           )}
         </PanelDeHerramientas>

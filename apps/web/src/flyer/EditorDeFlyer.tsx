@@ -3,6 +3,8 @@ import { FONDOS_DE_RECORTE, NOMBRE_DE_FONDO, type InspiracionWeb, type Propuesta
 import { disenoDeRecorte } from '@crearticulo/templates';
 import { recortarProducto, type AvanceDelRecorte, type MetodoDeRecorte } from '../recorte/recortar.ts';
 import { Aviso, BarraDeAvance, Boton } from '../componentes/ui.tsx';
+import { BarraDeHistorial } from '../componentes/BarraDeHistorial.tsx';
+import { useAtajosDeHistorial } from '../componentes/historial.ts';
 import {
   FORMATOS_DE_FLYER,
   MEDIDA_DE_FLYER,
@@ -154,6 +156,9 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     setDisenoGuardado(d);
   }, []);
   const [historial, setHistorial] = useState<DisenoDeFlyer[]>([]);
+  /** Lo que se deshizo, para rehacerlo. Un cambio nuevo lo borra. */
+  const [futuro, setFuturo] = useState<DisenoDeFlyer[]>([]);
+  const contenedor = useRef<HTMLElement | null>(null);
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [sugerencias, setSugerencias] = useState<{ forma: FormaDelProducto; lista: Sugerencia[] } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -216,6 +221,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (!producto) return;
     setSeleccion(null);
     setHistorial([]);
+    setFuturo([]);
     setSugerencias(null);
     setError(null);
     setSubida(null);
@@ -349,16 +355,33 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (dueno) duenoDelDiseno.current.set(nuevo, dueno);
     disenoActual.current = nuevo;
     setDiseno(nuevo);
-    if (conHistorial) setHistorial((h) => [...h.slice(-29), actual]);
+    if (conHistorial) {
+      setHistorial((h) => [...h.slice(-29), actual]);
+      setFuturo([]);
+    }
   }, []);
 
   function deshacer() {
     const anterior = historial[historial.length - 1];
-    if (!anterior) return;
+    const actual = disenoActual.current;
+    if (!anterior || !actual) return;
     disenoActual.current = anterior;
     setDiseno(anterior);
     setHistorial(historial.slice(0, -1));
+    setFuturo((f) => [...f, actual]);
   }
+
+  function rehacer() {
+    const siguiente = futuro[futuro.length - 1];
+    const actual = disenoActual.current;
+    if (!siguiente || !actual) return;
+    disenoActual.current = siguiente;
+    setDiseno(siguiente);
+    setFuturo(futuro.slice(0, -1));
+    setHistorial((h) => [...h.slice(-29), actual]);
+  }
+
+  useAtajosDeHistorial(contenedor, { deshacer, rehacer });
 
   if (!producto || !datos) return null;
   const { ancho: W, alto: H } = MEDIDA_DE_FLYER[diseno?.formato ?? 'post'];
@@ -377,6 +400,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     const elegida = diseno.capas.find((c) => c.id === id);
     if (!id || !elegida || elegida.tipo === 'fondo') return;
     setHistorial((h) => [...h.slice(-29), disenoActual.current ?? diseno]);
+    setFuturo([]);
     arrastre.current = { id, x: p.x, y: p.y, modo: 'mover', ancho: cajas.current[id]?.ancho ?? 1 };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -386,6 +410,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (!diseno || !seleccion) return;
     const p = aFlyer(e);
     setHistorial((h) => [...h.slice(-29), disenoActual.current ?? diseno]);
+    setFuturo([]);
     arrastre.current = { id: seleccion, x: p.x, y: p.y, modo: 'tamano', ancho: Math.max(20, cajas.current[seleccion]?.ancho ?? 100) };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -502,6 +527,15 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   /** Al rearmar, el perfil y la ficha conservan el fondo de marca que tienen. */
   const opcionesDe = (d: DisenoDeFlyer) => ({ conFondo: !(sinFondo && recorteDisponible), fondoDeMarca: fondoDeMarcaDe(d) ?? fondoInicial });
 
+  /** El diseño elegido tal como venía, sin los cambios del dueño. Se puede deshacer. */
+  function volverAlOriginal() {
+    aplicar((d) => {
+      const original = armarDiseno(d.plantilla, d.formato, datos!, opcionesDe(d));
+      return JSON.stringify(original) === JSON.stringify(d) ? d : original;
+    });
+    setSeleccion(null);
+  }
+
   function refrescarDatos() {
     aplicar((d) => ponerDatos(d, datos!, opcionesDe(d)));
     setAviso('Pusimos otra vez el nombre, el precio y los contactos de tu negocio en los textos.');
@@ -517,6 +551,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     setSeleccion(null);
     setSugerencias(null);
     setHistorial([]);
+    setFuturo([]);
     setDiseno(null);
     setUso(nuevo);
   }
@@ -557,7 +592,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   const marcoSeleccion = capa && capa.tipo !== 'fondo' ? cajasVisibles[capa.id] : null;
 
   return (
-    <section aria-label={etiqueta} className="space-y-4 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
+    <section ref={contenedor} aria-label={etiqueta} className="space-y-4 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
       <div>
         <h3 className="text-lg font-semibold">{titulo ?? 'Diseña un flyer'}</h3>
         <p className="text-sm text-stone-600">
@@ -581,9 +616,16 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         {/* La vista del flyer, arriba en el celular. */}
         <div className="space-y-3 lg:order-2">
+          <BarraDeHistorial
+            nombre={producto.nombre}
+            puedeDeshacer={historial.length > 0}
+            puedeRehacer={futuro.length > 0}
+            alDeshacer={deshacer}
+            alRehacer={rehacer}
+            original={{ disponible: Boolean(diseno), alVolver: volverAlOriginal }}
+          />
           <div className="flex flex-wrap items-center gap-2">
             {uso === 'flyer' && <Boton tamano="sm" onClick={abrirVarita} icono={<span aria-hidden="true">✦</span>}>Varita: sugerir diseños</Boton>}
-            <Boton tamano="sm" variante="secundario" disabled={historial.length === 0} onClick={deshacer} icono={<span aria-hidden="true">↶</span>}>Deshacer</Boton>
             <Boton tamano="sm" variante="secundario" disabled={!diseno} onClick={() => {
               const nuevo = agregarTexto(diseno!, datos);
               aplicar(() => nuevo.diseno);
@@ -758,10 +800,6 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
 
           <div className="flex flex-wrap gap-2">
             <Boton tamano="sm" variante="fantasma" onClick={refrescarDatos}>Poner otra vez los datos del negocio</Boton>
-            <Boton tamano="sm" variante="fantasma" disabled={!diseno} onClick={() => {
-              aplicar((d) => armarDiseno(d.plantilla, d.formato, datos, opcionesDe(d)));
-              setSeleccion(null);
-            }}>Volver al diseño {diseno ? PLANTILLA[diseno.plantilla].nombre : ''}</Boton>
           </div>
           {!negocio.contacto.direccion && (
             <p className="text-xs text-stone-500">¿Quieres tu dirección en el flyer? Agrégala en “Tus contactos en las piezas”.</p>

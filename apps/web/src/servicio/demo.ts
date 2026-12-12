@@ -924,6 +924,11 @@ export function crearServicioDemo(
       if (!pieza) throw new Error('No encontramos esa imagen. Recarga la página e intenta de nuevo.');
       if (!cambio) {
         delete pieza.composicion.recorte;
+      } else if (cambio.restaurar) {
+        if (!recortes.has(cambio.restaurar.ruta) || !cambio.restaurar.ruta.startsWith(`demo/${pieza.producto_id}/`)) {
+          throw new Error('No pudimos volver a ese recorte. Recarga la página e intenta de nuevo.');
+        }
+        pieza.composicion.recorte = { ...cambio.restaurar };
       } else {
         let ruta = pieza.composicion.recorte?.ruta;
         let metodo = pieza.composicion.recorte?.metodo ?? 'rapido';

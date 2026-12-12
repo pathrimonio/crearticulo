@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA } from './tipos.ts';
@@ -465,6 +465,13 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       if (!cambio) {
         const { recorte: _quitado, ...resto } = actual;
         composicion = resto;
+      } else if (cambio.restaurar) {
+        // Solo un recorte de este mismo producto, guardado en la carpeta del negocio.
+        const recorte = Recorte.safeParse(cambio.restaurar);
+        if (!recorte.success || !recorte.data.ruta.startsWith(`${negocioId}/${fila.producto_id}/recorte-`)) {
+          throw new Error('No pudimos volver a ese recorte. Recarga la página e intenta de nuevo.');
+        }
+        composicion = { ...actual, recorte: recorte.data };
       } else {
         let ruta = actual.recorte?.ruta;
         let metodo = actual.recorte?.metodo ?? 'modelo';

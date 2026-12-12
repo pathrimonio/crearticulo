@@ -99,6 +99,11 @@ test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en do
   // Deshacer vuelve al color de antes.
   await editor.getByRole('button', { name: 'Deshacer' }).click();
   await expect(panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' })).toHaveAttribute('aria-checked', 'false');
+  // Rehacer lo vuelve a poner, y Ctrl+Z lo deshace otra vez.
+  await editor.getByRole('button', { name: 'Rehacer' }).click();
+  await expect(panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Control+z');
+  await expect(panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' })).toHaveAttribute('aria-checked', 'false');
 
   const [post] = await Promise.all([page.waitForEvent('download'), editor.getByRole('button', { name: /^Descargar flyer \(post cuadrado/ }).click()]);
   expect(post.suggestedFilename()).toBe('catalogo-grupo-tecno-placa-madre-a88-flyer-post-cuadrado.jpg');
