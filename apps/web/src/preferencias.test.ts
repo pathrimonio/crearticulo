@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { domingoDe, guardarOferta, guardarRevisarCadaPaso, leerOferta, ofertaVencida, revisaCadaPaso, semanaDeUso } from './preferencias.ts';
+import { domingoDe, guardarEntregas, guardarOferta, guardarRevisarCadaPaso, leerEntregas, leerOferta, NEGOCIO_NUEVO, normalizarEntregas, ofertaVencida, pasarEntregasAlNegocio, revisaCadaPaso, semanaDeUso } from './preferencias.ts';
 
 function almacen() {
   const datos = new Map<string, string>();
@@ -41,5 +41,21 @@ describe('Lo que el dueño elige se recuerda en su navegador', () => {
     expect(ofertaVencida(oferta, new Date(2026, 11, 21))).toBe(true);
     guardarOferta('n1', null, a);
     expect(leerOferta('n1', a)).toBeNull();
+  });
+});
+
+describe('FIA-9: lo que el dueño pide que le entreguen', () => {
+  it('sin elegir recibe lo de siempre; lo elegido en el pedido pasa a su negocio', () => {
+    const a = almacen();
+    expect(leerEntregas('n1', a)).toEqual({ entregables: ['pdf', 'posts', 'historias', 'plan'], paginas: 0 });
+    guardarEntregas(NEGOCIO_NUEVO, { entregables: ['excel', 'pdf'], paginas: 4 }, a);
+    pasarEntregasAlNegocio('n1', a);
+    expect(leerEntregas('n1', a)).toEqual({ entregables: ['pdf', 'excel'], paginas: 4 });
+    expect(leerEntregas(NEGOCIO_NUEVO, a).entregables).toEqual(['pdf', 'posts', 'historias', 'plan']);
+  });
+
+  it('descarta lo desconocido y nunca queda sin nada que entregar', () => {
+    expect(normalizarEntregas({ entregables: ['video', 'plan', 'plan'], paginas: 7 })).toEqual({ entregables: ['plan'], paginas: 0 });
+    expect(normalizarEntregas({ entregables: [] }).entregables.length).toBeGreaterThan(0);
   });
 });

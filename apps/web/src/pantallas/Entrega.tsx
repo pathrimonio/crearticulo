@@ -11,6 +11,8 @@ import {
 import { leerPrecio } from '../borrador.ts';
 import { Boton } from '../componentes/ui.tsx';
 import type { FormatoDePieza } from '../plantillas/formatos.ts';
+import { type EleccionDeEntregas } from '../preferencias.ts';
+import { DATOS_DE_ENTREGABLE, QueRecibir } from './QueRecibir.tsx';
 import { domingoDe, guardarOferta, leerOferta, ofertaVencida, semanaDeUso, type OfertaGuardada } from '../preferencias.ts';
 import type { CategoriaGuardada, EtiquetaDeProducto, NegocioGuardado, ProductoNuevo } from '../servicio/tipos.ts';
 import { AgregarProducto } from './AgregarProducto.tsx';
@@ -40,7 +42,8 @@ export type Pie = ComponentType<{ titulo: string; texto: string }>;
  */
 export function Entrega({
   negocio, exportable, productos, categorias, ocupado, Pie,
-  alDescargarPdf, alDescargarImagenes, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
+  entregas, alCambiarEntregas, delEquipo,
+  alDescargarPdf, alDescargarImagenes, alDescargarExcel, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
   alAgregarProducto, alEditarEtiqueta,
 }: {
   negocio: NegocioGuardado;
@@ -49,8 +52,14 @@ export function Entrega({
   categorias: CategoriaGuardada[];
   ocupado: string | null;
   Pie: Pie;
+  /** FIA-9: lo que el dueño eligió recibir; solo eso sale en los botones grandes. */
+  entregas: EleccionDeEntregas;
+  alCambiarEntregas: (eleccion: EleccionDeEntregas) => void;
+  /** Cuántos productos por página puso el equipo según la marca. */
+  delEquipo: 2 | 3 | 4;
   alDescargarPdf: () => void;
   alDescargarImagenes: () => void;
+  alDescargarExcel: () => void;
   alDescargarPlan: (plan: PublicacionPlaneada[]) => void;
   alDescargarPieza: (producto: ProductoExportable, formato: FormatoDePieza) => void;
   alDescargarCalendario: (ics: string) => void;
@@ -63,6 +72,7 @@ export function Entrega({
   const [oferta, setOferta] = useState<OfertaGuardada | null>(() => leerOferta(negocio.id));
   const vigente = oferta && !ofertaVencida(oferta, hoy) && productos.some((p) => p.id === oferta.producto_id) ? oferta : null;
   const [abierto, setAbierto] = useState<'productos' | 'oferta' | 'plan' | null>(null);
+  const [cambiando, setCambiando] = useState(false);
 
   const plan = useMemo(() => planDeLaSemana(exportable, {
     inicio: hoy,
@@ -78,6 +88,45 @@ export function Entrega({
 
   const secciones = exportable.secciones.length;
   const cuantos = productos.length;
+  const quiere = (e: EleccionDeEntregas['entregables'][number]) => entregas.entregables.includes(e);
+  const imagenesElegidas = (['posts', 'historias', 'fichas'] as const).filter(quiere);
+  const nombresDeImagenes: Record<(typeof imagenesElegidas)[number], string> = { posts: 'un post', historias: 'una historia', fichas: 'una ficha con detalles' };
+  const unirConY = (partes: string[]) => (partes.length <= 1 ? partes.join('') : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`);
+  const paginas = entregas.paginas === 0 ? delEquipo : entregas.paginas;
+  const tarjetas = [
+    quiere('pdf') && {
+      clave: 'pdf',
+      titulo: 'Catálogo para WhatsApp',
+      detalle: `Un PDF con todos tus productos, ${paginas === 2 ? '2 grandes' : paginas} por página, para mandar a tus clientes o imprimir.`,
+      boton: 'Descargar catálogo',
+      armando: 'Armando el catálogo…',
+      alTocar: alDescargarPdf,
+    },
+    imagenesElegidas.length > 0 && {
+      clave: 'zip',
+      titulo: 'Imágenes para tus redes',
+      detalle: `${unirConY(imagenesElegidas.map((e) => nombresDeImagenes[e])).replace(/^./, (l) => l.toUpperCase())} por producto, con tu logo, tus contactos y sus textos.`,
+      boton: 'Descargar imágenes',
+      armando: 'Armando las imágenes…',
+      alTocar: alDescargarImagenes,
+    },
+    quiere('excel') && {
+      clave: 'xlsx',
+      titulo: 'Lista en Excel',
+      detalle: 'Nombre, precio y sección de cada producto, para tu inventario o tienda en línea.',
+      boton: 'Descargar Excel',
+      armando: 'Armando el Excel…',
+      alTocar: alDescargarExcel,
+    },
+    quiere('plan') && {
+      clave: 'plan-imagenes',
+      titulo: 'Plan de la semana',
+      detalle: 'Qué publicar cada día de los próximos 7 días, con su imagen y su texto.',
+      boton: 'Descargar plan de la semana',
+      armando: 'Armando el plan…',
+      alTocar: () => alDescargarPlan(plan),
+    },
+  ].filter((t): t is Exclude<typeof t, false> => Boolean(t));
   const alternar = (que: NonNullable<typeof abierto>) => setAbierto((antes) => (antes === que ? null : que));
 
   return (
@@ -89,36 +138,39 @@ export function Entrega({
             {cuantos} {cuantos === 1 ? 'producto' : 'productos'} en {secciones} {secciones === 1 ? 'sección' : 'secciones'}, con tu marca. Llévatelo en un toque.
           </p>
         </div>
-        <ul className="grid gap-3 md:grid-cols-3">
-          <TarjetaDeEntrega
-            titulo="Catálogo para WhatsApp"
-            detalle="Un PDF con todos tus productos para mandar a tus clientes o imprimir."
-            boton="Descargar catálogo"
-            armando="Armando el catálogo…"
-            cargando={ocupado === 'pdf'}
-            bloqueado={ocupado !== null}
-            alTocar={alDescargarPdf}
-            principal
-          />
-          <TarjetaDeEntrega
-            titulo="Imágenes para tus redes"
-            detalle="Un post y una historia por producto, con tu logo, tus contactos y sus textos."
-            boton="Descargar imágenes"
-            armando="Armando las imágenes…"
-            cargando={ocupado === 'zip'}
-            bloqueado={ocupado !== null}
-            alTocar={alDescargarImagenes}
-          />
-          <TarjetaDeEntrega
-            titulo="Plan de la semana"
-            detalle="Qué publicar cada día de los próximos 7 días, con su imagen y su texto."
-            boton="Descargar plan de la semana"
-            armando="Armando el plan…"
-            cargando={ocupado === 'plan-imagenes'}
-            bloqueado={ocupado !== null}
-            alTocar={() => alDescargarPlan(plan)}
-          />
+        <ul className={`grid gap-3 ${tarjetas.length >= 4 ? 'md:grid-cols-2 xl:grid-cols-4' : tarjetas.length === 3 ? 'md:grid-cols-3' : tarjetas.length === 2 ? 'md:grid-cols-2' : ''}`}>
+          {tarjetas.map((t, i) => (
+            <TarjetaDeEntrega
+              key={t.clave}
+              titulo={t.titulo}
+              detalle={t.detalle}
+              boton={t.boton}
+              armando={t.armando}
+              cargando={ocupado === t.clave}
+              bloqueado={ocupado !== null}
+              alTocar={t.alTocar}
+              principal={i === 0}
+            />
+          ))}
         </ul>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-stone-300">Recibes: {entregas.entregables.map((e) => DATOS_DE_ENTREGABLE[e].titulo.toLowerCase()).join(', ')}.</p>
+          <button
+            type="button"
+            aria-expanded={cambiando}
+            aria-controls="que-recibir"
+            onClick={() => setCambiando((c) => !c)}
+            className="min-h-11 rounded-lg px-3 py-2 text-sm font-semibold text-white ring-1 ring-white/40 hover:bg-white/10"
+          >
+            {cambiando ? 'Listo' : 'Cambiar lo que recibo'}
+          </button>
+        </div>
+        {cambiando && (
+          <div id="que-recibir" className="rounded-xl bg-white p-4 text-stone-900">
+            <p className="mb-3 font-semibold">¿Qué quieres que te entregue tu equipo?</p>
+            <QueRecibir eleccion={entregas} alCambiar={alCambiarEntregas} delEquipo={delEquipo} />
+          </div>
+        )}
         <p className="flex items-start gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm text-stone-200">
           <span aria-hidden="true">★</span>
           <span>Tu equipo recuerda tu marca, tus colores y lo que aprobaste. Cuando vuelvas, solo cuéntale qué hay de nuevo.</span>
