@@ -3,8 +3,8 @@ import { ENTREGABLES, type EleccionDeEntregas, type Entregable, type PaginasDelC
 /** Cómo se nombra cada entregable para alguien que no es diseñador. */
 export const DATOS_DE_ENTREGABLE: Record<Entregable, { titulo: string; detalle: string; icono: string }> = {
   pdf: { titulo: 'Catálogo en PDF', detalle: 'Para mandar por WhatsApp o imprimir.', icono: '▤' },
-  posts: { titulo: 'Posts para Instagram y Facebook', detalle: 'Una imagen cuadrada por producto.', icono: '◼' },
-  historias: { titulo: 'Historias y estados de WhatsApp', detalle: 'Una imagen vertical por producto.', icono: '▮' },
+  posts: { titulo: 'Posts cuadrados', detalle: 'Una imagen por producto para Instagram y Facebook.', icono: '◼' },
+  historias: { titulo: 'Historias', detalle: 'Una imagen vertical por producto para historias y estados de WhatsApp.', icono: '▮' },
   fichas: { titulo: 'Fichas con detalles', detalle: 'Imagen con descripción y características.', icono: '▥' },
   excel: { titulo: 'Lista en Excel', detalle: 'Nombre, precio y sección, para tu inventario o tienda en línea.', icono: '▦' },
   plan: { titulo: 'Plan de la semana', detalle: 'Qué publicar cada día, con su imagen y su texto.', icono: '▣' },
@@ -52,8 +52,11 @@ export function QueRecibir({ eleccion, alCambiar, delEquipo }: {
           return (
             <li key={e}>
               <label className={`flex min-h-16 cursor-pointer items-start gap-3 rounded-xl p-3 ring-1 transition ${marcado(e) ? 'bg-orange-50 ring-orange-300' : 'bg-white ring-stone-200 hover:ring-stone-300'}`}>
+                {/* El nombre es solo el título: así "Instagram" o "WhatsApp" no se confunden con los campos de contacto. */}
                 <input
                   type="checkbox"
+                  aria-labelledby={`entregable-${e}`}
+                  aria-describedby={`entregable-${e}-detalle`}
                   className="mt-0.5 h-5 w-5 shrink-0 accent-stone-900"
                   checked={marcado(e)}
                   disabled={unicoMarcado}
@@ -61,8 +64,8 @@ export function QueRecibir({ eleccion, alCambiar, delEquipo }: {
                 />
                 <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-lg text-stone-700">{datos.icono}</span>
                 <span className="min-w-0">
-                  <span className="block font-semibold leading-tight">{datos.titulo}</span>
-                  <span className="block text-sm text-stone-600">{datos.detalle}</span>
+                  <span id={`entregable-${e}`} className="block font-semibold leading-tight">{datos.titulo}</span>
+                  <span id={`entregable-${e}-detalle`} className="block text-sm text-stone-600">{datos.detalle}</span>
                 </span>
               </label>
             </li>
