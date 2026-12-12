@@ -544,6 +544,26 @@ function fichaVitrina(pagina: PDFPage, l: Lienzo, producto: ProductoExportable, 
   espaciado(pagina, producto.tipo === 'servicio' ? 'Desde' : 'Precio', caja.x + 10, caja.y + 9, fuentes.negrita, 7, paleta.sobreAcento, 1.2);
 }
 
+/** Cuántos productos por página puede elegir el dueño para su catálogo. */
+export const PRODUCTOS_POR_PAGINA = [2, 3, 4] as const;
+export type ProductosPorPagina = (typeof PRODUCTOS_POR_PAGINA)[number];
+
+/** Cuántos productos por página pone la presentación que eligió el Estratega. */
+export const porPaginaDe = (estilo: EstiloDePresentacion = 'editorial'): ProductosPorPagina => POR_PAGINA[estilo] as ProductosPorPagina;
+
+/**
+ * FIA-9: el dueño elige 2, 3 o 4 productos por página. Las fichas toman el
+ * dibujo que corresponde a esa cantidad (2 grandes como revista, 3 en lista,
+ * 4 en vitrina); la portada, el índice y las aperturas siguen con la
+ * presentación de la marca. Si no elige, queda la de la marca.
+ */
+export function estiloDeLasFichas(estilo: EstiloDePresentacion, porPagina?: ProductosPorPagina | null): EstiloDePresentacion {
+  if (!porPagina || POR_PAGINA[estilo] === porPagina) return estilo;
+  if (porPagina === 2) return 'editorial';
+  if (porPagina === 4) return 'vitrina';
+  return 'cercano';
+}
+
 /** Las páginas que ocupa cada sección según la presentación: el título va en la primera. */
 export function paginasPorSeccion(productos: number, estilo: EstiloDePresentacion = 'editorial'): number {
   return Math.max(1, Math.ceil(productos / POR_PAGINA[estilo]));
@@ -556,6 +576,8 @@ export interface OpcionesDePdf {
   fecha?: string;
   /** El logo del negocio en PNG o JPEG. Si no llega o no se puede leer, el sello lleva las iniciales. */
   logo?: Uint8Array | null;
+  /** FIA-9: cuántos productos por página eligió el dueño; sin elegir, los de la presentación de la marca. */
+  porPagina?: ProductosPorPagina | null;
 }
 
 /** Incrusta el logo, sea PNG o JPEG. Un logo que no se puede leer no frena el catálogo. */
@@ -592,6 +614,7 @@ export async function construirPdf(catalogo: CatalogoExportable, opciones: Opcio
     catalogo, fuentes: await fuentesDe(doc, catalogo), paleta: paletaDe(catalogo), estilo, logo: await incrustarLogo(doc, opciones.logo),
   };
   const fecha = opciones.fecha ?? new Date().toLocaleDateString('es-PE', { year: 'numeric', month: 'long' });
+  const fichas = estiloDeLasFichas(estilo, opciones.porPagina);
 
   const incrustadas = new Map<string, PDFImage>();
   for (const [id, bytes] of Object.entries(opciones.imagenes ?? {})) {
@@ -612,15 +635,15 @@ export async function construirPdf(catalogo: CatalogoExportable, opciones: Opcio
   let numero = 3;
   for (const seccion of catalogo.secciones) {
     paginasDeSeccion.push(numero);
-    numero += paginasPorSeccion(seccion.productos.length, estilo);
+    numero += paginasPorSeccion(seccion.productos.length, fichas);
   }
   dibujarIndice(indice, l, paginasDeSeccion);
   piePagina(indice, 2, l);
 
-  const porPagina = POR_PAGINA[estilo];
+  const porPagina = POR_PAGINA[fichas];
   let numeroDeFicha = 0;
   catalogo.secciones.forEach((seccion, s) => {
-    const paginas = paginasPorSeccion(seccion.productos.length, estilo);
+    const paginas = paginasPorSeccion(seccion.productos.length, fichas);
     for (let p = 0; p < paginas; p += 1) {
       const pagina = doc.addPage([ANCHO, ALTO]);
       fondo(pagina, l.paleta.fondo);
@@ -634,7 +657,7 @@ export async function construirPdf(catalogo: CatalogoExportable, opciones: Opcio
       const deLaPagina = seccion.productos.slice(p * porPagina, (p + 1) * porPagina);
       const abajo = 48;
       const ancho = ANCHO - 2 * MARGEN;
-      if (estilo === 'vitrina') {
+      if (fichas === 'vitrina') {
         const separacion = 14;
         const anchoCaja = (ancho - separacion) / 2;
         const altoCaja = (y - abajo - separacion) / 2;
@@ -644,14 +667,14 @@ export async function construirPdf(catalogo: CatalogoExportable, opciones: Opcio
           fichaVitrina(pagina, l, producto, caja, incrustadas.get(producto.id));
         });
       } else {
-        const separacion = estilo === 'editorial' ? 30 : 14;
+        const separacion = fichas === 'editorial' ? 30 : 14;
         const alto = (y - abajo - separacion * (porPagina - 1)) / porPagina;
         deLaPagina.forEach((producto, i) => {
           numeroDeFicha += 1;
           const caja = { x: MARGEN, y: y - (i + 1) * alto - i * separacion, ancho, alto };
           const imagen = incrustadas.get(producto.id);
-          if (estilo === 'editorial') fichaEditorial(pagina, l, producto, caja, imagen, i % 2 === 1, numeroDeFicha);
-          else if (estilo === 'tecnico') fichaTecnica(pagina, l, producto, caja, imagen, numeroDeFicha);
+          if (fichas === 'editorial') fichaEditorial(pagina, l, producto, caja, imagen, i % 2 === 1, numeroDeFicha);
+          else if (fichas === 'tecnico') fichaTecnica(pagina, l, producto, caja, imagen, numeroDeFicha);
           else fichaCercana(pagina, l, producto, caja, imagen);
         });
       }

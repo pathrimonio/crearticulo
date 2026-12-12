@@ -93,3 +93,48 @@ export function domingoDe(hoy: Date): string {
   fecha.setDate(fecha.getDate() + ((7 - fecha.getDay()) % 7));
   return fechaLocal(fecha);
 }
+
+/** Lo que el dueño puede pedir que su equipo le entregue (FIA-9). */
+export const ENTREGABLES = ['pdf', 'posts', 'historias', 'fichas', 'excel', 'plan'] as const;
+export type Entregable = (typeof ENTREGABLES)[number];
+
+/** 0: que lo elija el equipo según la marca; 2, 3 o 4: productos por página del PDF. */
+export type PaginasDelCatalogo = 0 | 2 | 3 | 4;
+
+export interface EleccionDeEntregas {
+  entregables: Entregable[];
+  paginas: PaginasDelCatalogo;
+}
+
+/** Lo que recibe quien no elige nada: lo de siempre (catálogo, posts, historias y plan). */
+export const ENTREGAS_POR_OMISION: EleccionDeEntregas = { entregables: ['pdf', 'posts', 'historias', 'plan'], paginas: 0 };
+
+/** El pedido todavía no tiene negocio: lo elegido espera aquí hasta que se crea. */
+export const NEGOCIO_NUEVO = 'nuevo';
+
+const claveDeEntregas = (negocioId: string) => `crearticulo:entregas:${negocioId}`;
+
+/** Limpia lo leído: solo entregables conocidos, sin repetir, y al menos uno. */
+export function normalizarEntregas(valor: unknown): EleccionDeEntregas {
+  const v = (valor ?? {}) as Partial<EleccionDeEntregas>;
+  const lista = Array.isArray(v.entregables) ? v.entregables : [];
+  const entregables = ENTREGABLES.filter((e) => lista.includes(e));
+  const paginas = ([0, 2, 3, 4] as const).find((p) => p === v.paginas) ?? 0;
+  return { entregables: entregables.length > 0 ? entregables : [...ENTREGAS_POR_OMISION.entregables], paginas };
+}
+
+export function leerEntregas(negocioId: string, almacen: Almacen = localStorage): EleccionDeEntregas {
+  const guardada = leer<EleccionDeEntregas>(almacen, claveDeEntregas(negocioId));
+  return guardada ? normalizarEntregas(guardada) : { ...ENTREGAS_POR_OMISION, entregables: [...ENTREGAS_POR_OMISION.entregables] };
+}
+
+export function guardarEntregas(negocioId: string, eleccion: EleccionDeEntregas, almacen: Almacen = localStorage) {
+  escribir(almacen, claveDeEntregas(negocioId), normalizarEntregas(eleccion));
+}
+
+/** Al crear el negocio, lo elegido en el pedido pasa a ser suyo. */
+export function pasarEntregasAlNegocio(negocioId: string, almacen: Almacen = localStorage) {
+  const pendiente = leer<EleccionDeEntregas>(almacen, claveDeEntregas(NEGOCIO_NUEVO));
+  if (pendiente) guardarEntregas(negocioId, pendiente, almacen);
+  escribir(almacen, claveDeEntregas(NEGOCIO_NUEVO), null);
+}
