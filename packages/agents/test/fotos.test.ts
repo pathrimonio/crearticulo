@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  busquedasDisponibles,
   CONSULTA_MAXIMA,
+  fotosParaProponer,
+  mensajeSinFotos,
+  TOPE_DE_INTENTOS_DE_FOTOS,
   consultaDeFotos,
   MENSAJE_DE_FOTO,
   PedidoDeFotos,
@@ -51,5 +55,40 @@ describe('fotos para productos sin imagen', () => {
     expect(PedidoDeFotos.safeParse({ accion: 'usar', negocio_id: ID, imagen_id: ID }).success).toBe(true);
     expect(PedidoDeFotos.safeParse({ accion: 'foto_lista', negocio_id: ID, producto_id: 'no' }).success).toBe(false);
     expect(PedidoDeFotos.safeParse({ accion: 'borrar', negocio_id: ID }).success).toBe(false);
+  });
+});
+
+describe('búsqueda de fotos sin resultados', () => {
+  const foto = (n: number, dominio: string, pagina = true) => ({
+    imagen_url: `https://${dominio}/${n}.jpg`,
+    pagina_url: pagina ? `https://${dominio}/p` : `https://${dominio}/${n}.jpg`,
+    pagina_titulo: '',
+    dominio,
+  });
+
+  it('una búsqueda que no trajo fotos no se descuenta, pero hay un techo de pedidos', () => {
+    expect(busquedasDisponibles([])).toEqual({ hechas: 0, restantes: 3 });
+    expect(busquedasDisponibles([{ imagenes: 0 }, { imagenes: 0 }, { imagenes: 0 }])).toEqual({ hechas: 0, restantes: 3 });
+    // Las de antes, sin cuántas fotos trajeron, sí cuentan.
+    expect(busquedasDisponibles([{ imagenes: null }, { imagenes: 4 }])).toEqual({ hechas: 2, restantes: 1 });
+    expect(busquedasDisponibles(Array.from({ length: TOPE_DE_INTENTOS_DE_FOTOS }, () => ({ imagenes: 0 }))).restantes).toBe(0);
+  });
+
+  it('propone fotos con página primero, luego de tiendas y al final las sueltas', () => {
+    expect(fotosParaProponer({ imagenes: [foto(1, 'blog.com'), foto(2, 'falabella.com.pe')], sueltas: [foto(3, 'cdn.com', false)] }, null)
+      .map((f) => f.imagen_url)).toEqual(['https://blog.com/1.jpg']);
+    expect(fotosParaProponer({ imagenes: [foto(2, 'falabella.com.pe')], sueltas: [foto(3, 'cdn.com', false)] }, null)
+      .map((f) => f.imagen_url)).toEqual(['https://falabella.com.pe/2.jpg']);
+    const sueltas = fotosParaProponer({ imagenes: [], sueltas: [foto(3, 'cdn.com', false)] }, null);
+    expect(sueltas).toHaveLength(1);
+    expect(sueltas[0]).toMatchObject({ origen: 'buscador_web', de_la_marca: false, dominio: 'cdn.com' });
+    expect(fotosParaProponer({ imagenes: [] }, null)).toEqual([]);
+  });
+
+  it('le dice al dueño qué buscó, qué probar y que no se descontó', () => {
+    expect(mensajeSinFotos('Bicicleta verde Jeep Deportes', 2)).toBe(
+      'No encontramos fotos de “Bicicleta verde Jeep Deportes”. Prueba con otras palabras, por ejemplo la marca y el modelo, o sube tu foto. Esta búsqueda no se descontó.',
+    );
+    expect(mensajeSinFotos('x', 0)).toContain('Sube tu foto o créala con IA.');
   });
 });
