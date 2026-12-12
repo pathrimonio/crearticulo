@@ -70,6 +70,7 @@ import taxonomoGrabado from '../../../../fixtures/demo/respuestas/taxonomo.json'
 import redactorGrabado from '../../../../fixtures/demo/respuestas/redactor.json';
 import disenadorGrabado from '../../../../fixtures/demo/respuestas/disenador.json';
 import maquetadorGrabado from '../../../../fixtures/demo/respuestas/maquetador.json';
+import { LARGO_DE_INSIGNIA, type EtiquetaDeProducto } from './tipos.ts';
 import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -128,6 +129,12 @@ interface EstadoDemo {
   busquedas_de_fotos?: Record<string, number>;
   /** US-CRE-22: las notas del dueño a sus piezas por plataforma. */
   calificaciones?: CalificacionDePieza[];
+  /** El orden del catálogo que puso el dueño (ids). La lista interna no cambia. */
+  orden?: string[];
+  /** Precio e insignia que el dueño cambió en la etiqueta de cada producto. */
+  etiquetas?: Record<string, EtiquetaDeProducto>;
+  /** Las maquetas de flyer que el dueño descargó (solo estructura). */
+  maquetas?: unknown[];
 }
 
 const vacio = (): EstadoDemo => ({
@@ -742,10 +749,16 @@ export function crearServicioDemo(
       if (!estado.negocio) return null;
       // US-CRE-17: la lista interna no cambia (los pasos de la demo van por posición); solo se reparte al leerla.
       const fuera = new Set(estado.retirados);
+      const etiquetas = estado.etiquetas ?? {};
+      const posicion = new Map((estado.orden ?? []).map((id, i) => [id, i]));
+      const todos = estado.negocio.productos
+        .map((p, i) => ({ p: { ...p, ...(etiquetas[p.id] ?? {}) }, i }))
+        .sort((a, b) => (posicion.get(a.p.id) ?? 1000 + a.i) - (posicion.get(b.p.id) ?? 1000 + b.i))
+        .map(({ p }) => p);
       return {
         ...estado.negocio,
-        productos: estado.negocio.productos.filter((p) => !fuera.has(p.id)),
-        retirados: estado.negocio.productos.filter((p) => fuera.has(p.id)),
+        productos: todos.filter((p) => !fuera.has(p.id)),
+        retirados: todos.filter((p) => fuera.has(p.id)),
       };
     },
     async calificaciones() {
@@ -811,6 +824,17 @@ export function crearServicioDemo(
       estado.retirados = nuevo === 'retirado'
         ? [...new Set([...estado.retirados, productoId])]
         : estado.retirados.filter((id) => id !== productoId);
+      emitir();
+    },
+    async ordenarProductos(_negocioId, productoIds) {
+      if (!estado.negocio) throw new Error('Todavía no hay negocio');
+      estado.orden = [...productoIds];
+      emitir();
+    },
+    async editarEtiqueta(_negocioId, productoId, etiqueta) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('No encontré ese producto');
+      const insignia = etiqueta.insignia?.trim().slice(0, LARGO_DE_INSIGNIA) || null;
+      estado.etiquetas = { ...(estado.etiquetas ?? {}), [productoId]: { precio: etiqueta.precio, insignia } };
       emitir();
     },
     async guardarRedes(_negocioId, redes) {

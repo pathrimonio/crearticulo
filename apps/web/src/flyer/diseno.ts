@@ -1,5 +1,5 @@
 import { TIPOGRAFIAS_DISPONIBLES, colorPorRol, textoLegibleSobre, type PropuestaMarca } from '@crearticulo/agents';
-import { formatearPrecio, mezclar, textoDeContacto } from '@crearticulo/templates';
+import { disenoDeRecorte, formatearPrecio, mezclar, textoDeContacto, type FondoDeRecortePlantilla } from '@crearticulo/templates';
 
 /**
  * El flyer de un producto, armado por capas: el fondo, las formas de la marca,
@@ -20,6 +20,23 @@ export const MEDIDA_DE_FLYER: Record<FormatoDeFlyer, { nombre: string; detalle: 
 
 export type Alineacion = 'left' | 'center' | 'right';
 
+/**
+ * Para qué sale la pieza: la imagen de perfil del producto (la cuadrada de
+ * siempre), un flyer o la ficha del catálogo. Las tres se editan por capas.
+ */
+export const USOS = ['perfil', 'flyer', 'catalogo'] as const;
+export type Uso = (typeof USOS)[number];
+export const NOMBRE_DE_USO: Record<Uso, string> = { perfil: 'Perfil', flyer: 'Flyer', catalogo: 'Ficha del catálogo' };
+export const DETALLE_DE_USO: Record<Uso, string> = {
+  perfil: 'La imagen cuadrada del producto, con su nombre y precio, como en tu catálogo y tus redes.',
+  flyer: 'Un aviso para redes y estados, con el precio destacado y tus contactos.',
+  catalogo: 'La ficha del producto, con sus características, para compartir o imprimir.',
+};
+/** La medida con la que arranca cada uso, y la plantilla del perfil y de la ficha. */
+export const FORMATO_DEL_USO: Record<Uso, FormatoDeFlyer> = { perfil: 'post', flyer: 'post', catalogo: 'ficha' };
+
+export type FondoDeMarca = FondoDeRecortePlantilla;
+
 interface CapaBase {
   id: string;
   /** Cómo se llama en la lista de capas. */
@@ -29,8 +46,13 @@ interface CapaBase {
 
 export interface CapaFondo extends CapaBase {
   tipo: 'fondo';
-  /** 'foto': la imagen a sangre, con una capa del color de la marca encima. */
-  estilo: 'solido' | 'degradado' | 'radial' | 'foto';
+  /**
+   * 'foto': la imagen a sangre, con una capa del color de la marca encima.
+   * 'marca': uno de los fondos de marca de las imágenes (estudio, formas, podio…).
+   */
+  estilo: 'solido' | 'degradado' | 'radial' | 'foto' | 'marca';
+  /** Solo para 'marca': cuál de los fondos de marca. */
+  fondoDeMarca?: FondoDeMarca;
   colores: [string, string];
   /** Solo para 'foto': cuánto tapa el color de la marca (0 a 1). */
   velo: number;
@@ -108,6 +130,8 @@ export interface DisenoDeFlyer {
   formato: FormatoDeFlyer;
   /** La plantilla de la que salió, para la varita y para "volver al sugerido". */
   plantilla: IdDePlantilla;
+  /** Para qué sale; sin dato, es un flyer (los diseños guardados antes de los usos). */
+  uso?: Uso;
   /** De abajo hacia arriba: la primera se pinta primero. */
   capas: Capa[];
 }
@@ -116,7 +140,15 @@ export interface DisenoDeFlyer {
 export interface DatosDelFlyer {
   negocio: { nombre: string; frase: string; moneda: string; tieneLogo: boolean };
   marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>;
-  producto: { nombre: string; precio: number | null; caracteristicas: string[]; /** La foto es de la marca que lo fabrica, no del dueño. */ ilustrativa?: boolean };
+  producto: {
+    nombre: string;
+    precio: number | null;
+    caracteristicas: string[];
+    /** La foto es de la marca que lo fabrica, no del dueño. */
+    ilustrativa?: boolean;
+    /** La sección del catálogo, para la insignia de la ficha. */
+    categoria?: string | null;
+  };
   /** WhatsApp, redes y dirección, como los dejó el dueño. */
   contacto: Partial<Record<'whatsapp' | 'instagram' | 'tiktok' | 'facebook' | 'web' | 'direccion', string | null>>;
 }
@@ -241,7 +273,7 @@ export function tamanoDeTitulo(texto: string, ancho: number, base: number): numb
 // ---------------------------------------------------------------------------
 // Plantillas
 
-export const PLANTILLAS = ['vitrina', 'columna', 'banda', 'foto', 'limpio'] as const;
+export const PLANTILLAS = ['vitrina', 'columna', 'banda', 'foto', 'limpio', 'perfil', 'catalogo'] as const;
 export type IdDePlantilla = (typeof PLANTILLAS)[number];
 
 export const PLANTILLA: Record<IdDePlantilla, { nombre: string; detalle: string }> = {
@@ -250,7 +282,15 @@ export const PLANTILLA: Record<IdDePlantilla, { nombre: string; detalle: string 
   banda: { nombre: 'Banda', detalle: 'El producto a lo ancho y una franja con el precio y el contacto. Para productos anchos.' },
   foto: { nombre: 'Foto con marca', detalle: 'La imagen completa de fondo con los colores, el logo y los datos del negocio.' },
   limpio: { nombre: 'Limpio', detalle: 'Fondo claro de la marca, mucho aire y un marco fino.' },
+  perfil: { nombre: 'Perfil', detalle: 'El producto sobre el fondo de tu marca, con el nombre y el precio abajo.' },
+  catalogo: { nombre: 'Ficha del catálogo', detalle: 'El producto arriba y sus datos y características abajo.' },
 };
+
+/** Las plantillas de flyer: las que ofrecen la varita y las referencias. */
+export const PLANTILLAS_DE_FLYER = ['vitrina', 'columna', 'banda', 'foto', 'limpio'] as const;
+
+/** La plantilla con la que arranca cada uso que no es flyer. */
+export const PLANTILLA_DEL_USO: Record<Exclude<Uso, 'flyer'>, IdDePlantilla> = { perfil: 'perfil', catalogo: 'catalogo' };
 
 let contador = 0;
 const nuevoId = (prefijo: string) => `${prefijo}-${Date.now().toString(36)}-${(contador++).toString(36)}`;
@@ -303,6 +343,9 @@ const producto = (x: number, y: number, ancho: number, alto: number, marco: stri
 
 const fondo = (estilo: CapaFondo['estilo'], colores: [string, string], velo = 0.55): CapaFondo =>
   ({ id: nuevoId('fondo'), tipo: 'fondo', nombre: 'Fondo', visible: true, estilo, colores, velo });
+
+const fondoDeMarca = (cual: FondoDeMarca, c: ColoresDelFlyer): CapaFondo =>
+  ({ ...fondo('marca', [c.fondo, c.primario]), nombre: 'Fondo de marca', fondoDeMarca: cual });
 
 /** Los textos de contacto y dirección al pie, en pastillas, si el negocio los tiene. */
 function pie(datos: DatosDelFlyer, m: Medidas, y: number, c: { fondo: string; tinta: string }, tamano: number): CapaTexto[] {
@@ -486,17 +529,80 @@ function limpio(datos: DatosDelFlyer, m: Medidas, c: ColoresDelFlyer): Capa[] {
   ];
 }
 
-const ARMAR: Record<IdDePlantilla, (datos: DatosDelFlyer, m: Medidas, c: ColoresDelFlyer) => Capa[]> = { vitrina, columna, banda, foto, limpio };
+/** La imagen de perfil: igual que la cuadrada del catálogo, pero cada parte es una capa. */
+function perfil(datos: DatosDelFlyer, m: Medidas, c: ColoresDelFlyer, cual: FondoDeMarca): Capa[] {
+  const { W, arriba, abajo } = m;
+  const alto = abajo - arriba;
+  const margen = W * 0.07;
+  const diseno = disenoDeRecorte(cual, datos.marca);
+  const tinta = diseno.textoDeAbajo;
+  const [pastilla, sobrePastilla] = cual === 'color' ? [c.primario, c.sobrePrimario] : [c.acento, c.sobreAcento];
+  const tituloTam = Math.min(W * 0.06, tamanoDeTitulo(datos.producto.nombre, W * 0.56, W * 0.06));
+  return [
+    fondoDeMarca(cual, c),
+    producto(W * 0.1, arriba + alto * 0.07, W * 0.8, alto * 0.66),
+    { ...logo(W - margen - W * 0.11, arriba + alto * 0.04, W * 0.11, datos), visible: false },
+    ...redes(datos, margen, arriba + alto * 0.05, W * 0.038, tinta, diseno.colorDeAbajo).map((r) => ({ ...r, visible: false })),
+    texto(datos, 'titulo', 'Nombre del producto', datos.producto.nombre, {
+      x: margen, y: abajo - alto * 0.05 - tituloTam * 2.3, ancho: W * 0.56, tamano: tituloTam, color: tinta, peso: 700,
+    }),
+    texto(datos, 'precio', 'Precio', textoDePrecio(datos), {
+      x: W * 0.64, y: abajo - alto * 0.05 - W * 0.075, ancho: W * 0.29, tamano: datos.producto.precio === null ? W * 0.034 : W * 0.05, color: sobrePastilla, pastilla, alinear: 'right',
+    }),
+  ];
+}
+
+/** La ficha del catálogo: el producto arriba, sobre el fondo de la marca, y sus datos abajo. */
+function catalogo(datos: DatosDelFlyer, m: Medidas, c: ColoresDelFlyer, cual: FondoDeMarca): Capa[] {
+  const { W, H, arriba, abajo } = m;
+  const alto = abajo - arriba;
+  const margen = W * 0.07;
+  const yPanel = arriba + alto * 0.58;
+  const tituloTam = tamanoDeTitulo(datos.producto.nombre, W - margen * 2, W * 0.075);
+  const capas: Capa[] = [
+    fondoDeMarca(cual, c),
+    forma('rectangulo', 0, yPanel, W, H - yPanel, c.fondo, 1, 'Panel de datos'),
+    forma('rectangulo', margen, yPanel, W * 0.16, W * 0.012, c.acento, 1, 'Línea de acento'),
+    logo(margen, arriba + alto * 0.03, W * 0.1, datos),
+    texto(datos, 'negocio', 'Nombre del negocio', datos.negocio.nombre, {
+      x: margen + W * 0.12, y: arriba + alto * 0.03 + W * 0.03, ancho: W * 0.5, tamano: W * 0.032, color: disenoDeRecorte(cual, datos.marca).textoDeAbajo,
+    }),
+    producto(W * 0.12, arriba + alto * 0.1, W * 0.76, yPanel - (arriba + alto * 0.1) - alto * 0.02),
+  ];
+  if (datos.producto.categoria?.trim()) {
+    capas.push(texto(datos, 'etiqueta', 'Sección', datos.producto.categoria.trim(), {
+      x: W - margen - W * 0.34, y: arriba + alto * 0.035 + W * 0.02, ancho: W * 0.34, tamano: W * 0.026, color: c.sobrePrimario, pastilla: c.primario, alinear: 'right', mayusculas: true, peso: 700,
+    }));
+  }
+  capas.push(texto(datos, 'titulo', 'Nombre del producto', datos.producto.nombre, {
+    x: margen, y: yPanel + alto * 0.035, ancho: W - margen * 2, tamano: tituloTam, color: c.sobreFondo,
+  }));
+  const yDetalles = yPanel + alto * 0.035 + tituloTam * 2.4;
+  if (datos.producto.caracteristicas.length > 0) {
+    capas.push(texto(datos, 'detalles', 'Características', detalles(datos), {
+      x: margen, y: yDetalles, ancho: W * 0.56, tamano: W * 0.03, color: c.sobreFondo, peso: 400,
+    }));
+  }
+  capas.push(
+    texto(datos, 'precio', 'Precio', textoDePrecio(datos), {
+      x: W * 0.62, y: yDetalles, ancho: W * 0.31, tamano: datos.producto.precio === null ? W * 0.038 : W * 0.06, color: c.sobreAcento, pastilla: c.acento, alinear: 'right',
+    }),
+    ...pie(datos, m, abajo - alto * 0.08, { fondo: c.primario, tinta: c.sobrePrimario }, W * 0.028),
+  );
+  return capas;
+}
+
+const ARMAR: Record<IdDePlantilla, (datos: DatosDelFlyer, m: Medidas, c: ColoresDelFlyer, cual: FondoDeMarca) => Capa[]> = { vitrina, columna, banda, foto, limpio, perfil, catalogo };
 
 /**
  * Un diseño nuevo, con todos los datos del negocio y del producto puestos. Con
  * conFondo (la imagen todavía tiene su fondo), el producto va enmarcado como
  * una foto en vez de flotar con sombra.
  */
-export function armarDiseno(plantilla: IdDePlantilla, formato: FormatoDeFlyer, datos: DatosDelFlyer, opciones: { conFondo?: boolean } = {}): DisenoDeFlyer {
+export function armarDiseno(plantilla: IdDePlantilla, formato: FormatoDeFlyer, datos: DatosDelFlyer, opciones: { conFondo?: boolean; fondoDeMarca?: FondoDeMarca } = {}): DisenoDeFlyer {
   const c = coloresDelFlyer(datos.marca);
   const m = medidas(formato);
-  let capas = ARMAR[plantilla](datos, m, c);
+  let capas = ARMAR[plantilla](datos, m, c, opciones.fondoDeMarca ?? 'formas');
   if (opciones.conFondo) capas = capas.map((capa) => (capa.tipo === 'producto' && !capa.marco ? { ...capa, marco: c.fondo, sombra: false } : capa));
   const caja = capas.find((capa): capa is CapaProducto => capa.tipo === 'producto');
   if (datos.producto.ilustrativa) {
@@ -508,8 +614,17 @@ export function armarDiseno(plantilla: IdDePlantilla, formato: FormatoDeFlyer, d
       x, y, ancho, tamano: m.W * 0.02, color: '#FFFFFF', pastilla: 'rgba(0,0,0,0.62)', alinear: 'right', peso: 600, fuente: datos.marca.tipografias.cuerpo,
     }));
   }
-  return { version: 1, formato, plantilla, capas: capas.map(redondear) };
+  const uso: Uso = plantilla === 'perfil' ? 'perfil' : plantilla === 'catalogo' ? 'catalogo' : 'flyer';
+  return { version: 1, formato, plantilla, ...(uso === 'flyer' ? {} : { uso }), capas: capas.map(redondear) };
 }
+
+/** El diseño con el que arranca un uso que no es flyer. */
+export function disenoDelUso(uso: Exclude<Uso, 'flyer'>, datos: DatosDelFlyer, opciones: { conFondo?: boolean; fondoDeMarca?: FondoDeMarca } = {}): DisenoDeFlyer {
+  return armarDiseno(PLANTILLA_DEL_USO[uso], FORMATO_DEL_USO[uso], datos, opciones);
+}
+
+/** Para qué sale un diseño (los guardados antes de los usos son flyers). */
+export const usoDe = (diseno: Pick<DisenoDeFlyer, 'uso'>): Uso => diseno.uso ?? 'flyer';
 
 /** Las medidas en enteros, para que el diseño guardado sea corto y se compare fácil. */
 function redondear<T extends Capa>(capa: T): T {
@@ -534,13 +649,13 @@ export interface Sugerencia {
  * imagen todavía tiene su fondo, primero va el diseño que la usa completa.
  */
 export function sugerirDisenos(forma: FormaDelProducto, formato: FormatoDeFlyer, datos: DatosDelFlyer, opciones: { conFondo: boolean }): Sugerencia[] {
-  const orden: Record<FormaDelProducto, IdDePlantilla[]> = {
+  const orden: Record<FormaDelProducto, (typeof PLANTILLAS_DE_FLYER)[number][]> = {
     vertical: ['columna', 'vitrina', 'limpio'],
     horizontal: ['banda', 'vitrina', 'limpio'],
     cuadrado: ['vitrina', 'limpio', 'columna'],
   };
   const lista = opciones.conFondo ? ['foto' as const, ...orden[forma].filter((p) => p !== 'limpio').slice(0, 1), 'limpio' as const] : orden[forma];
-  const motivos: Record<IdDePlantilla, string> = {
+  const motivos: Record<(typeof PLANTILLAS_DE_FLYER)[number], string> = {
     columna: 'Tu producto es alto: a un lado luce entero y deja espacio para los datos.',
     banda: 'Tu producto es ancho: a lo largo se ve grande y el precio va en la franja.',
     vitrina: forma === 'cuadrado' ? 'Tu producto es parejo: al centro llama la atención.' : 'El producto al centro, como en una vitrina.',
@@ -627,6 +742,26 @@ export function quitarCapa(diseno: DisenoDeFlyer, id: string): DisenoDeFlyer {
   return { ...diseno, capas: diseno.capas.filter((c) => c.id !== id || c.tipo === 'fondo') };
 }
 
+/** El fondo de marca que usa el diseño, si su fondo es uno de ellos. */
+export function fondoDeMarcaDe(diseno: Pick<DisenoDeFlyer, 'capas'>): FondoDeMarca | undefined {
+  const capa = diseno.capas.find((c): c is CapaFondo => c.tipo === 'fondo');
+  return capa?.estilo === 'marca' ? capa.fondoDeMarca : undefined;
+}
+
+/**
+ * Deja el logo a la vista. Si el diseño no tenía capa de logo (el negocio no
+ * tenía uno), la pone donde la pone su plantilla, sin tocar lo demás.
+ */
+export function asegurarLogo(diseno: DisenoDeFlyer, datos: DatosDelFlyer): DisenoDeFlyer {
+  const actual = diseno.capas.find((c) => c.tipo === 'logo');
+  if (actual) return actual.visible ? diseno : cambiarCapa(diseno, actual.id, { visible: true });
+  const conLogo = armarDiseno(diseno.plantilla, diseno.formato, { ...datos, negocio: { ...datos.negocio, tieneLogo: true } });
+  const logo = conLogo.capas.find((c) => c.tipo === 'logo');
+  if (!logo) return diseno;
+  const id = diseno.capas.some((c) => c.id === logo.id) ? `${logo.id}-${diseno.capas.length}` : logo.id;
+  return { ...diseno, capas: [...diseno.capas, { ...logo, id, visible: true }] };
+}
+
 /** Un texto nuevo al centro, con la fuente del cuerpo de la marca. */
 export function agregarTexto(diseno: DisenoDeFlyer, datos: Pick<DatosDelFlyer, 'marca'>, valor = 'Tu texto'): { diseno: DisenoDeFlyer; id: string } {
   const { ancho: W, alto: H } = MEDIDA_DE_FLYER[diseno.formato];
@@ -679,7 +814,7 @@ export function textosDeLosDatos(datos: DatosDelFlyer): Partial<Record<RolDeText
  * actualizan, y los que faltan (por ejemplo, la dirección que el dueño acaba
  * de agregar) se suman donde los pone la plantilla.
  */
-export function ponerDatos(diseno: DisenoDeFlyer, datos: DatosDelFlyer, opciones: { conFondo?: boolean } = {}): DisenoDeFlyer {
+export function ponerDatos(diseno: DisenoDeFlyer, datos: DatosDelFlyer, opciones: { conFondo?: boolean; fondoDeMarca?: FondoDeMarca } = {}): DisenoDeFlyer {
   const valores = textosDeLosDatos(datos);
   let capas = diseno.capas.map((c) => (c.tipo === 'texto' && valores[c.rol] !== undefined ? { ...c, texto: valores[c.rol]! } : c));
   const nuevos = textosDe(armarDiseno(diseno.plantilla, diseno.formato, datos, opciones).capas);
@@ -696,8 +831,9 @@ const textosDe = (capas: Capa[]) => capas.filter((c): c is CapaTexto => c.tipo =
 // ---------------------------------------------------------------------------
 // Guardar el diseño en el navegador
 
-export function claveDeFlyer(negocioId: string, productoId: string): string {
-  return `crearticulo:flyer:${negocioId}:${productoId}`;
+/** Dónde se guarda cada diseño en el navegador. El flyer conserva la clave de siempre. */
+export function claveDeFlyer(negocioId: string, productoId: string, uso: Uso = 'flyer'): string {
+  return `crearticulo:${uso === 'flyer' ? 'flyer' : uso}:${negocioId}:${productoId}`;
 }
 
 /** Lee un diseño guardado; si está dañado o es de otra versión, null. */
@@ -707,6 +843,7 @@ export function leerDiseno(texto: string | null): DisenoDeFlyer | null {
     const valor = JSON.parse(texto) as Partial<DisenoDeFlyer>;
     if (valor.version !== 1 || !FORMATOS_DE_FLYER.includes(valor.formato as FormatoDeFlyer) || !PLANTILLAS.includes(valor.plantilla as IdDePlantilla)) return null;
     if (!Array.isArray(valor.capas) || !valor.capas.some((c) => c?.tipo === 'fondo')) return null;
+    if (valor.uso !== undefined && !USOS.includes(valor.uso)) return null;
     return valor as DisenoDeFlyer;
   } catch {
     return null;

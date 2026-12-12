@@ -7,7 +7,7 @@ import { idDePanel, idDePestana, Pestanas, type Pestana } from '../componentes/P
 import { Girando } from '../componentes/ui.tsx';
 import { useTipografias } from '../plantillas/Marca.tsx';
 import { CabeceraDeMarca, FranjaDePaleta } from '../plantillas/Fichas.tsx';
-import { conFotosDeLaMarca, SITUACION_VACIA, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
+import { conFotosDeLaMarca, SITUACION_VACIA, type EtiquetaDeProducto, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
 import { Catalogo } from './Catalogo.tsx';
 import { Imagenes } from './Imagenes.tsx';
 import { VistaMarca } from './VistaMarca.tsx';
@@ -85,11 +85,18 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   // US-CRE-21: donde el dueño aprobó una foto de la marca, se diseña y se exporta con ella.
   // US-CRE-17: los productos que el dueño quitó del catálogo después de armarlo.
   const [retirados, setRetirados] = useState(() => new Set((guardado.retirados ?? []).map((p) => p.id)));
+  // El orden y las etiquetas (precio e insignia) que el dueño cambia en el catálogo.
+  const [orden, setOrden] = useState<string[] | null>(null);
+  const [etiquetas, setEtiquetas] = useState<Record<string, EtiquetaDeProducto>>({});
   const negocio = useMemo(() => {
-    const todos = [...guardado.productos, ...(guardado.retirados ?? [])];
+    const posicion = new Map((orden ?? []).map((id, i) => [id, i]));
+    const todos = [...guardado.productos, ...(guardado.retirados ?? [])]
+      .map((p, i) => ({ p: etiquetas[p.id] ? { ...p, ...etiquetas[p.id] } : p, i }))
+      .sort((x, y) => (posicion.get(x.p.id) ?? 1000 + x.i) - (posicion.get(y.p.id) ?? 1000 + y.i))
+      .map(({ p }) => p);
     const activos = { ...guardado, productos: todos.filter((p) => !retirados.has(p.id)) };
     return { ...conFotosDeLaMarca(activos, situacion), retirados: todos.filter((p) => retirados.has(p.id)), logo_url: logoUrl, redes };
-  }, [guardado, situacion, logoUrl, redes, retirados]);
+  }, [guardado, situacion, logoUrl, redes, retirados, orden, etiquetas]);
   async function cambiarEstadoDeProducto(productoId: string, estado: 'activo' | 'retirado') {
     await servicio.cambiarEstadoDeProducto(negocio.id, productoId, estado);
     setRetirados((antes) => {
@@ -98,6 +105,14 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       else despues.delete(productoId);
       return despues;
     });
+  }
+  async function ordenarProductos(ids: string[]) {
+    await servicio.ordenarProductos(negocio.id, ids);
+    setOrden(ids);
+  }
+  async function editarEtiqueta(productoId: string, etiqueta: EtiquetaDeProducto) {
+    await servicio.editarEtiqueta(negocio.id, productoId, etiqueta);
+    setEtiquetas((antes) => ({ ...antes, [productoId]: etiqueta }));
   }
   useEffect(() => servicio.observar(negocio.id, setSituacion), [servicio, negocio.id]);
 
@@ -221,7 +236,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
                 <span>Ahora ordenamos tus productos en secciones y escribimos sus fichas.</span>
               </p>
             )}
-            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} />
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} />
           </div>
         )}
 

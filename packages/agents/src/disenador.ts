@@ -87,9 +87,14 @@ export type ResumenDePreferencias = z.infer<typeof ResumenDePreferencias>;
  * - estudio: luz suave al centro, como una foto de estudio;
  * - superficie: el producto apoyado sobre una franja de color, como en una repisa;
  * - degradado: del color principal al secundario de la marca;
- * - color: un solo color, el de acento.
+ * - color: un solo color, el de acento;
+ * - formas: luz cálida al centro con círculos, puntos y ondas;
+ * - podio: el producto parado sobre un podio de la marca;
+ * - foco: un escenario oscuro con un foco de luz;
+ * - geometrico: triángulos y franjas en los colores de la marca;
+ * - textura: un color suave con una trama fina de puntos.
  */
-export const FONDOS_DE_RECORTE = ['estudio', 'superficie', 'degradado', 'color'] as const;
+export const FONDOS_DE_RECORTE = ['estudio', 'superficie', 'degradado', 'color', 'formas', 'podio', 'foco', 'geometrico', 'textura'] as const;
 export type FondoDeRecorte = (typeof FONDOS_DE_RECORTE)[number];
 
 export const NOMBRE_DE_FONDO: Record<FondoDeRecorte, string> = {
@@ -97,6 +102,11 @@ export const NOMBRE_DE_FONDO: Record<FondoDeRecorte, string> = {
   superficie: 'Repisa',
   degradado: 'Degradado',
   color: 'Color de acento',
+  formas: 'Formas',
+  podio: 'Podio',
+  foco: 'Foco de luz',
+  geometrico: 'Geométrico',
+  textura: 'Textura',
 };
 
 /** modelo: el recorte con inteligencia artificial en el navegador; rapido: por el color del fondo de la foto. */

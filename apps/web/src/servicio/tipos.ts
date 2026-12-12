@@ -13,7 +13,18 @@ export interface ProductoGuardado {
   marca_modelo?: string | null;
   /** US-CRE-16: la foto no la tomó el dueño (es la de la marca): las piezas dicen "Imagen ilustrativa". */
   foto_ilustrativa?: boolean;
+  /** Un aviso corto que el dueño pone en la tarjeta del catálogo, como "Nuevo" u "Oferta". */
+  insignia?: string | null;
 }
+
+/** Lo que el dueño cambia en la etiqueta de un producto en el catálogo (el nombre va por la ficha). */
+export interface EtiquetaDeProducto {
+  precio: number | null;
+  insignia: string | null;
+}
+
+/** Largo máximo de la insignia: cabe en la tarjeta del mosaico en el celular. */
+export const LARGO_DE_INSIGNIA = 24;
 
 export interface NegocioGuardado {
   id: string;
@@ -145,6 +156,10 @@ export interface Servicio extends Acceso {
   guardarRedes(negocioId: string, redes: RedesSociales): Promise<RedesSociales>;
   /** US-CRE-17: quita un producto del catálogo ('retirado') o lo vuelve a agregar ('activo'). No borra su ficha ni sus imágenes. */
   cambiarEstadoDeProducto(negocioId: string, productoId: string, estado: 'activo' | 'retirado'): Promise<void>;
+  /** El orden de los productos en el catálogo, en las descargas y en el PDF: todos los ids, en el orden nuevo. */
+  ordenarProductos(negocioId: string, productoIds: string[]): Promise<void>;
+  /** Cambia el precio y la insignia de un producto. */
+  editarEtiqueta(negocioId: string, productoId: string, etiqueta: EtiquetaDeProducto): Promise<void>;
   /** US-CRE-12: avisa cada vez que cambia el avance o llega una marca. Devuelve cómo dejar de escuchar. */
   observar(negocioId: string, alCambiar: (situacion: Situacion) => void): () => void;
   /** Intenta de nuevo lo que falló, sin empezar desde cero. */

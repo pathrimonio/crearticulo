@@ -28,7 +28,7 @@ import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/form
 import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
 import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
-import { MEDIDA_DE_FLYER } from '../flyer/diseno.ts';
+import { MEDIDA_DE_FLYER, NOMBRE_DE_USO } from '../flyer/diseno.ts';
 import { ExportarParaRedes } from './ExportarParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
 import { RevisionDelCatalogo } from './Revision.tsx';
@@ -363,13 +363,15 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
             fotoUrl: guardado?.foto_url ?? null, ilustrativa: guardado?.foto_ilustrativa,
             recorteUrl: pieza?.composicion.recorte ? pieza.recorte_url ?? null : null,
             escenaUrl: pieza?.escena_url ?? null,
+            fondoDeMarca: pieza?.composicion.recorte?.fondo ?? null,
+            categoria: p.seccion || null,
           };
         })}
         metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
         ocupado={ocupado}
         alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
-        alDescargar={(p, formato, armar) => void descargar(`flyer-${p.id}-${formato}`, 'jpg',
-          nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} flyer ${MEDIDA_DE_FLYER[formato].nombre}`),
+        alDescargar={(p, formato, armar, uso) => void descargar(`${uso}-${p.id}-${formato}`, 'jpg',
+          nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} ${NOMBRE_DE_USO[uso]} ${MEDIDA_DE_FLYER[formato].nombre}`),
           async () => ({ bytes: await armar(), sinFoto: 0 }))}
       />
 

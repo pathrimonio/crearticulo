@@ -1,5 +1,6 @@
 import type { Composicion, FondoDeRecorte, PosicionDeRecorte, PropuestaMarca } from '@crearticulo/agents';
-import { disenoDeRecorte, estiloDeFoto, formatearPrecio, lineaDelDegradado, recorteDeFoto, variablesDeMarca } from '@crearticulo/templates';
+import { disenoDeRecorte, estiloDeFoto, formatearPrecio, recorteDeFoto, variablesDeMarca } from '@crearticulo/templates';
+import { pintarAdornos, pintarCapaDeFondo } from './fondoDeMarca.ts';
 import type { ProductoGuardado } from '../servicio/tipos.ts';
 import { CAJA_DEL_RECORTE, SOMBRA_DE_ESCENA } from './Recortado.tsx';
 
@@ -64,30 +65,9 @@ function aBlob(lienzo: HTMLCanvasElement): Promise<Blob> {
 
 /** El fondo de marca de un producto recortado, igual que su CSS (ver disenoDeRecorte). */
 function pintarFondoDeRecorte(ctx: CanvasRenderingContext2D, lado: number, fondo: FondoDeRecorte, marca: Pick<PropuestaMarca, 'paleta'>) {
-  const { capa } = disenoDeRecorte(fondo, marca);
-  if (capa.tipo === 'solido') {
-    ctx.fillStyle = capa.color;
-  } else if (capa.tipo === 'radial') {
-    const [cx, cy] = [lado * 0.5, lado * 0.42];
-    const radio = Math.hypot(Math.max(cx, lado - cx), Math.max(cy, lado - cy));
-    const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, radio);
-    g.addColorStop(0, capa.centro);
-    g.addColorStop(1, capa.borde);
-    ctx.fillStyle = g;
-  } else if (capa.tipo === 'lineal') {
-    const { x0, y0, x1, y1 } = lineaDelDegradado(lado, lado);
-    const g = ctx.createLinearGradient(x0, y0, x1, y1);
-    g.addColorStop(0, capa.desde);
-    g.addColorStop(1, capa.hasta);
-    ctx.fillStyle = g;
-  } else {
-    ctx.fillStyle = capa.pared;
-    ctx.fillRect(0, 0, lado, lado * capa.linea);
-    ctx.fillStyle = capa.piso;
-    ctx.fillRect(0, lado * capa.linea, lado, lado * (1 - capa.linea));
-    return;
-  }
-  ctx.fillRect(0, 0, lado, lado);
+  const { capa, adornos } = disenoDeRecorte(fondo, marca);
+  pintarCapaDeFondo(ctx, lado, capa);
+  pintarAdornos(ctx, lado, adornos);
 }
 
 /** El producto recortado, entero en su caja y apoyado abajo, con una sombra suave. */
