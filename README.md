@@ -59,11 +59,13 @@ Aprobar la marca y guardar los archivos los hace solo la persona, desde el panel
 
 **Cómo instalarlo.** Hace falta Deska 2.9.0 o posterior.
 
-1. Descarga este repositorio (o solo la carpeta `deska-panel/`).
+1. Descarga este repositorio (en GitHub: **Code › Download ZIP**) y descomprímelo. Solo necesitas la carpeta `deska-panel/`.
 2. En Deska abre **Marketplace › Yours › My panels › Create a panel** (Build a panel) y elige **Load a folder**.
 3. Elige la carpeta `deska-panel`, la que tiene `panel.json`. Deska la revisa, la marca como Ready y agrega el panel a tu escritorio.
 4. Deja encendido **Your agents can use this panel's MCP** para que tus agentes puedan usar sus acciones.
 5. Pruébalo: abre una tarea supervisada y pídele al agente *"Lista los paneles que puedes usar y arma mi catálogo en Crearticulo con las fotos de esta carpeta"*. Debe llamar a `panels_connected` y luego a las acciones del panel.
+
+**Antes de enviarlo a Deska.** Saca de 1 a 5 capturas del panel en tu escritorio (PNG, JPEG o WebP, hasta 2 MB y de 320 a 4.096 px por lado) y ponlas en `deska-panel/screenshots/`, al lado de `panel.json`. Luego, en Loaded folders, usa **Submit…** sobre la carpeta. Cada versión nueva sube el número de `version`.
 
 Para revisarlo sin Deska: `node tools/deska-panel/check.mjs` valida `panel.json` con las reglas publicadas de Deska y recorre un catálogo completo con la lógica del panel.
 
