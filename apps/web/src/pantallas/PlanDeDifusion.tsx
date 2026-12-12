@@ -43,7 +43,7 @@ export function PlanDeDifusion({ catalogo, negocio, ocupado, alDescargarHoja, al
     <section aria-label="Plan de difusión" className="space-y-4 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold">Plan de difusión: {plan.length} publicaciones en dos semanas</h3>
+          <h3 className="text-lg font-semibold">Plan de dos semanas: {plan.length} publicaciones</h3>
           <p className="text-sm text-stone-600">Qué publicar cada día, con su texto y sus hashtags. Sin repetir producto en días seguidos.</p>
         </div>
         <label className="etiqueta">Empieza el

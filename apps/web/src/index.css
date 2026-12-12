@@ -179,6 +179,15 @@
     animation: entrar-de-costado 320ms var(--ease-salida);
   }
 }
+/* Con la conversación abierta al costado (escritorio), el panel deja libre su ancho: 26rem más el margen. */
+@media (min-width: 1024px) {
+  .marca-panel {
+    transition: padding-right 320ms var(--ease-salida);
+  }
+  body.con-catalia-al-costado .marca-panel {
+    padding-right: 27.5rem;
+  }
+}
 @keyframes entrar-de-costado {
   from {
     transform: translateX(calc(2rem * var(--m-dist, 1)));

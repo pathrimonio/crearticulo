@@ -1,5 +1,5 @@
 import { Aviso, BarraDeAvance, Boton, clasesDeBoton } from '../componentes/ui.tsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
 import {
   composicionOriginal,
@@ -32,7 +32,10 @@ import { ExportarParaRedes } from './ExportarParaRedes.tsx';
 import { TextosParaRedes } from './TextosParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
 import { RevisionDelCatalogo } from './Revision.tsx';
-import { guardarEntregas, leerEntregas, type EleccionDeEntregas, type Entregable } from '../preferencias.ts';
+import { coloresDeMarca } from '../componentes/MiniaturaDeDiseno.tsx';
+import { EVENTO_VER_CATALOGO, VistaDelCatalogo, type PedidoDeVista } from '../componentes/VistaDelCatalogo.tsx';
+import { type Entregable } from '../preferencias.ts';
+import { useEntregas } from '../useEntregas.ts';
 
 const LADO_EN_PDF = 720;
 
@@ -42,28 +45,6 @@ const IMAGENES: { entregable: Entregable; formato: FormatoDePieza }[] = [
   { entregable: 'historias', formato: 'historia' },
   { entregable: 'fichas', formato: 'ficha' },
 ];
-const EVENTO_ENTREGAS = 'crearticulo:entregas';
-
-/**
- * FIA-9: lo que el dueño eligió recibir. Las dos vistas de descargas están en
- * la misma página; al cambiarlo en una, la otra se entera.
- */
-function useEntregas(negocioId: string): [EleccionDeEntregas, (e: EleccionDeEntregas) => void] {
-  const [eleccion, setEleccion] = useState<EleccionDeEntregas>(() => leerEntregas(negocioId));
-  useEffect(() => {
-    setEleccion(leerEntregas(negocioId));
-    const alCambiar = () => setEleccion(leerEntregas(negocioId));
-    window.addEventListener(EVENTO_ENTREGAS, alCambiar);
-    return () => window.removeEventListener(EVENTO_ENTREGAS, alCambiar);
-  }, [negocioId]);
-  const cambiar = (nueva: EleccionDeEntregas) => {
-    guardarEntregas(negocioId, nueva);
-    setEleccion(leerEntregas(negocioId));
-    window.dispatchEvent(new Event(EVENTO_ENTREGAS));
-  };
-  return [eleccion, cambiar];
-}
-
 const MIME: Record<TipoDeExportacion, string> = {
   pdf: 'application/pdf',
   jpg: 'image/jpeg',
@@ -131,6 +112,15 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [entregas, cambiarEntregas] = useEntregas(negocio.id);
+  // "Visualizar catálogo": se abre desde su botón o desde la conversación con Catalia.
+  const [vistaDelPdf, setVistaDelPdf] = useState<PedidoDeVista | null>(null);
+  const sinFotoDelPdf = useRef(0);
+  useEffect(() => {
+    if (vista !== 'entrega') return;
+    const abrir = (e: Event) => setVistaDelPdf((e as CustomEvent<PedidoDeVista>).detail ?? { empezar: 'diseno' });
+    window.addEventListener(EVENTO_VER_CATALOGO, abrir);
+    return () => window.removeEventListener(EVENTO_VER_CATALOGO, abrir);
+  }, [vista]);
 
   // El aviso de una descarga se va solo, para no tapar la página.
   useEffect(() => {
@@ -229,7 +219,8 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
     }
   }
 
-  const pdf = () => descargar('pdf', 'pdf', nombreDeArchivo(negocio.nombre, 'pdf'), async () => {
+  /** El PDF con el diseño elegido; lo usan la descarga directa y "Visualizar catálogo". */
+  async function armarPdf() {
     const imagenes: Record<string, Uint8Array> = {};
     let sinFoto = 0;
     for (const p of productos) {
@@ -238,8 +229,10 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
       if (sin_foto) sinFoto += 1;
     }
     const porPagina = entregas.paginas === 0 ? null : entregas.paginas;
-    return { bytes: await construirPdf(exportable, { imagenes, logo: await logoEnPng(negocio.logo_url), diseno: entregas.diseno, porPagina }), sinFoto };
-  });
+    return { bytes: await construirPdf(exportable!, { imagenes, logo: await logoEnPng(negocio.logo_url), diseno: entregas.diseno, porPagina }), sinFoto };
+  }
+  const archivoPdf = nombreDeArchivo(negocio.nombre, 'pdf');
+  const pdf = () => descargar('pdf', 'pdf', archivoPdf, armarPdf);
 
   /** Las imágenes elegidas (post, historia, ficha) de cada producto, con los textos, en un .zip. */
   const formatosElegidos = IMAGENES.filter((i) => entregas.entregables.includes(i.entregable)).map((i) => i.formato);
@@ -349,7 +342,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           entregas={entregas}
           alCambiarEntregas={cambiarEntregas}
           estilo={exportable.marca.presentacion?.estilo ?? 'editorial'}
-          alDescargarPdf={() => void pdf()}
+          alVisualizarPdf={() => setVistaDelPdf({ empezar: 'diseno' })}
           alDescargarImagenes={() => void zip()}
           alDescargarExcel={() => void xlsx()}
           alDescargarPlan={(plan) => void imagenesDelPlan(plan)}
@@ -360,6 +353,23 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           buscarFotosParaNuevo={(busqueda) => servicio.buscarFotosParaNuevo(negocio.id, busqueda)}
           crearSeccion={(nombre) => servicio.crearSeccion(negocio.id, nombre)}
           alEditarEtiqueta={alEditarEtiqueta}
+        />
+        <VistaDelCatalogo
+          pedido={vistaDelPdf}
+          alCerrar={() => setVistaDelPdf(null)}
+          eleccion={entregas}
+          alCambiar={cambiarEntregas}
+          rubro={exportable.negocio.rubro}
+          estilo={exportable.marca.presentacion?.estilo ?? 'editorial'}
+          colores={coloresDeMarca(exportable)}
+          archivo={archivoPdf}
+          armar={async () => {
+            const { bytes, sinFoto } = await armarPdf();
+            sinFotoDelPdf.current = sinFoto;
+            return new Blob([bytes as BlobPart], { type: MIME.pdf });
+          }}
+          alDescargar={(blob) => descargar('pdf', 'pdf', archivoPdf, async () => ({ bytes: blob, sinFoto: sinFotoDelPdf.current }))}
+          descargando={ocupado === 'pdf'}
         />
         {avisos}
       </>
