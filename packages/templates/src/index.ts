@@ -8,6 +8,7 @@ import {
 } from '@crearticulo/agents';
 
 export * from './contacto.ts';
+export * from './disenos.ts';
 
 /**
  * Variables CSS de una marca. Todas las plantillas (vista previa, páginas del
