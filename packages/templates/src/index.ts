@@ -197,25 +197,39 @@ export function mezclar(a: string, b: string, t: number): string {
   return `#${mezcla.map((v) => v.toString(16).padStart(2, '0')).join('')}`.toUpperCase();
 }
 
-export type FondoDeRecortePlantilla = 'estudio' | 'superficie' | 'degradado' | 'color';
+export type FondoDeRecortePlantilla = 'estudio' | 'superficie' | 'degradado' | 'color' | 'formas' | 'podio' | 'foco' | 'geometrico' | 'textura';
 
 /**
  * Cómo se pinta el fondo de un producto recortado. La pantalla lo pinta con
  * CSS y los JPG y el PDF con un lienzo, desde esta misma descripción.
- * - radial: luz al centro (50 %, 42 %) que se apaga hacia la esquina más lejana;
+ * - radial: luz en "en" (por defecto 50 %, 42 %) que se apaga hacia la esquina más lejana;
  * - lineal: de arriba a la izquierda hacia abajo a la derecha (160 grados);
  * - superficie: una pared y una repisa que empieza en "linea" (0 arriba, 1 abajo);
  * - solido: un color.
  */
 export type CapaDeFondo =
   | { tipo: 'solido'; color: string }
-  | { tipo: 'radial'; centro: string; borde: string }
+  | { tipo: 'radial'; centro: string; borde: string; en?: { x: number; y: number } }
   | { tipo: 'lineal'; desde: string; hasta: string }
   | { tipo: 'superficie'; pared: string; piso: string; linea: number };
 
+/**
+ * Un adorno encima del fondo, en fracciones del cuadrado (0 arriba o a la
+ * izquierda, 1 abajo o a la derecha). Se dibuja igual en CSS (como SVG) y en
+ * el lienzo.
+ */
+export type AdornoDeFondo =
+  | { tipo: 'circulo'; cx: number; cy: number; r: number; color: string; opacidad: number }
+  | { tipo: 'elipse'; cx: number; cy: number; rx: number; ry: number; color: string; opacidad: number }
+  | { tipo: 'poligono'; puntos: [number, number][]; color: string; opacidad: number }
+  | { tipo: 'puntos'; x: number; y: number; columnas: number; filas: number; paso: number; r: number; color: string; opacidad: number }
+  | { tipo: 'ondas'; x: number; y: number; ancho: number; lineas: number; separacion: number; alto: number; grosor: number; color: string; opacidad: number };
+
 export interface DisenoDeRecorte {
   capa: CapaDeFondo;
-  /** El mismo fondo como valor de background de CSS. */
+  /** Los adornos encima del fondo, de abajo hacia arriba. */
+  adornos: AdornoDeFondo[];
+  /** El mismo fondo, con sus adornos, como valor de background de CSS. */
   css: string;
   /** El color de la parte de abajo, donde van el nombre y el precio. */
   colorDeAbajo: string;
@@ -229,14 +243,52 @@ export interface DisenoDeRecorte {
 export const ANGULO_DEL_DEGRADADO = 160;
 /** Dónde empieza la repisa en el fondo "superficie". */
 export const LINEA_DE_REPISA = 0.7;
+/** Dónde se apoya el producto recortado (el pie de su cuadro), para el podio y el foco. */
+export const APOYO_DEL_RECORTE = 0.73;
+
+/** El trazo de las ondas, en las mismas unidades que el adorno (fracciones o píxeles). */
+export function trazoDeOnda(x: number, y: number, ancho: number, alto: number): string {
+  const tramos = 3;
+  const paso = ancho / tramos;
+  let d = `M ${x} ${y}`;
+  for (let i = 0; i < tramos; i++) {
+    const x0 = x + i * paso;
+    d += ` Q ${x0 + paso / 4} ${y - alto} ${x0 + paso / 2} ${y} T ${x0 + paso} ${y}`;
+  }
+  return d;
+}
+
+const n = (v: number) => Math.round(v * 10000) / 100;
+
+/** Los adornos como un SVG de 100 × 100, para ponerlos encima del fondo en CSS. */
+export function svgDeAdornos(adornos: AdornoDeFondo[]): string {
+  const partes = adornos.map((a) => {
+    if (a.tipo === 'circulo') return `<circle cx="${n(a.cx)}" cy="${n(a.cy)}" r="${n(a.r)}" fill="${a.color}" fill-opacity="${a.opacidad}"/>`;
+    if (a.tipo === 'elipse') return `<ellipse cx="${n(a.cx)}" cy="${n(a.cy)}" rx="${n(a.rx)}" ry="${n(a.ry)}" fill="${a.color}" fill-opacity="${a.opacidad}"/>`;
+    if (a.tipo === 'poligono') return `<polygon points="${a.puntos.map(([x, y]) => `${n(x)},${n(y)}`).join(' ')}" fill="${a.color}" fill-opacity="${a.opacidad}"/>`;
+    if (a.tipo === 'puntos') {
+      const circulos: string[] = [];
+      for (let f = 0; f < a.filas; f++) for (let c = 0; c < a.columnas; c++) {
+        circulos.push(`<circle cx="${n(a.x + c * a.paso)}" cy="${n(a.y + f * a.paso)}" r="${n(a.r)}"/>`);
+      }
+      return `<g fill="${a.color}" fill-opacity="${a.opacidad}">${circulos.join('')}</g>`;
+    }
+    const lineas: string[] = [];
+    for (let i = 0; i < a.lineas; i++) lineas.push(`<path d="${trazoDeOnda(n(a.x), n(a.y + i * a.separacion), n(a.ancho), n(a.alto))}"/>`);
+    return `<g fill="none" stroke="${a.color}" stroke-opacity="${a.opacidad}" stroke-width="${n(a.grosor)}" stroke-linecap="round">${lineas.join('')}</g>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">${partes.join('')}</svg>`;
+}
 
 export function disenoDeRecorte(fondo: FondoDeRecortePlantilla, marca: Pick<PropuestaMarca, 'paleta'>): DisenoDeRecorte {
   const base = colorPorRol(marca, 'fondo') ?? '#FFFFFF';
   const primario = colorPorRol(marca, 'primario') ?? textoLegibleSobre(base);
   const secundario = colorPorRol(marca, 'secundario') ?? mezclar(base, primario, 0.15);
   const acento = colorPorRol(marca, 'acento') ?? primario;
+  const texto = colorPorRol(marca, 'texto') ?? textoLegibleSobre(base);
   let capa: CapaDeFondo;
   let abajo: string;
+  let adornos: AdornoDeFondo[] = [];
   if (fondo === 'estudio') {
     const centro = mezclar(base, '#FFFFFF', 0.55);
     const borde = mezclar(secundario, base, 0.35);
@@ -249,20 +301,77 @@ export function disenoDeRecorte(fondo: FondoDeRecortePlantilla, marca: Pick<Prop
   } else if (fondo === 'degradado') {
     capa = { tipo: 'lineal', desde: mezclar(secundario, '#FFFFFF', 0.15), hasta: primario };
     abajo = mezclar(capa.desde, primario, 0.85);
+  } else if (fondo === 'formas') {
+    // Luz cálida al centro, círculos grandes en las esquinas, puntos y ondas.
+    const centro = mezclar(acento, '#FFFFFF', 0.3);
+    capa = { tipo: 'radial', centro, borde: primario };
+    abajo = mezclar(centro, primario, 0.85);
+    const trazo = textoLegibleSobre(mezclar(centro, primario, 0.4));
+    adornos = [
+      { tipo: 'circulo', cx: 0.04, cy: 0.86, r: 0.26, color: secundario, opacidad: 0.4 },
+      { tipo: 'circulo', cx: 0.97, cy: 0.78, r: 0.36, color: acento, opacidad: 0.35 },
+      { tipo: 'puntos', x: 0.075, y: 0.37, columnas: 5, filas: 3, paso: 0.033, r: 0.0055, color: trazo, opacidad: 0.5 },
+      { tipo: 'ondas', x: 0.77, y: 0.68, ancho: 0.17, lineas: 3, separacion: 0.024, alto: 0.012, grosor: 0.005, color: trazo, opacidad: 0.65 },
+    ];
+  } else if (fondo === 'podio') {
+    // El producto parado sobre un podio de la marca, con luz suave detrás.
+    const centro = mezclar(base, '#FFFFFF', 0.5);
+    capa = { tipo: 'radial', centro, borde: mezclar(secundario, base, 0.3), en: { x: 0.5, y: 0.35 } };
+    const cara = mezclar(primario, '#000000', 0.08);
+    const tapa = mezclar(primario, '#FFFFFF', 0.28);
+    abajo = cara;
+    adornos = [
+      { tipo: 'poligono', puntos: [[0.16, APOYO_DEL_RECORTE], [0.84, APOYO_DEL_RECORTE], [0.84, 1], [0.16, 1]], color: cara, opacidad: 1 },
+      { tipo: 'elipse', cx: 0.5, cy: APOYO_DEL_RECORTE, rx: 0.34, ry: 0.055, color: tapa, opacidad: 1 },
+      { tipo: 'circulo', cx: 0.86, cy: 0.16, r: 0.09, color: acento, opacidad: 0.35 },
+    ];
+  } else if (fondo === 'foco') {
+    // Un escenario oscuro con un foco de luz que cae sobre el producto.
+    const oscuro = mezclar(texto, '#000000', 0.35);
+    const luz = mezclar(oscuro, mezclar(acento, '#FFFFFF', 0.5), 0.55);
+    capa = { tipo: 'radial', centro: luz, borde: oscuro, en: { x: 0.5, y: 0.45 } };
+    abajo = oscuro;
+    adornos = [
+      { tipo: 'poligono', puntos: [[0.42, 0], [0.58, 0], [0.86, APOYO_DEL_RECORTE], [0.14, APOYO_DEL_RECORTE]], color: '#FFFFFF', opacidad: 0.1 },
+      { tipo: 'elipse', cx: 0.5, cy: APOYO_DEL_RECORTE, rx: 0.36, ry: 0.05, color: '#FFFFFF', opacidad: 0.18 },
+    ];
+  } else if (fondo === 'geometrico') {
+    // Triángulos y una franja inclinada en los colores de la marca.
+    const fondoClaro = mezclar(base, '#FFFFFF', 0.4);
+    capa = { tipo: 'solido', color: fondoClaro };
+    abajo = fondoClaro;
+    adornos = [
+      { tipo: 'poligono', puntos: [[0, 0], [0.34, 0], [0, 0.3]], color: acento, opacidad: 0.9 },
+      { tipo: 'poligono', puntos: [[1, 0.2], [1, 0.62], [0.68, 0.62]], color: primario, opacidad: 0.85 },
+      { tipo: 'poligono', puntos: [[0, 0.56], [0.12, 0.5], [0.12, 0.66], [0, 0.72]], color: secundario, opacidad: 0.7 },
+      { tipo: 'poligono', puntos: [[0.62, 0.06], [0.7, 0.06], [0.6, 0.2], [0.52, 0.2]], color: secundario, opacidad: 0.6 },
+    ];
+  } else if (fondo === 'textura') {
+    // Un color suave con una trama fina de puntos.
+    const suave = mezclar(base, secundario, 0.22);
+    capa = { tipo: 'lineal', desde: mezclar(suave, '#FFFFFF', 0.35), hasta: suave };
+    abajo = suave;
+    const trama = textoLegibleSobre(suave);
+    adornos = [{ tipo: 'puntos', x: 0.03, y: 0.03, columnas: 24, filas: 24, paso: 0.041, r: 0.0035, color: trama, opacidad: 0.09 }];
   } else {
     capa = { tipo: 'solido', color: acento };
     abajo = acento;
   }
-  const css = capa.tipo === 'solido'
+  const en = capa.tipo === 'radial' ? capa.en ?? { x: 0.5, y: 0.42 } : null;
+  const fondoCss = capa.tipo === 'solido'
     ? capa.color
     : capa.tipo === 'radial'
-      ? `radial-gradient(circle farthest-corner at 50% 42%, ${capa.centro} 0%, ${capa.borde} 100%)`
+      ? `radial-gradient(circle farthest-corner at ${en!.x * 100}% ${en!.y * 100}%, ${capa.centro} 0%, ${capa.borde} 100%)`
       : capa.tipo === 'lineal'
         ? `linear-gradient(${ANGULO_DEL_DEGRADADO}deg, ${capa.desde} 0%, ${capa.hasta} 100%)`
         : `linear-gradient(to bottom, ${capa.pared} 0%, ${capa.pared} ${capa.linea * 100}%, ${capa.piso} ${capa.linea * 100}%, ${capa.piso} 100%)`;
+  const css = adornos.length
+    ? `url("data:image/svg+xml,${encodeURIComponent(svgDeAdornos(adornos))}") center / cover no-repeat, ${fondoCss}`
+    : fondoCss;
   const textoDeAbajo = textoLegibleSobre(abajo);
   return {
     capa,
+    adornos,
     css,
     colorDeAbajo: abajo,
     textoDeAbajo,

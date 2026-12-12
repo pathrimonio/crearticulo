@@ -361,6 +361,67 @@ test('El sitio ocupa la pantalla de lado a lado', async ({ page }) => {
   await capturar(page, 'FIA-8-10-panel-a-lo-ancho');
 });
 
+for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular', 390, 844]] as const) {
+  test(`FIA-9: editor de flyers por capas en ${dispositivo}`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: alto });
+    await page.goto('/?velocidad=rapida');
+    await llenarNegocio(page);
+    await page.getByRole('button', { name: 'Crear mi marca' }).click();
+    await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
+    await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
+    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: 'Armar el catálogo' }).click();
+    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+
+    await page.getByRole('button', { name: /Agregar contactos|Cambiar contactos/ }).click();
+    await page.getByRole('textbox', { name: 'WhatsApp', exact: true }).fill('999 888 777');
+    await page.getByLabel('Dirección del local', { exact: true }).fill('Calle Mercaderes 210, Arequipa');
+    await page.getByRole('button', { name: 'Guardar contactos' }).click();
+
+    const editor = page.getByRole('region', { name: 'Editor de flyers' });
+    await editor.getByRole('button', { name: 'Poner otra vez los datos del negocio' }).click();
+    await editor.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-10-editor-flyer-${dispositivo}.png` });
+
+    await editor.getByRole('button', { name: 'Varita: sugerir diseños' }).click();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-11-varita-${dispositivo}.png` });
+    await editor.getByRole('group', { name: 'Diseños que sugiere la varita' }).getByRole('button').first().click();
+
+    await editor.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Precio', exact: true }).click();
+    await page.waitForTimeout(300);
+    await editor.screenshot({ path: `capturas/FIA-9-12-capa-precio-${dispositivo}.png` });
+
+    const referencias = editor.getByRole('group', { name: 'Referencias de tu rubro' });
+    await referencias.scrollIntoViewIfNeeded();
+    await referencias.getByRole('button').first().click();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-13-referencias-${dispositivo}.png` });
+
+    // Sugerencias de internet: el botón dice el costo antes de buscar.
+    await editor.getByRole('button', { name: /^Buscar en internet/ }).click();
+    const deInternet = editor.getByRole('group', { name: 'Estructuras de flyers de internet' });
+    await expect(deInternet.getByRole('button').first()).toBeVisible();
+    await deInternet.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-14-sugerencias-internet-${dispositivo}.png` });
+
+    // Para qué sale: la imagen de perfil con un fondo de marca.
+    await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Perfil/ }).click();
+    const capas = editor.getByRole('list', { name: 'Capas del flyer' });
+    await capas.getByRole('button', { name: /^Fondo/ }).first().click();
+    await editor.getByLabel('Estilo').selectOption('marca');
+    await editor.getByRole('radiogroup', { name: 'Fondo de marca' }).getByRole('radio', { name: 'Formas' }).click();
+    await editor.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-15-perfil-fondo-formas-${dispositivo}.png` });
+    await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Ficha del catálogo/ }).click();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-16-ficha-del-catalogo-${dispositivo}.png` });
+  });
+}
+
 for (const ancho of [360, 430]) {
   test(`Celular a ${ancho} px: cada pestaña del panel, el mosaico y la ficha completa`, async ({ page }) => {
     test.setTimeout(90_000);
@@ -378,6 +439,10 @@ for (const ancho of [360, 430]) {
     await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
     await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');
     await capturar(page, `CEL-${ancho}-02-catalogo-en-mosaico`);
+    await page.getByRole('region', { name: 'Catálogo' }).getByRole('button', { name: 'Ordenar y editar etiquetas' }).click();
+    await page.getByRole('region', { name: 'Sección Productos' }).getByRole('button', { name: /^Editar la etiqueta de / }).first().click();
+    await capturar(page, `CEL-${ancho}-02b-ordenar-y-etiquetas`);
+    await page.getByRole('region', { name: 'Catálogo' }).getByRole('button', { name: 'Listo, ver el catálogo' }).click();
     await abrirFicha(page, 'Torta de chocolate con fudge');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `capturas/CEL-${ancho}-03-ficha-completa.png` });

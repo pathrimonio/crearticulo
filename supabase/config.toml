@@ -26,6 +26,14 @@ import_map = "./functions/deno.json"
 verify_jwt = true
 import_map = "./functions/deno.json"
 
+[functions.crearticulo-referencia]
+verify_jwt = true
+import_map = "./functions/deno.json"
+
+[functions.crearticulo-inspiracion]
+verify_jwt = true
+import_map = "./functions/deno.json"
+
 [functions.crearticulo-fotos]
 verify_jwt = true
 import_map = "./functions/deno.json"

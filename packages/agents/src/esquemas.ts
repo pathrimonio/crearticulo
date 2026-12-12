@@ -25,6 +25,8 @@ export const RedesSociales = z
     tiktok: z.string().trim().max(100).optional(),
     whatsapp: z.string().trim().max(30).optional(),
     web: z.string().trim().max(200).optional(),
+    /** La dirección del local, para los flyers. No es una red, pero viaja con los contactos. */
+    direccion: z.string().trim().max(160).optional(),
   })
   .default({});
 export type RedesSociales = z.infer<typeof RedesSociales>;

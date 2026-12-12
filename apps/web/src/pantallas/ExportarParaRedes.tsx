@@ -108,7 +108,7 @@ function Campo({ etiqueta, valor }: { etiqueta: string; valor: string }) {
   );
 }
 
-export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo, logoUrl, productos, imagenLimpia, ocupado, descargar, Pie }: {
+export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo, logoUrl, productos, imagenLimpia, ocupado, descargar, Pie, direccionDelNegocio }: {
   servicio: Servicio;
   negocioId: string;
   negocio: ContextoDeTexto['negocio'] & { frase: string };
@@ -122,6 +122,8 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
   ocupado: string | null;
   descargar: (clave: string, tipo: TipoDeExportacion, archivo: string, armar: () => Promise<{ bytes: Uint8Array | Blob; sinFoto: number }>) => Promise<void>;
   Pie: ComponentType<{ titulo: string; texto: string }>;
+  /** La dirección guardada con los contactos del negocio: se usa si aquí no se escribe otra. */
+  direccionDelNegocio?: string | null;
 }) {
   const [plataforma, setPlataforma] = useState<Plataforma>('instagram');
   const [formato, setFormato] = useState<FormatoDePlataforma>('ig-post');
@@ -158,7 +160,7 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
   const estructuraDe = (f: FormatoDePlataforma) => (f === formato ? estructura : estructuraSugerida(f, calificaciones, delRubro, inicial).estructura);
   const llamadaDe = (p: ProductoExportable) =>
     textoDeLlamada(preferencias.llamada === 'propia' ? null : preferencias.llamada, preferencias.llamada === 'propia' ? preferencias.propia : null, p.tipo, negocio.contacto);
-  const direccion = preferencias.direccion.trim() || null;
+  const direccion = preferencias.direccion.trim() || direccionDelNegocio?.trim() || null;
   const contexto = (p: ProductoExportable, i: number): ContextoDeTexto => ({ negocio, codigo: codigoDeArticulo(i), llamada: llamadaDe(p), direccion });
   const productoDeLaNota = datos.ambito === 'catalogo' ? null : producto?.id ?? null;
   const nota = calificaciones.find((c) => c.producto_id === productoDeLaNota && c.formato === formato && c.estructura === estructura)?.puntaje ?? null;
@@ -351,7 +353,7 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
               </label>
             )}
             <label className="etiqueta sm:col-span-2">Dirección del local (opcional)
-              <input className="campo" maxLength={LARGO_DE_DIRECCION} value={preferencias.direccion} placeholder="Ej.: Av. Grau 123, Galería Central, tienda 45"
+              <input className="campo" maxLength={LARGO_DE_DIRECCION} value={preferencias.direccion} placeholder={direccionDelNegocio?.trim() || 'Ej.: Av. Grau 123, Galería Central, tienda 45'}
                 onChange={(e) => setPreferencias({ ...preferencias, direccion: e.target.value })} />
             </label>
           </div>
