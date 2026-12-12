@@ -33,6 +33,7 @@ import {
   type Puntaje,
 } from '@crearticulo/templates/descargas';
 import { Aviso, Boton, Girando } from '../componentes/ui.tsx';
+import { SimulacionDeInstagram } from '../componentes/SimulacionDeInstagram.tsx';
 import { dibujarFormatoDePlataforma, dibujarPortada, extensionDe } from '../plantillas/plataformas.ts';
 import type { Servicio } from '../servicio/tipos.ts';
 
@@ -135,6 +136,8 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
   const [gracias, setGracias] = useState<string | null>(null);
   const [vista, setVista] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** En Instagram, el post se ve primero como quedaría publicado; el dueño puede pasar a la imagen sola. */
+  const [enLaApp, setEnLaApp] = useState(true);
 
   useEffect(() => {
     let vigente = true;
@@ -278,6 +281,13 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
 
   const textos = textoParaPlataforma(plataforma, producto, contexto(producto, indice));
   const ocupadoAqui = ocupado === clave || ocupado === `red-todo-${plataforma}`;
+  const altDeLaVista = `${datos.nombre} para ${NOMBRE_DE_PLATAFORMA[plataforma]}${datos.dibujo === 'portada' ? '' : ` de ${producto.nombre}`}`;
+  const simulable = plataforma === 'instagram' && datos.dibujo === 'anuncio';
+  const instagram = negocio.contacto.find((l) => l.red === 'instagram')?.texto.trim().replace(/^@/, '');
+  const usuario = instagram || negocio.nombre;
+  const colorDeMarca = marca.paleta.find((c) => c.rol === 'primario')?.hex ?? marca.paleta[0]?.hex ?? '#1C1917';
+  const grupo = datos.ambito === 'catalogo' ? partirEnCarruseles(productos).find((g) => g.includes(producto)) ?? null : null;
+  const lamina = grupo ? { actual: grupo.indexOf(producto) + 1, total: grupo.length } : null;
   const anchoMaximo = datos.alto > datos.ancho * 1.5 ? 300 : datos.ancho > datos.alto * 1.5 ? 620 : 460;
 
   return (
@@ -370,17 +380,60 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
         </div>
 
         <div className="space-y-3">
-          <figure className="flex items-start justify-center rounded-2xl bg-stone-100 p-3">
-            <div className="w-full" style={{ maxWidth: anchoMaximo, aspectRatio: `${datos.ancho} / ${datos.alto}` }}>
-              {vista ? (
-                <img src={vista} alt={`${datos.nombre} para ${NOMBRE_DE_PLATAFORMA[plataforma]}${datos.dibujo === 'portada' ? '' : ` de ${producto.nombre}`}`} className="h-full w-full rounded-lg object-contain shadow-sm" />
-              ) : error ? (
-                <Aviso tono="error" role="alert">{error}</Aviso>
-              ) : (
-                <p className="flex h-full items-center justify-center gap-2 text-sm text-stone-500"><Girando /> Armando la vista previa…</p>
-              )}
+          {simulable && (
+            <div role="radiogroup" aria-label="Cómo ver el post" className="inline-flex rounded-full bg-stone-100 p-1 text-sm font-semibold">
+              {([[true, 'Como se ve en Instagram'], [false, 'Solo la imagen']] as const).map(([valor, texto]) => (
+                <button key={texto} type="button" role="radio" aria-checked={enLaApp === valor} onClick={() => setEnLaApp(valor)}
+                  className={`min-h-10 rounded-full px-3.5 py-1.5 transition-colors ${enLaApp === valor ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'}`}>
+                  {texto}
+                </button>
+              ))}
             </div>
-          </figure>
+          )}
+          {simulable && enLaApp && vista ? (
+            <figure key="en-la-app" className="flex animate-desvanecer items-start justify-center rounded-2xl bg-stone-100 p-3 sm:p-5">
+              <SimulacionDeInstagram
+                imagen={vista}
+                alt={altDeLaVista}
+                ancho={datos.ancho}
+                alto={datos.alto}
+                usuario={usuario}
+                logoUrl={logoUrl}
+                colorDeMarca={colorDeMarca}
+                texto={textos.publicacion}
+                lamina={lamina}
+              />
+            </figure>
+          ) : (
+            <figure key="sola" className="flex animate-desvanecer items-start justify-center rounded-2xl bg-stone-100 p-3">
+              <div className="w-full" style={{ maxWidth: anchoMaximo, aspectRatio: `${datos.ancho} / ${datos.alto}` }}>
+                {vista ? (
+                  <img src={vista} alt={altDeLaVista} className="h-full w-full rounded-lg object-contain shadow-sm" />
+                ) : error ? (
+                  <Aviso tono="error" role="alert">{error}</Aviso>
+                ) : (
+                  <p className="flex h-full items-center justify-center gap-2 text-sm text-stone-500"><Girando /> Armando la vista previa…</p>
+                )}
+              </div>
+            </figure>
+          )}
+          {datos.dibujo !== 'portada' && (
+            <div className="space-y-2 border-t border-stone-100 pt-4">
+              <h4 className="font-semibold">Textos para {NOMBRE_DE_PLATAFORMA[plataforma]}</h4>
+              <p className="text-sm text-stone-600">
+                {plataforma === 'whatsapp' ? 'Los campos del artículo en tu catálogo de WhatsApp Business.'
+                  : plataforma === 'maps' ? 'Los campos del producto en tu perfil de Google y el texto para la publicación.'
+                    : plataforma === 'facebook' ? 'Los campos de la tienda y el texto para publicar.'
+                      : 'El texto para publicar, ya con los hashtags.'}
+              </p>
+              {textos.campos.length > 0 && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {textos.campos.map((c) => <Campo key={c.etiqueta} etiqueta={c.etiqueta} valor={c.valor} />)}
+                </div>
+              )}
+              {textos.publicacion && <Pie titulo={`Texto para publicar en ${NOMBRE_DE_PLATAFORMA[plataforma]}`} texto={textos.publicacion} />}
+            </div>
+          )}
 
           {conEstructuras && (
             <fieldset className="space-y-2 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
@@ -399,24 +452,6 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
           )}
         </div>
       </div>
-
-      {datos.dibujo !== 'portada' && (
-        <div className="space-y-2 border-t border-stone-100 pt-4">
-          <h4 className="font-semibold">Textos para {NOMBRE_DE_PLATAFORMA[plataforma]}</h4>
-          <p className="text-sm text-stone-600">
-            {plataforma === 'whatsapp' ? 'Los campos del artículo en tu catálogo de WhatsApp Business.'
-              : plataforma === 'maps' ? 'Los campos del producto en tu perfil de Google y el texto para la publicación.'
-                : plataforma === 'facebook' ? 'Los campos de la tienda y el texto para publicar.'
-                  : 'El texto para publicar, ya con los hashtags.'}
-          </p>
-          {textos.campos.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {textos.campos.map((c) => <Campo key={c.etiqueta} etiqueta={c.etiqueta} valor={c.valor} />)}
-            </div>
-          )}
-          {textos.publicacion && <Pie titulo={`Texto para publicar en ${NOMBRE_DE_PLATAFORMA[plataforma]}`} texto={textos.publicacion} />}
-        </div>
-      )}
     </section>
   );
 }

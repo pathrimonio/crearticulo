@@ -139,6 +139,18 @@ test('US-CRE-22: piezas y textos para cada plataforma, con la calificación del 
   await expect(redes.getByRole('img', { name: 'Post vertical para Instagram de Torta de chocolate con fudge' })).toBeVisible();
   await expect(redes).toContainText('Texto para publicar en Instagram');
 
+  // En Instagram, el post se ve primero como quedaría publicado, con el texto plegado.
+  const comoSeVe = redes.getByRole('radiogroup', { name: 'Cómo ver el post' });
+  await expect(comoSeVe.getByRole('radio', { name: 'Como se ve en Instagram' })).toHaveAttribute('aria-checked', 'true');
+  await expect(redes.getByText('Sé el primero en darle me gusta')).toBeVisible();
+  await redes.getByRole('button', { name: 'más', exact: true }).click();
+  await expect(redes.getByRole('button', { name: 'más', exact: true })).toHaveCount(0);
+  await redes.getByRole('button', { name: 'Me gusta (solo en esta vista)' }).click();
+  await expect(redes.getByText('Te gusta esto')).toBeVisible();
+  await comoSeVe.getByRole('radio', { name: 'Solo la imagen' }).click();
+  await expect(redes.getByText('Te gusta esto')).toHaveCount(0);
+  await expect(redes.getByRole('img', { name: 'Post vertical para Instagram de Torta de chocolate con fudge' })).toBeVisible();
+
   await redes.getByRole('tab', { name: 'WhatsApp Business' }).click();
   await redes.getByLabel('Producto o servicio').selectOption({ label: 'Pie de manzana' });
   await expect(redes.getByRole('img', { name: 'Imagen del catálogo para WhatsApp Business de Pie de manzana' })).toBeVisible();
