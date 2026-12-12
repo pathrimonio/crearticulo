@@ -220,8 +220,9 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     if (!automatico || errorAutomatico) return;
     const accion = accionAutomatica(situacion);
     if (!accion || hechas.current.has(accion.clave)) return;
-    // Con Catalia, la marca se aprueba cuando la persona eligió su paleta en la conversación.
-    if (accion.tipo === 'aprobar_marca' && guia && guia.paleta !== 'lista') return;
+    // Con Catalia, la marca la aprueba Catalia cuando la persona elige su paleta en la conversación
+    // (si el panel también la aprobara, la segunda aprobación fallaría y detendría al equipo).
+    if (accion.tipo === 'aprobar_marca' && guia) return;
     hechas.current.add(accion.clave);
     const seguir = async () => {
       if (accion.tipo === 'aprobar_marca') await servicio.aprobarMarca(negocio.id, accion.marcaId);
