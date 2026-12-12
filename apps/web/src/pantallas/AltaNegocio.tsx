@@ -347,7 +347,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
       </Seccion>
 
       <Seccion numero={3} titulo="¿Qué quieres que te entregue tu equipo?" detalle="Marca lo que vas a usar. Puedes cambiarlo después, cuando tu catálogo esté listo.">
-        <QueRecibir eleccion={entregas} alCambiar={cambiarEntregas} />
+        <QueRecibir eleccion={entregas} alCambiar={cambiarEntregas} rubro={borrador.rubro} />
       </Seccion>
 
       <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-stone-900/10" open={masDetalles} onToggle={(e) => { if (e.target === e.currentTarget) setMasDetalles(e.currentTarget.open); }}>

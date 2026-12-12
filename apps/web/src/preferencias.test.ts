@@ -47,15 +47,20 @@ describe('Lo que el dueño elige se recuerda en su navegador', () => {
 describe('FIA-9: lo que el dueño pide que le entreguen', () => {
   it('sin elegir recibe lo de siempre; lo elegido en el pedido pasa a su negocio', () => {
     const a = almacen();
-    expect(leerEntregas('n1', a)).toEqual({ entregables: ['pdf', 'posts', 'historias', 'plan'], paginas: 0 });
-    guardarEntregas(NEGOCIO_NUEVO, { entregables: ['excel', 'pdf'], paginas: 4 }, a);
+    expect(leerEntregas('n1', a)).toEqual({ entregables: ['pdf', 'posts', 'historias', 'plan'], diseno: null, paginas: 0 });
+    guardarEntregas(NEGOCIO_NUEVO, { entregables: ['excel', 'pdf'], diseno: 'carta', paginas: 10 }, a);
     pasarEntregasAlNegocio('n1', a);
-    expect(leerEntregas('n1', a)).toEqual({ entregables: ['pdf', 'excel'], paginas: 4 });
+    expect(leerEntregas('n1', a)).toEqual({ entregables: ['pdf', 'excel'], diseno: 'carta', paginas: 10 });
     expect(leerEntregas(NEGOCIO_NUEVO, a).entregables).toEqual(['pdf', 'posts', 'historias', 'plan']);
   });
 
   it('descarta lo desconocido y nunca queda sin nada que entregar', () => {
-    expect(normalizarEntregas({ entregables: ['video', 'plan', 'plan'], paginas: 7 })).toEqual({ entregables: ['plan'], paginas: 0 });
+    expect(normalizarEntregas({ entregables: ['video', 'plan', 'plan'], paginas: 7 })).toEqual({ entregables: ['plan'], diseno: null, paginas: 0 });
+    // Un diseño desconocido vuelve al del equipo; una cantidad que el diseño no ofrece, a la suya.
+    expect(normalizarEntregas({ entregables: ['pdf'], diseno: 'otro', paginas: 4 })).toEqual({ entregables: ['pdf'], diseno: null, paginas: 4 });
+    expect(normalizarEntregas({ entregables: ['pdf'], diseno: 'mosaico', paginas: 3 })).toEqual({ entregables: ['pdf'], diseno: 'mosaico', paginas: 0 });
+    // Lo guardado antes de los diseños (solo la cantidad) se sigue leyendo.
+    expect(normalizarEntregas({ entregables: ['pdf'], paginas: 2 })).toEqual({ entregables: ['pdf'], diseno: null, paginas: 2 });
     expect(normalizarEntregas({ entregables: [] }).entregables.length).toBeGreaterThan(0);
   });
 });

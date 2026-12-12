@@ -17,7 +17,6 @@ import {
   hojaDelPlan,
   hojasDelCatalogo,
   nombreDeArchivo,
-  porPaginaDe,
   revisarCatalogo,
   todosLosProductos,
   type CatalogoExportable,
@@ -238,7 +237,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
       if (sin_foto) sinFoto += 1;
     }
     const porPagina = entregas.paginas === 0 ? null : entregas.paginas;
-    return { bytes: await construirPdf(exportable, { imagenes, logo: await logoEnPng(negocio.logo_url), porPagina }), sinFoto };
+    return { bytes: await construirPdf(exportable, { imagenes, logo: await logoEnPng(negocio.logo_url), diseno: entregas.diseno, porPagina }), sinFoto };
   });
 
   /** Las imágenes elegidas (post, historia, ficha) de cada producto, con los textos, en un .zip. */
@@ -348,7 +347,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           Pie={PieDePublicacion}
           entregas={entregas}
           alCambiarEntregas={cambiarEntregas}
-          delEquipo={porPaginaDe(exportable.marca.presentacion?.estilo)}
+          estilo={exportable.marca.presentacion?.estilo ?? 'editorial'}
           alDescargarPdf={() => void pdf()}
           alDescargarImagenes={() => void zip()}
           alDescargarExcel={() => void xlsx()}

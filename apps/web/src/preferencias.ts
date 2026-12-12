@@ -4,6 +4,8 @@
  * y la oferta de la semana que tiene puesta.
  */
 
+import { CANTIDADES_POR_PAGINA, DISENO, esDiseno, type IdDeDiseno } from '@crearticulo/templates';
+
 type Almacen = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
 export const CLAVE_REVISAR_CADA_PASO = 'crearticulo:revisar-cada-paso';
@@ -98,16 +100,18 @@ export function domingoDe(hoy: Date): string {
 export const ENTREGABLES = ['pdf', 'posts', 'historias', 'fichas', 'excel', 'plan'] as const;
 export type Entregable = (typeof ENTREGABLES)[number];
 
-/** 0: que lo elija el equipo según la marca; 2, 3 o 4: productos por página del PDF. */
-export type PaginasDelCatalogo = 0 | 2 | 3 | 4;
+/** 0: los que pone el diseño; si no, cuántos productos van en cada página del PDF. */
+export type PaginasDelCatalogo = number;
 
 export interface EleccionDeEntregas {
   entregables: Entregable[];
+  /** El diseño del catálogo en PDF; null: el que el equipo eligió para la marca. */
+  diseno: IdDeDiseno | null;
   paginas: PaginasDelCatalogo;
 }
 
 /** Lo que recibe quien no elige nada: lo de siempre (catálogo, posts, historias y plan). */
-export const ENTREGAS_POR_OMISION: EleccionDeEntregas = { entregables: ['pdf', 'posts', 'historias', 'plan'], paginas: 0 };
+export const ENTREGAS_POR_OMISION: EleccionDeEntregas = { entregables: ['pdf', 'posts', 'historias', 'plan'], diseno: null, paginas: 0 };
 
 /** El pedido todavía no tiene negocio: lo elegido espera aquí hasta que se crea. */
 export const NEGOCIO_NUEVO = 'nuevo';
@@ -119,8 +123,11 @@ export function normalizarEntregas(valor: unknown): EleccionDeEntregas {
   const v = (valor ?? {}) as Partial<EleccionDeEntregas>;
   const lista = Array.isArray(v.entregables) ? v.entregables : [];
   const entregables = ENTREGABLES.filter((e) => lista.includes(e));
-  const paginas = ([0, 2, 3, 4] as const).find((p) => p === v.paginas) ?? 0;
-  return { entregables: entregables.length > 0 ? entregables : [...ENTREGAS_POR_OMISION.entregables], paginas };
+  const diseno = esDiseno(v.diseno) ? v.diseno : null;
+  // Sin diseño elegido vale cualquier cantidad que algún diseño ofrezca; con diseño, solo las suyas.
+  const permitidas = diseno ? DISENO[diseno].porPagina : CANTIDADES_POR_PAGINA;
+  const paginas = typeof v.paginas === 'number' && permitidas.includes(v.paginas) ? v.paginas : 0;
+  return { entregables: entregables.length > 0 ? entregables : [...ENTREGAS_POR_OMISION.entregables], diseno, paginas };
 }
 
 export function leerEntregas(negocioId: string, almacen: Almacen = localStorage): EleccionDeEntregas {
