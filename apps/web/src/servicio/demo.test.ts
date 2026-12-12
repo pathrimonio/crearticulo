@@ -624,4 +624,23 @@ describe('El dueño agrega productos desde el catálogo (demo)', () => {
     await otro.esperarA(esperaMarca);
     await expect(otro.servicio.agregarProducto(otro.negocio.id, { tipo: 'producto', nombre: 'Cable', precio: 5 })).rejects.toThrow('Todavía no');
   });
+
+  it('agrega varios productos a la vez: con su sección y su nombre comercial, y uno que falla no detiene a los demás', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasFichas();
+    const s = await esperarA(fichasListas);
+    const seccion = s.catalogo.categorias[0]!;
+    const resultados = await servicio.agregarProductos(negocio.id, [
+      { tipo: 'producto', nombre: 'Audífonos', precio: 120, categoria_id: seccion.id, marca_modelo: 'JBL Tune 520' },
+      { tipo: 'producto', nombre: '  ', precio: null },
+      { tipo: 'producto', nombre: 'Funda', precio: 25 },
+    ]);
+    expect(resultados.map((r) => r.nombre)).toEqual(['Audífonos', '', 'Funda']);
+    expect(resultados[0]!.producto).toMatchObject({ nombre: 'Audífonos', es_comercial: true, marca_modelo: 'JBL Tune 520' });
+    expect(resultados[1]!.error).toMatch('Falta el nombre');
+    expect(resultados[2]!.producto).toMatchObject({ nombre: 'Funda', es_comercial: false, marca_modelo: null });
+    const productos = (await servicio.negocioActual())!.productos.map((p) => p.nombre);
+    expect(productos.slice(-2)).toEqual(['Audífonos', 'Funda']);
+    const conFichas = await esperarA((x) => resultados.every((r) => !r.producto || x.catalogo.fichas.some((f) => f.producto_id === r.producto!.id)));
+    expect(conFichas.catalogo.fichas.find((f) => f.producto_id === resultados[0]!.producto!.id)?.categoria_id).toBe(seccion.id);
+  });
 });

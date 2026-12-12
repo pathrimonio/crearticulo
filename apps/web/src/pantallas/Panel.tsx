@@ -160,6 +160,15 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     setOrden((antes) => (antes ? [...antes, producto.id] : antes));
     return aviso;
   }
+  async function agregarProductos(nuevos: ProductoNuevo[]) {
+    const resultados = await servicio.agregarProductos(negocio.id, nuevos);
+    const guardados = resultados.flatMap((r) => (r.producto ? [(({ aviso: _aviso, ...producto }) => producto)(r.producto)] : []));
+    if (guardados.length > 0) {
+      setAgregados((antes) => [...antes, ...guardados]);
+      setOrden((antes) => (antes ? [...antes, ...guardados.map((p) => p.id)] : antes));
+    }
+    return resultados;
+  }
   async function ordenarProductos(ids: string[]) {
     await servicio.ordenarProductos(negocio.id, ids);
     setOrden(ids);
@@ -365,7 +374,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
           </Aviso>
         )}
 
-        <ConversacionDelEquipo servicio={servicio} negocio={negocio} situacion={situacion} alAgregarProducto={agregarProducto} alEditarEtiqueta={editarEtiqueta} alCambiarEstado={cambiarEstadoDeProducto} alIr={elegir} guia={guia} alCambiarGuia={cambiarGuia} alProbarPaleta={setPaletaDePrueba} alEditarFicha={conImagenes ? editarFichaEnEditor : null} />
+        <ConversacionDelEquipo servicio={servicio} negocio={negocio} situacion={situacion} alAgregarProductos={agregarProductos} alEditarEtiqueta={editarEtiqueta} alCambiarEstado={cambiarEstadoDeProducto} alIr={elegir} guia={guia} alCambiarGuia={cambiarGuia} alProbarPaleta={setPaletaDePrueba} alEditarFicha={conImagenes ? editarFichaEnEditor : null} />
 
         <Equipo
           situacion={situacion}

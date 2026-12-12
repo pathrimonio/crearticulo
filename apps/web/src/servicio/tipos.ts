@@ -50,7 +50,15 @@ export interface ProductoNuevo {
   fotos_extra?: FotoParaNuevo[];
   /** No subió ni eligió una: la foto se crea con IA con el nombre y la descripción. */
   foto_con_ia?: boolean;
+  /** El nombre comercial (marca y modelo), si lo vende de una marca que existe: el Redactor y el Buscador lo usan. */
+  marca_modelo?: string | null;
 }
+
+/** Cómo terminó cada producto de un lote: guardado (con su aviso, si hubo) o con el motivo en palabras. */
+export type ResultadoDelLote = { nombre: string } & (
+  | { producto: ProductoGuardado & { aviso?: string }; error?: undefined }
+  | { producto?: undefined; error: string }
+);
 
 /** Lo que se busca para encontrar la foto de un producto que todavía no está guardado. */
 export interface BusquedaDeFotoNueva {
@@ -220,6 +228,13 @@ export interface Servicio extends Acceso {
    */
   /** aviso: el producto quedó guardado pero algo de su foto no salió (se arregla desde Imágenes). */
   agregarProducto(negocioId: string, nuevo: ProductoNuevo): Promise<ProductoGuardado & { aviso?: string }>;
+  /**
+   * Varios productos a la vez, por ejemplo las fotos que mandó juntas a
+   * Catalia: los productos y sus fotos se guardan en paralelo y al equipo se
+   * le avisa de uno en uno (así nadie pisa el avance del otro). Uno que falla
+   * no detiene a los demás. Los resultados vienen en el mismo orden.
+   */
+  agregarProductos(negocioId: string, nuevos: ProductoNuevo[]): Promise<ResultadoDelLote[]>;
   /** El orden de los productos en el catálogo, en las descargas y en el PDF: todos los ids, en el orden nuevo. */
   ordenarProductos(negocioId: string, productoIds: string[]): Promise<void>;
   /** Cambia el precio y la insignia de un producto. */

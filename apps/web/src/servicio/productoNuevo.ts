@@ -11,6 +11,7 @@ export function leerProductoNuevo(nuevo: ProductoNuevo): ProductoEntrada {
     nombre: nuevo.nombre,
     precio: nuevo.precio,
     notas_dueno: nuevo.notas_dueno?.trim() || undefined,
+    ...(nuevo.marca_modelo?.trim() ? { es_comercial: true, marca_modelo: nuevo.marca_modelo.trim() } : {}),
   });
   if (!lectura.success) throw new Error(lectura.error.issues[0]?.message ?? 'Revisa los datos del producto.');
   const problema = nuevo.foto ? problemaDeFotoSubida(nuevo.foto) : null;
