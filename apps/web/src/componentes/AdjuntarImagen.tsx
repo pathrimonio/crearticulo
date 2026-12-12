@@ -5,6 +5,7 @@ import {
   CREDITOS_POR_BUSQUEDA,
   IDEA_MAXIMA,
   MENSAJE_DE_FOTO,
+  mensajeSinFotos,
   montoEnDolares,
   NIVELES,
   problemaDeFotoSubida,
@@ -15,6 +16,7 @@ import {
   type DisponibilidadDeNiveles,
   type ImagenEncontrada,
   type NivelDeDetalle,
+  type ResultadoDeBusquedaDeFotos,
   type ResultadoDeFoto,
 } from '@crearticulo/agents';
 import type { EscenaConUrl } from '../servicio/tipos.ts';
@@ -23,6 +25,12 @@ import { Aviso, Boton } from './ui.tsx';
 import { ElegirNivel } from './NivelDeDetalle.tsx';
 
 type Modo = 'buscar' | 'ia';
+
+/** Lo que se le dice al dueño después de buscar fotos en internet. */
+type AvisoDeBusqueda =
+  | { tipo: 'encontradas' }
+  | { tipo: 'sin_fotos'; texto: string }
+  | { tipo: 'error'; texto: string };
 
 /**
  * Un producto guardado sin imagen: el botón "Adjuntar imagen" ofrece subir la
@@ -47,7 +55,7 @@ export function AdjuntarImagen({
   disponibles?: DisponibilidadDeNiveles | null;
   abierto: boolean;
   alCambiarAbierto: (abierto: boolean) => void;
-  alBuscar: (consulta: string) => Promise<void>;
+  alBuscar: (consulta: string) => Promise<ResultadoDeBusquedaDeFotos>;
   alUsar: (imagenId: string) => Promise<ResultadoDeFoto>;
   alSubir: (archivo: File) => Promise<ResultadoDeFoto>;
   alCrearConIa: (idea: string | undefined, nivel: NivelDeDetalle) => Promise<void>;
@@ -62,6 +70,10 @@ export function AdjuntarImagen({
   const [ocupado, setOcupado] = useState<'buscar' | 'usar' | 'subir' | 'crear' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [listo, setListo] = useState<string | null>(null);
+  const [avisoDeBusqueda, setAvisoDeBusqueda] = useState<AvisoDeBusqueda | null>(null);
+  /** Fotos encontradas que el navegador no pudo mostrar: se esconden. */
+  const [rotas, setRotas] = useState<ReadonlySet<string>>(() => new Set());
+  const visibles = encontradas.filter((imagen) => !rotas.has(imagen.id));
   const quedan = quedanBusquedas(busquedasHechas);
   const costoDeBusqueda = montoEnDolares(costoDeTavily(CREDITOS_POR_BUSQUEDA));
   const quedanConIa = quedanEscenas(escenas);
@@ -78,11 +90,31 @@ export function AdjuntarImagen({
     setOcupado(tipo);
     setError(null);
     setListo(null);
+    setAvisoDeBusqueda(null);
     try {
       const resultado = await accion();
       if (resultado) setListo(MENSAJE_DE_FOTO[resultado]);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setOcupado(null);
+    }
+  }
+
+  async function buscar() {
+    if (ocupado !== null || !consulta.trim()) return;
+    setOcupado('buscar');
+    setError(null);
+    setListo(null);
+    setAvisoDeBusqueda(null);
+    try {
+      const respuesta = await alBuscar(consulta);
+      setRotas(new Set());
+      setAvisoDeBusqueda(respuesta.encontradas > 0
+        ? { tipo: 'encontradas' }
+        : { tipo: 'sin_fotos', texto: mensajeSinFotos(respuesta.consulta ?? consulta.trim(), respuesta.restantes) });
+    } catch (e) {
+      setAvisoDeBusqueda({ tipo: 'error', texto: (e as Error).message || 'No pudimos buscar fotos. Intenta de nuevo.' });
     } finally {
       setOcupado(null);
     }
@@ -144,7 +176,7 @@ export function AdjuntarImagen({
             <form
               className="space-y-2"
               aria-label={`Buscar fotos de ${nombre} en internet`}
-              onSubmit={(e) => { e.preventDefault(); void hacer('buscar', () => alBuscar(consulta)); }}
+              onSubmit={(e) => { e.preventDefault(); void buscar(); }}
             >
               <label className="etiqueta" htmlFor={`${id}-consulta`}>Qué buscar</label>
               <input
@@ -160,18 +192,46 @@ export function AdjuntarImagen({
                   Buscar fotos en internet
                 </Boton>
                 <span className="text-xs text-stone-500">
-                  {quedan === 0 ? `Ya hiciste las ${TOPE_DE_BUSQUEDAS_DE_FOTOS} búsquedas.` : `Cuesta ${costoDeBusqueda}. Quedan ${quedan} de ${TOPE_DE_BUSQUEDAS_DE_FOTOS}.`}
+                  {quedan === 0 ? `Ya hiciste las ${TOPE_DE_BUSQUEDAS_DE_FOTOS} búsquedas.` : `Cuesta ${costoDeBusqueda}. Quedan ${quedan} de ${TOPE_DE_BUSQUEDAS_DE_FOTOS}; si no trae fotos, no se descuenta.`}
                 </span>
               </div>
-              {encontradas.length > 0 && (
+              <div aria-live="polite" className="space-y-2">
+                {ocupado === 'buscar' && <p className="text-sm text-stone-600">Buscando fotos en internet…</p>}
+                {ocupado !== 'buscar' && avisoDeBusqueda?.tipo === 'encontradas' && (
+                  visibles.length > 0 ? (
+                    <Aviso tono="exito" role="status">
+                      {visibles.length === 1 ? 'Encontramos 1 foto.' : `Encontramos ${visibles.length} fotos.`} Toca “Usar” en la que te guste.
+                    </Aviso>
+                  ) : encontradas.length > 0 ? (
+                    <Aviso tono="atencion" role="status">
+                      No pudimos mostrar las fotos que encontramos. Prueba con otras palabras o sube tu foto.
+                    </Aviso>
+                  ) : (
+                    <p className="text-sm text-stone-600">Cargando las fotos encontradas…</p>
+                  )
+                )}
+                {ocupado !== 'buscar' && avisoDeBusqueda?.tipo === 'sin_fotos' && (
+                  <Aviso tono="atencion" role="status">{avisoDeBusqueda.texto}</Aviso>
+                )}
+                {ocupado !== 'buscar' && avisoDeBusqueda?.tipo === 'error' && (
+                  <Aviso tono="error" role="alert">
+                    <p>{avisoDeBusqueda.texto}</p>
+                    <Boton type="submit" tamano="sm" variante="secundario" className="mt-2" disabled={quedan === 0 || !consulta.trim()}>
+                      Intentar de nuevo
+                    </Boton>
+                  </Aviso>
+                )}
+              </div>
+              {visibles.length > 0 && (
                 <ul aria-label={`Fotos encontradas de ${nombre}`} className="grid grid-cols-3 gap-2">
-                  {encontradas.map((imagen, i) => (
+                  {visibles.map((imagen, i) => (
                     <li key={imagen.id} className="space-y-1">
                       <img
                         src={imagen.imagen_url}
                         alt={`Foto ${i + 1} encontrada de ${nombre}`}
                         loading="lazy"
                         referrerPolicy="no-referrer"
+                        onError={() => setRotas((antes) => new Set(antes).add(imagen.id))}
                         className="aspect-square w-full rounded-lg bg-white object-contain ring-1 ring-black/10"
                       />
                       <p className="truncate text-[11px] text-stone-500" title={imagen.dominio}>{imagen.dominio}</p>

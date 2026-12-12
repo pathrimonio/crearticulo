@@ -350,6 +350,8 @@ const RespuestaTavily = z.object({
     title: z.string().nullish(),
     images: z.array(ImagenDeTavily).nullish(),
   }).passthrough()).default([]),
+  /** Las fotos sueltas de la búsqueda: Tavily no dice de qué página salen. */
+  images: z.array(ImagenDeTavily).nullish(),
   usage: z.object({ credits: z.number().nonnegative() }).passthrough().nullish(),
 }).passthrough();
 
@@ -364,17 +366,24 @@ export interface ResultadoDeTavily {
   paginas: ResultadoWeb[];
   /** Solo las fotos que Tavily trae dentro de un resultado: así cada una tiene su página de origen. */
   imagenes: ImagenDeBusqueda[];
+  /**
+   * Las fotos sueltas (las de "images" arriba, sin página). Solo sirven de
+   * respaldo cuando no hay ninguna con página: su origen es el sitio que guarda
+   * la foto, y ese es el que ve el dueño.
+   */
+  sueltas: ImagenDeBusqueda[];
   /** Los créditos que cobró Tavily por el pedido. */
   creditos: number;
 }
 
 /**
  * Lee la respuesta de Tavily. Las fotos sueltas (las de "images" arriba, sin
- * página) no se usan: el dueño tiene que ver de dónde sale cada foto.
+ * página) van aparte: se proponen solo si no hay ninguna con página, y el dueño
+ * ve el sitio que guarda la foto.
  */
 export function leerRespuestaTavily(json: unknown): ResultadoDeTavily {
   const lectura = RespuestaTavily.safeParse(json);
-  if (!lectura.success) return { paginas: [], imagenes: [], creditos: CREDITOS_POR_BUSQUEDA };
+  if (!lectura.success) return { paginas: [], imagenes: [], sueltas: [], creditos: CREDITOS_POR_BUSQUEDA };
   const paginas: ResultadoWeb[] = [];
   const imagenes: ImagenDeBusqueda[] = [];
   for (const r of lectura.data.results) {
@@ -388,32 +397,50 @@ export function leerRespuestaTavily(json: unknown): ResultadoDeTavily {
       imagenes.push({ imagen_url: url, pagina_url: r.url, pagina_titulo: titulo, dominio });
     }
   }
-  return { paginas, imagenes, creditos: lectura.data.usage?.credits ?? CREDITOS_POR_BUSQUEDA };
+  const sueltas: ImagenDeBusqueda[] = [];
+  for (const imagen of lectura.data.images ?? []) {
+    const url = typeof imagen === 'string' ? imagen : imagen.url;
+    if (!esUrlPublica(url) || !pareceFotoDeProducto(url)) continue;
+    const titulo = typeof imagen === 'string' ? '' : (imagen.description ?? '').slice(0, 200);
+    sueltas.push({ imagen_url: url, pagina_url: url, pagina_titulo: titulo, dominio: dominioDe(url) });
+  }
+  return { paginas, imagenes, sueltas, creditos: lectura.data.usage?.credits ?? CREDITOS_POR_BUSQUEDA };
 }
 
 /** Un pedido por producto: la búsqueda básica de Tavily cuesta 1 crédito y trae páginas y fotos. */
 export const PEDIDOS_DE_BUSQUEDA_POR_PRODUCTO = 1;
 export const CREDITOS_POR_BUSQUEDA = 1;
 export const URL_TAVILY = 'https://api.tavily.com/search';
+/** Cuánto se espera a Tavily antes de avisar que no respondió. */
+export const ESPERA_DE_TAVILY_MS = 20_000;
 
 export async function buscarEnTavily(
   consulta: string,
-  opciones: { clave: string; fetch?: typeof fetch },
+  opciones: { clave: string; fetch?: typeof fetch; esperaMs?: number },
 ): Promise<ResultadoDeTavily> {
   const pedir = opciones.fetch ?? fetch;
-  const respuesta = await pedir(URL_TAVILY, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${opciones.clave}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      query: consulta,
-      search_depth: 'basic',
-      topic: 'general',
-      max_results: 8,
-      include_images: true,
-      include_usage: true,
-      auto_parameters: false,
-    }),
-  });
+  let respuesta: Response;
+  try {
+    respuesta = await pedir(URL_TAVILY, {
+      method: 'POST',
+      // Que nunca quede esperando: si Tavily no contesta, se avisa al dueño.
+      signal: AbortSignal.timeout(opciones.esperaMs ?? ESPERA_DE_TAVILY_MS),
+      headers: { authorization: `Bearer ${opciones.clave}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        query: consulta,
+        search_depth: 'basic',
+        topic: 'general',
+        max_results: 8,
+        include_images: true,
+        include_usage: true,
+        auto_parameters: false,
+      }),
+    });
+  } catch (e) {
+    const nombre = (e as Error)?.name;
+    if (nombre === 'TimeoutError' || nombre === 'AbortError') throw new Error('Tavily tardó demasiado en responder');
+    throw e;
+  }
   if (!respuesta.ok) {
     const motivo = respuesta.status === 401
       ? 'la clave de Tavily no es válida'
@@ -466,10 +493,14 @@ export function elegirPagina(paginas: ResultadoWeb[], marcaModelo: string | unde
  * o del sitio de la marca; luego las de otros sitios que no son tiendas. Sin
  * repetir y como mucho 6.
  */
-export function ordenarImagenes(candidatas: ImagenCandidata[], maximo = IMAGENES_MAXIMAS): ImagenCandidata[] {
+export function ordenarImagenes(
+  candidatas: ImagenCandidata[],
+  maximo = IMAGENES_MAXIMAS,
+  opciones: { conTiendas?: boolean } = {},
+): ImagenCandidata[] {
   const vistas = new Set<string>();
   const unicas = candidatas.filter((c) => {
-    if (vistas.has(c.imagen_url) || esSitioDeTienda(c.dominio)) return false;
+    if (vistas.has(c.imagen_url) || (!opciones.conTiendas && esSitioDeTienda(c.dominio))) return false;
     vistas.add(c.imagen_url);
     return true;
   });
