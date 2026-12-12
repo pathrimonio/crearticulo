@@ -23,7 +23,8 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     if (evento === 'PASSWORD_RECOVERY') recuperacion = true;
   });
   let opciones: Promise<OpcionesDeIngreso> | null = null;
-  const volverAqui = () => window.location.origin;
+  // Vuelve a la dirección de la app, también si se sirve en una subcarpeta (GitHub Pages).
+  const volverAqui = () => new URL(import.meta.env.BASE_URL, window.location.origin).href;
   const falla = (error: unknown): never => {
     throw new Error(traducirErrorDeAcceso(error));
   };
