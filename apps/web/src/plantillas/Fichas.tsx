@@ -198,8 +198,10 @@ export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, ma
  * del Diseñador si ya los hay) o, sin foto, la inicial del producto en grande
  * sobre el color secundario de la marca.
  */
-export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, escenaUrl, marca }: {
+export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, escenaUrl, marca, tamanoDeInicial = 'text-[9rem] sm:text-[12rem]' }: {
   nombre: string;
+  /** El tamaño de la inicial cuando no hay foto (en el mosaico, las tarjetas son más chicas). */
+  tamanoDeInicial?: string;
   fotoUrl: string | null;
   composicion?: Composicion | null;
   /** El producto recortado por el dueño, que se muestra sobre el fondo de marca que eligió. */
@@ -241,7 +243,7 @@ export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, escenaUr
       className="absolute inset-0 flex items-center justify-center overflow-hidden"
       style={{ background: v('color-secundario'), color: v('color-sobre-secundario') }}
     >
-      <span className="select-none text-[9rem] font-bold leading-none opacity-90 sm:text-[12rem]" style={{ fontFamily: v('fuente-titulos') }}>
+      <span className={`select-none font-bold leading-none opacity-90 ${tamanoDeInicial}`} style={{ fontFamily: v('fuente-titulos') }}>
         {nombre.trim().charAt(0).toUpperCase()}
       </span>
     </div>

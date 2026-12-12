@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirFicha } from './ayudas.ts';
 
 /**
  * La presentación de las fichas la decide el Estratega según el rubro
@@ -40,7 +41,7 @@ test('con la marca aprobada, las fichas salen con la presentación del Estratega
   await expect(page.getByLabel('Cabecera de tu marca')).toContainText('Marca versión 1');
   const catalogo = page.getByRole('region', { name: 'Catálogo' });
   await expect(catalogo).toContainText('Presentación editorial, como revista.');
-  const torta = page.getByRole('article', { name: 'Ficha de Torta de chocolate con fudge' });
+  const torta = await abrirFicha(page, 'Torta de chocolate con fudge');
   await expect(torta.locator('[data-presentacion="editorial"]')).toBeVisible();
   await expect(torta).toContainText('Lo que lo hace especial');
 });
@@ -62,7 +63,7 @@ test('cada nueva versión puede traer otra presentación, y a mano el dueño eli
   await page.getByLabel('Cómo se presentan tus fichas').selectOption({ label: 'Ficha técnica' });
   await page.getByRole('button', { name: 'Usar mi versión' }).click();
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
-  const torta = page.getByRole('article', { name: 'Ficha de Torta de chocolate con fudge' });
+  const torta = await abrirFicha(page, 'Torta de chocolate con fudge');
   await expect(torta.locator('[data-presentacion="tecnico"]')).toBeVisible();
   await expect(torta).toContainText('Especificaciones');
 });

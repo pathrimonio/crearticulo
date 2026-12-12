@@ -67,7 +67,7 @@ function PieDePublicacion({ titulo, texto }: { titulo: string; texto: string }) 
     <div className="space-y-1">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-semibold">{titulo}</p>
-        <button type="button" onClick={() => void copiar()} className="rounded-md px-2 py-1 text-xs font-semibold ring-1 ring-stone-300"
+        <button type="button" onClick={() => void copiar()} className="min-h-11 rounded-md px-3 py-2 text-sm font-semibold ring-1 ring-stone-300 sm:min-h-0 sm:px-2 sm:py-1 sm:text-xs"
           aria-label={`Copiar el texto de ${titulo}`}>
           {copiado ? 'Copiado' : 'Copiar texto'}
         </button>

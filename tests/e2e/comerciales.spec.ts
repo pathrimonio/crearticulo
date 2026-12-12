@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { abrirFicha, abrirPestana, cerrarFicha } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -21,19 +22,21 @@ test('US-CRE-21: descripción, producto de marca y fotos de la marca que el due�
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
 
-  const ficha = page.getByRole('article', { name: 'Ficha de Celular A15' });
+  const ficha = await abrirFicha(page, 'Celular A15');
   await expect(ficha).toContainText('Equipo nuevo, liberado, con cargador.');
   await expect(ficha).toContainText('Lo encontramos en samsung.com');
   const fotos = ficha.getByRole('region', { name: 'Fotos de la marca de Celular A15' });
   await expect(fotos).toContainText('Datos tomados de samsung.com');
   await expect(fotos.getByRole('img')).toHaveCount(2);
   await expect(fotos).toContainText('Sitio de la marca');
-  // La funda no es de marca: no se busca nada para ella.
-  await expect(page.getByRole('article', { name: 'Ficha de Funda artesanal' }).getByRole('region', { name: /Fotos de la marca/ })).toHaveCount(0);
-
   await fotos.getByRole('button', { name: 'Usar esta foto' }).first().click();
   await expect(fotos).toContainText('Usaremos esta foto');
   await expect(fotos.getByRole('button', { name: 'Usar esta foto' })).toHaveCount(1);
+
+  // La funda no es de marca: no se busca nada para ella.
+  const funda = await abrirFicha(page, 'Funda artesanal');
+  await expect(funda).toContainText('Funda artesanal');
+  await expect(funda.getByRole('region', { name: /Fotos de la marca/ })).toHaveCount(0);
 });
 
 test('US-CRE-21: un enlace sin https se explica en español', async ({ page }) => {
@@ -59,7 +62,7 @@ test('Solo con la marca y el modelo, el dueño elige su foto y ve lo que va cost
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
 
-  const ficha = page.getByRole('article', { name: 'Ficha de Audífonos inalámbricos' });
+  const ficha = await abrirFicha(page, 'Audífonos inalámbricos');
   const fotos = ficha.getByRole('region', { name: 'Fotos de la marca de Audífonos inalámbricos' });
   await expect(fotos).toContainText('Datos tomados de sony.com');
   await expect(fotos).toContainText('Elige la foto del producto que tienes');
@@ -68,6 +71,8 @@ test('Solo con la marca y el modelo, el dueño elige su foto y ve lo que va cost
   await expect(fotos).toContainText('Usaremos esta foto');
   await expect(fotos).not.toContainText('Elige la foto del producto que tienes');
 
+  await cerrarFicha(page);
+  await abrirPestana(page, 'Costos');
   const costos = page.getByRole('region', { name: 'Costos' });
   await expect(costos).toContainText('Tavily, búsquedas');
   await expect(costos).toContainText('Gemini, textos');

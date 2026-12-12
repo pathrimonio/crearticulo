@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirFicha, cerrarFicha } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -21,7 +22,8 @@ async function hastaLasFichas(page: Page, parametros = 'velocidad=rapida') {
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
 }
 
-const ficha = (page: Page, nombre: string) => page.getByRole('article', { name: `Ficha de ${nombre}` });
+/** Abre la ficha completa del producto desde su tarjeta en el mosaico. */
+const ficha = (page: Page, nombre: string) => abrirFicha(page, nombre);
 
 test('HU06 y N1: tras aprobar la marca, el catálogo queda en secciones con tags y una ficha por producto', async ({ page }) => {
   await hastaLasFichas(page);
@@ -31,21 +33,27 @@ test('HU06 y N1: tras aprobar la marca, el catálogo queda en secciones con tags
 
   await expect(page.getByRole('region', { name: 'Sección Productos' })).toContainText('Torta de chocolate con fudge');
   await expect(page.getByRole('region', { name: 'Sección Servicios' })).toContainText('Mesa de postres para eventos');
-  await expect(ficha(page, 'Torta de chocolate con fudge')).toContainText(/S\/\s?75\.00/);
-  await expect(ficha(page, 'Pie de manzana')).toContainText('Precio a consultar');
-  await expect(ficha(page, 'Torta de chocolate con fudge').getByLabel('Tags')).toContainText('#repostería');
+  // En el mosaico, cada tarjeta muestra el nombre y el precio.
+  await expect(page.getByRole('button', { name: 'Ver la ficha de Torta de chocolate con fudge' })).toContainText(/S\/\s?75\.00/);
+  await expect(page.getByRole('button', { name: 'Ver la ficha de Pie de manzana' })).toContainText('Precio a consultar');
+  // Al tocarla se abre la ficha completa.
+  const torta = await ficha(page, 'Torta de chocolate con fudge');
+  await expect(torta).toContainText(/S\/\s?75\.00/);
+  await expect(torta.getByLabel('Tags')).toContainText('#repostería');
+  await expect(await ficha(page, 'Pie de manzana')).toContainText('Precio a consultar');
+  await cerrarFicha(page);
   await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Redactor de fichas: listo (3 de 3)');
 });
 
 test('N1: lo no confirmado se resalta y el dueño lo confirma o corrige la ficha', async ({ page }) => {
   await hastaLasFichas(page);
-  const torta = ficha(page, 'Torta de chocolate con fudge');
+  const torta = await ficha(page, 'Torta de chocolate con fudge');
   await expect(torta.getByRole('note', { name: 'Por confirmar' })).toBeVisible();
   await torta.getByRole('button', { name: 'Es correcto' }).click();
   await expect(torta.getByRole('note', { name: 'Por confirmar' })).toHaveCount(0);
   await expect(torta).toContainText('Editada por ti (versión 2)');
 
-  const pie = ficha(page, 'Pie de manzana');
+  const pie = await ficha(page, 'Pie de manzana');
   await pie.getByRole('button', { name: 'Editar ficha' }).click();
   await pie.getByLabel(/Características/).fill('Solo una');
   await pie.getByRole('button', { name: 'Guardar ficha' }).click();
@@ -60,7 +68,8 @@ test('N1: lo no confirmado se resalta y el dueño lo confirma o corrige la ficha
 
 test('HU06: el dueño mueve un producto de sección y sigue con las imágenes', async ({ page }) => {
   await hastaLasFichas(page);
-  await ficha(page, 'Pie de manzana').getByLabel('Sección').selectOption({ label: 'Servicios' });
+  await (await ficha(page, 'Pie de manzana')).getByLabel('Sección').selectOption({ label: 'Servicios' });
+  await cerrarFicha(page);
   await expect(page.getByRole('region', { name: 'Sección Servicios' })).toContainText('Pie de manzana');
   await expect(page.getByRole('region', { name: 'Sección Productos' })).not.toContainText('Pie de manzana');
 
