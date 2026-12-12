@@ -531,17 +531,17 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       </ConMarca>
 
       {espera && (
-        <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-2xl bg-stone-900 p-3 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-4">
+        <div className="sticky bottom-3 z-10 flex flex-col gap-2 rounded-2xl bg-stone-900 p-3 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-4">
           <div className="min-w-0">
-            <p className="font-semibold">Las imágenes están listas para que las revises.</p>
-            <p className="text-sm text-stone-300">
+            <p className="sr-only font-semibold sm:not-sr-only">Las imágenes están listas para que las revises.</p>
+            <p className="text-sm text-stone-200 sm:text-stone-300">
               {porDecidir > 0
                 ? `Falta decidir ${porDecidir} ${porDecidir === 1 ? 'imagen' : 'imágenes'}${enCamino > 0 ? `, y estamos preparando ${enCamino} que pediste cambiar` : ''}.`
                 : 'Ya decidiste todas. Con eso armamos tu catálogo.'}
             </p>
             {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
           </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
+          <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-2 sm:flex">
             {sinDecidir > 0 && (
               <Boton variante="contorno" disabled={ocupado} onClick={() => void hacer(() => servicio.aprobarTodasLasPiezas(negocio.id))}>
                 Aprobar las {sinDecidir} que faltan
