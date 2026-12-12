@@ -77,6 +77,14 @@ Qué crea:
   distintos del rubro sin contar el propio, y la tabla `inspiraciones_web`
   (estructuras leídas de flyers de internet por rubro, 30 días), que solo lee
   la clave de servicio. Pasa a 23 tablas.
+- Formato de escenas (`20261212041500_crearticulo_formato_de_escenas.sql`):
+  tres columnas en `escenas`: `formato` (catalogo, post, ficha o historia;
+  las de antes quedan como catalogo), `estilo` (ambiente, estudio, oferta o
+  fondo_limpio) y `tamano` (1K, 2K o 4K, vacío si el modelo solo hace 1K).
+- Dirección de fotografía (`20261212081500_crearticulo_direccion_de_fotografia.sql`):
+  `marcas.estilo_fotografico` (el estilo del catálogo que fija el director de
+  fotografía) y en `escenas` la revisión de fidelidad (`fiel`, `aviso`) y la
+  escena de referencia (`estilo_de`). Va después de la de formato de escenas.
 
 Qué no toca: nada del schema `public`, ni los buckets del portal, ni el alta de
 usuarios (no hay disparadores en `auth.users`). Las pruebas de `tests/db`
@@ -93,6 +101,7 @@ Funciones, con prefijo para no chocar con las del portal:
 - `crearticulo-disenador` (iteración 3): mira la foto original de cada producto y decide el encuadre, la luz, el color y el fondo de la marca, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_RAPIDO`, que ve imágenes.
 - `crearticulo-buscador` (US-CRE-21): para cada producto marcado como de marca comercial, lee la página del producto en el sitio de la marca (la que pegó el dueño o, si existe la clave de Tavily, la que encuentra con la marca y el modelo), propone sus fotos con la fuente (las de la página y las que Tavily trae de cada resultado, siempre con su página de origen) y pasa sus datos al Redactor, que los marca por confirmar. Corre junto al Taxónomo; las fichas esperan a los dos. Solo la llama el coordinador. Usa `MODELO_RAPIDO`. Solo pide direcciones https públicas, sigue 3 redirecciones como mucho y no baja páginas de más de 2 MB ni fotos de más de 10 MB.
 - `crearticulo-maquetador` (iteración 4): escribe los pies de publicación de la portada, de cada sección y de cada producto, en una sola llamada. Si el modelo no responde, los arma con una plantilla. Solo la llama el coordinador. Usa `MODELO_MARCA`.
+- `crearticulo-escenas`: la llama la web con la sesión del dueño. Pone el producto en una escena con un modelo de imagen de Gemini y la clave de pago, con la foto real (o su recorte) como referencia. El pedido puede decir dónde se va a usar (`formato`: catalogo, post, ficha o historia); de ahí salen la proporción que se le pide a Gemini (1:1, 4:5 o 9:16, en vez de recortar después) y el estilo de foto (ambiente del rubro, póster de estudio sobre podio, foto de oferta o fondo limpio para flyer, con el espacio para el texto libre). El dueño no elige estilos. Cada nivel pide un tamaño: Rápido 1K (su modelo no hace otro), Detallado 1K y Máximo 2K (Google cobra lo mismo que 1K). Un secreto `TAMANO_ESCENAS_<NIVEL>` (1K, 2K o 4K) lo cambia; Detallado en 2K cuesta US$ 0.101 en vez de 0.067. Si Gemini rechaza el tamaño, pide otra vez en 1K. Anota el costo real en `costos_api`: la imagen según su tamaño, más los tokens de la foto y las instrucciones. Antes de la primera escena de una marca aprobada, el director de fotografía (Gemini con la clave gratuita, agente `director_de_fotografia`) mira una foto por producto (hasta 6) y fija un estilo para todo el catálogo: fondo, luz, sombras, encuadre y tonos; queda en `marcas.estilo_fotografico` y lo usan todas las escenas. La primera escena que el dueño aprobó de otro producto (usada en una imagen del catálogo o como foto) va como segunda imagen de referencia de estilo. Al terminar, la revisión de fidelidad (clave gratuita, agente `fidelidad`) compara la foto original con la escena y guarda en `escenas.fiel` y `escenas.aviso` si el producto cambió; la tarjeta de escenas muestra el aviso. Si el director o la revisión fallan, la escena sigue sin ellos.
 - `crearticulo-inspiracion`: la llama la web con la sesión del dueño. Busca en Tavily los flyers mejor posicionados del rubro (1 crédito, US$ 0.008 por búsqueda, 3 búsquedas al día por negocio), baja hasta 4 imágenes solo en memoria y Gemini con la clave gratis lee su estructura. No guarda fotos, textos ni logos: solo la estructura, en caché 30 días por rubro. Sin `TAVILY_API_KEY` responde que la búsqueda no está disponible.
 
 La iteración 2 no cambia la base de datos: las tablas de categorías, tags y

@@ -1,5 +1,16 @@
 import { z } from 'zod';
 import { NivelDeDetalle, TOPE_DE_ESCENAS } from './niveles.ts';
+import {
+  elegirEstilo,
+  FORMATO_DE_ESCENA_POR_DEFECTO,
+  FormatoDeEscena,
+  instruccionesDelEstilo,
+  PROPORCION_DE_FORMATO,
+  type EstiloDeEscena,
+} from './estilos-de-escena.ts';
+import { lineasDelEstiloFotografico, type EstiloFotografico } from './fotografia.ts';
+
+export * from './estilos-de-escena.ts';
 
 /**
  * Escenas con IA: el producto del dueño puesto en un ambiente de su marca y
@@ -15,6 +26,8 @@ export const PedidoDeEscena = z.object({
   idea: z.string().trim().max(IDEA_MAXIMA, `La idea admite hasta ${IDEA_MAXIMA} caracteres`).optional(),
   /** El nivel que eligió al generar; sin dato, el último que usó el negocio. */
   nivel: NivelDeDetalle.optional(),
+  /** Dónde se va a usar: elige la proporción y el estilo. Sin dato, el catálogo (cuadrada). */
+  formato: FormatoDeEscena.optional(),
 });
 export type PedidoDeEscena = z.infer<typeof PedidoDeEscena>;
 
@@ -27,6 +40,12 @@ export const EscenaGuardada = z.object({
   nivel: NivelDeDetalle,
   modelo: z.string(),
   costo_usd: z.coerce.number(),
+  /** La revisión de fidelidad: true si el producto se ve igual, false si cambió, null si no se revisó. */
+  fiel: z.boolean().nullish(),
+  /** Qué revisar antes de usarla, cuando el producto cambió. */
+  aviso: z.string().nullish(),
+  /** Dónde se pensó usar; las escenas de antes son del catálogo. */
+  formato: FormatoDeEscena.nullish().transform((f) => f ?? FORMATO_DE_ESCENA_POR_DEFECTO),
   error: z.string().nullable().optional(),
   created_at: z.string(),
 });
@@ -235,33 +254,73 @@ export interface DatosDeEscena {
   anteriores: number;
   /** El producto no tiene foto: la imagen sale solo del nombre. */
   sinReferencia?: boolean;
+  /** Dónde se va a usar. Sin dato, el catálogo. */
+  formato?: FormatoDeEscena;
+  /** El estilo que fijó el director de fotografía para todo el catálogo. */
+  estiloFotografico?: EstiloFotografico | null;
+  /** Va otra escena aprobada del catálogo como referencia de estilo, después de la foto. */
+  conReferenciaDeEstilo?: boolean;
 }
 
-/** Las instrucciones para el modelo de imagen. La foto del producto va como referencia junto a ellas. */
-export function instruccionesDeEscena(datos: DatosDeEscena): string {
+/** Lo que se le pide a Gemini para una escena: el estilo elegido, la proporción y las instrucciones. */
+export interface PlanDeEscena {
+  estilo: EstiloDeEscena;
+  formato: FormatoDeEscena;
+  proporcion: (typeof PROPORCION_DE_FORMATO)[FormatoDeEscena];
+  instrucciones: string;
+}
+
+export function planDeEscena(datos: DatosDeEscena): PlanDeEscena {
+  const formato = datos.formato ?? FORMATO_DE_ESCENA_POR_DEFECTO;
+  const guia = guiaDelRubro(datos.negocio.rubro, datos.producto.nombre);
+  const estilo = elegirEstilo({ formato, rubro: guia?.id ?? null, tipo: datos.producto.tipo, anteriores: datos.anteriores });
+  return { estilo, formato, proporcion: PROPORCION_DE_FORMATO[formato], instrucciones: instruccionesDeEscena(datos, estilo) };
+}
+
+/**
+ * Las instrucciones para el modelo de imagen. La foto del producto va como
+ * referencia junto a ellas. El estilo sale de dónde se va a usar (ver
+ * planDeEscena); sin dato, el que le toca en el catálogo.
+ */
+export function instruccionesDeEscena(datos: DatosDeEscena, estiloElegido?: EstiloDeEscena): string {
+  const formato = datos.formato ?? FORMATO_DE_ESCENA_POR_DEFECTO;
   const colores = datos.marca.paleta.map((c) => `${c.rol} ${c.hex}`).join(', ');
   const guia = guiaDelRubro(datos.negocio.rubro, datos.producto.nombre);
+  const estilo = estiloElegido ?? elegirEstilo({ formato, rubro: guia?.id ?? null, tipo: datos.producto.tipo, anteriores: datos.anteriores });
   const escenarios = guia?.escenarios ?? ESCENARIOS_GENERALES;
   const ambiente = escenarios[datos.anteriores % escenarios.length];
   const idea = datos.idea?.trim();
   const ajenos = GUIAS_DE_RUBRO.filter((g) => g.id !== guia?.id).map((g) => g.simbolos).join(', ');
   const frase = datos.negocio.frase?.trim();
+  const fondoDelEstilo: Record<EstiloDeEscena, string> = {
+    ambiente: `Ponlo ${ambiente}.`,
+    estudio: 'El fondo es de estudio: liso, con el podio y sin ambiente alrededor.',
+    oferta: 'El fondo es de estudio, despejado, sin un ambiente cargado detrás.',
+    fondo_limpio: `El fondo es sencillo y propio del rubro${guia ? '' : ` ${datos.negocio.rubro}`}, suave y sin objetos de más.`,
+  };
   return [
-    `Crea una fotografía publicitaria cuadrada y realista de "${datos.producto.nombre}", de ${datos.negocio.nombre}, un negocio de ${datos.negocio.rubro}.${frase ? ` El negocio se presenta así: "${frase}".` : ''}`,
+    `Crea una fotografía publicitaria realista de "${datos.producto.nombre}", de ${datos.negocio.nombre}, un negocio de ${datos.negocio.rubro}.${frase ? ` El negocio se presenta así: "${frase}".` : ''}`,
     datos.sinReferencia
       ? `No hay foto de este ${datos.producto.tipo}: muéstralo fiel y realista, como se ve en la vida real. Si el nombre trae una marca y un modelo, muéstralo como es ese modelo, sin inventar logos, letras ni detalles. Que se vea uno solo, completo y como protagonista.`
-      : `Usa la imagen adjunta como referencia exacta del ${datos.producto.tipo}: mantén su forma, colores, proporciones, etiquetas y detalles tal como son. No lo cambies, no lo dupliques y no inventes otro.`,
+      : `Usa la ${datos.conReferenciaDeEstilo ? 'primera imagen adjunta' : 'imagen adjunta'} como referencia exacta del ${datos.producto.tipo}: mantén su forma, colores, proporciones, etiquetas y detalles tal como son. Es el mismo ${datos.producto.tipo}, fotografiado de nuevo: construye la escena alrededor de él. No lo cambies, no lo redibujes, no lo dupliques y no inventes otro.`,
     guia
       ? `Diséñala ${guia.estilo}.`
       : `Diséñala como anuncian este mismo producto o servicio las empresas más reconocidas del rubro ${datos.negocio.rubro}.`,
+    ...instruccionesDelEstilo(estilo, formato),
+    datos.estiloFotografico ? lineasDelEstiloFotografico(datos.estiloFotografico, estilo === 'ambiente' || Boolean(idea)) : null,
+    datos.conReferenciaDeEstilo
+      ? `La ${datos.sinReferencia ? 'imagen adjunta' : 'segunda imagen adjunta'} es otra foto ya aprobada del mismo catálogo: copia su luz, sus tonos, su tipo de fondo y su encuadre para que las dos se vean de la misma serie. No copies su producto, sus objetos ni sus textos.`
+      : null,
     idea
       ? `El dueño pide: ${idea}. Haz exactamente eso como fondo y ambiente, sin agregar otros objetos que no pidió.`
-      : `Ponlo ${ambiente}.`,
+      : fondoDelEstilo[estilo],
     'Si el nombre menciona ciudades, lugares o una ruta, muestra lugares reales y reconocibles de esos sitios.',
     'Respeta la escala real: si es un vehículo, un mueble o algo grande, muéstralo a tamaño real en su entorno, nunca como miniatura o maqueta sobre una mesa.',
     `Todo lo que aparezca debe ser propio de este rubro o de lo que pidió el dueño. No agregues objetos de otros rubros ni de otros negocios, por ejemplo: ${ajenos}. Ante la duda, arma un ambiente sencillo y propio del rubro.`,
-    'Usa todo el cuadro, de borde a borde: sin marcos, bordes, tarjetas, recuadros ni un fondo blanco alrededor del producto. Intégralo de verdad en el ambiente, con luz, sombras y reflejos coherentes, y con libertad creativa en el encuadre y la composición.',
+    'Usa toda la imagen, de borde a borde: sin marcos, bordes, tarjetas, recuadros ni un fondo blanco alrededor del producto. Intégralo de verdad en el ambiente, con luz, sombras y reflejos coherentes, y con libertad creativa en el encuadre y la composición.',
     `El estilo de la marca es ${datos.marca.estilo}. Usa sus colores (${colores}) en el ambiente, la luz o los objetos de apoyo, de forma sutil.`,
-    'Luz natural y suave, buena nitidez en el producto, fondo con algo de desenfoque. Sin texto, letras, precios, marcas de agua ni logos agregados. Sin personas con la cara visible.',
+    estilo === 'ambiente'
+      ? 'Luz natural y suave, buena nitidez en el producto, fondo con algo de desenfoque. Sin texto, letras, precios, marcas de agua ni logos agregados. Sin personas con la cara visible.'
+      : 'Nitidez de estudio en el producto. Sin texto, letras, precios, marcas de agua ni logos agregados: el espacio para el texto queda vacío. Sin personas con la cara visible.',
   ].filter(Boolean).join('\n');
 }

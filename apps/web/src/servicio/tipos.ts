@@ -1,6 +1,6 @@
 import type { Acceso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, ResultadoDeBusquedaDeFotos, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, FormatoDeEscena, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, ResultadoDeBusquedaDeFotos, TipoDeExportacion } from '@crearticulo/agents';
 
 /** La estructura de un flyer, sin la descripción del modelo. */
 export type MaquetaDeFlyer = InspiracionWeb['receta'];
@@ -217,7 +217,8 @@ export interface Servicio extends Acceso {
   modelosDisponibles(): Promise<DisponibilidadDeNiveles | null>;
   /** Genera una escena con IA del producto (se cobra; tope de 3 por producto). */
   /** Genera una imagen con el nivel elegido en ese momento; ese nivel queda como el último usado. */
-  generarEscena(negocioId: string, productoId: string, idea?: string, nivel?: NivelDeDetalle): Promise<void>;
+  /** formato: dónde se va a usar (catálogo, post, post vertical o historia); elige la proporción y el estilo. Sin dato, el catálogo. */
+  generarEscena(negocioId: string, productoId: string, idea?: string, nivel?: NivelDeDetalle, formato?: FormatoDeEscena): Promise<void>;
   /**
    * Lee el estilo de un flyer de referencia (Gemini con la clave gratuita) y
    * devuelve su receta: plantilla, fondo, posiciones, adornos y letras. La

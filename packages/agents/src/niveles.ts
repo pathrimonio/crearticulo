@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { precioPorImagen, type TamanoDeImagen } from './costos.ts';
 
 /**
  * Nivel de detalle: qué modelo de Gemini genera las imágenes (escenas e
@@ -40,24 +41,29 @@ export const FICHAS = {
 export interface NivelDeModelos {
   nombre: string;
   descripcion: string;
-  escenas: { modelo: string; usdPorImagen: number };
+  /**
+   * tamano: el imageSize que se le pide a Gemini. null en un modelo que solo
+   * hace 1K (no se manda). En Máximo se pide 2K porque Google cobra lo mismo
+   * que 1K; subir Detallado a 2K cuesta más (ver costos.ts).
+   */
+  escenas: { modelo: string; usdPorImagen: number; tamano: TamanoDeImagen | null };
 }
 
 export const NIVELES: Record<NivelDeDetalle, NivelDeModelos> = {
   rapido: {
     nombre: 'Rápido',
     descripcion: 'Imágenes sencillas con el modelo más ligero.',
-    escenas: { modelo: 'gemini-3.1-flash-lite-image', usdPorImagen: 0.0336 },
+    escenas: { modelo: 'gemini-3.1-flash-lite-image', usdPorImagen: 0.0336, tamano: null },
   },
   detallado: {
     nombre: 'Detallado',
     descripcion: 'El equilibrio entre calidad y costo.',
-    escenas: { modelo: 'gemini-3.1-flash-image', usdPorImagen: 0.067 },
+    escenas: { modelo: 'gemini-3.1-flash-image', usdPorImagen: 0.067, tamano: '1K' },
   },
   maximo: {
     nombre: 'Máximo',
     descripcion: 'Imágenes con calidad de estudio.',
-    escenas: { modelo: 'gemini-3-pro-image', usdPorImagen: 0.134 },
+    escenas: { modelo: 'gemini-3-pro-image', usdPorImagen: 0.134, tamano: '2K' },
   },
 };
 
@@ -74,8 +80,11 @@ export function costoDeFicha(textosGratis = true): number {
     + TOKENS_ESTIMADOS_POR_FICHA.salida * FICHAS.usdSalidaPorMillon) / 1_000_000;
 }
 
-export function costoDeEscena(nivel: NivelDeDetalle): number {
-  return NIVELES[nivel].escenas.usdPorImagen;
+/** Lo que cuesta una escena del nivel; con otro tamaño, el precio de ese tamaño si lo conocemos. */
+export function costoDeEscena(nivel: NivelDeDetalle, tamano?: TamanoDeImagen | null): number {
+  const { modelo, usdPorImagen, tamano: delNivel } = NIVELES[nivel].escenas;
+  if (tamano === undefined || tamano === delNivel) return usdPorImagen;
+  return precioPorImagen(modelo, tamano) ?? usdPorImagen;
 }
 
 /** Un monto en dólares para mostrar al dueño: "US$ 0.07" o "menos de US$ 0.01". */

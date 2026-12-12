@@ -34,6 +34,19 @@ export interface UsoDeModelo {
   gratuita?: boolean;
 }
 
+/**
+ * El tamaño de la imagen que se le pide a Gemini (imageConfig.imageSize, con
+ * la K en mayúscula). 1K es el de siempre: un cuadrado de 1024 px.
+ */
+export const TAMANOS_DE_IMAGEN = ['1K', '2K', '4K'] as const;
+export type TamanoDeImagen = (typeof TAMANOS_DE_IMAGEN)[number];
+
+/**
+ * Precios por tamaño de imagen, en dólares, leídos en la página de precios de
+ * Google AI Studio el 2026-12-12 (nivel pagado estándar).
+ */
+export const PRECIOS_DE_IMAGEN_REVISADOS_EL = '2026-12-12';
+
 export interface PrecioDeModelo {
   /** Dólares por millón de tokens de entrada. */
   entrada: number;
@@ -41,6 +54,8 @@ export interface PrecioDeModelo {
   salida: number;
   /** Dólares por imagen generada (1K), solo en modelos de imagen. */
   porImagen?: number;
+  /** Dólares por imagen según su tamaño; un tamaño que falta es uno que el modelo no hace. */
+  porTamano?: Partial<Record<TamanoDeImagen, number>>;
 }
 
 /**
@@ -51,9 +66,9 @@ export interface PrecioDeModelo {
 export const PRECIOS_GEMINI: Record<string, PrecioDeModelo> = {
   'gemini-4-hydrogen': { entrada: 1.5, salida: 7.5 },
   'gemini-3.1-pro': { entrada: 2, salida: 12 },
-  'gemini-3-pro-image': { entrada: 2, salida: 12, porImagen: 0.134 },
-  'gemini-3.1-flash-lite-image': { entrada: 0.25, salida: 1.5, porImagen: 0.0336 },
-  'gemini-3.1-flash-image': { entrada: 0.5, salida: 3, porImagen: 0.067 },
+  'gemini-3-pro-image': { entrada: 2, salida: 12, porImagen: 0.134, porTamano: { '1K': 0.134, '2K': 0.134, '4K': 0.24 } },
+  'gemini-3.1-flash-lite-image': { entrada: 0.25, salida: 1.5, porImagen: 0.0336, porTamano: { '1K': 0.0336 } },
+  'gemini-3.1-flash-image': { entrada: 0.5, salida: 3, porImagen: 0.067, porTamano: { '1K': 0.067, '2K': 0.101, '4K': 0.151 } },
   'gemini-3.1-flash-lite': { entrada: 0.25, salida: 1.5 },
   'gemini-3.5-flash-lite': { entrada: 0.3, salida: 2.5 },
   'gemini-3-flash': { entrada: 0.5, salida: 3 },
@@ -82,11 +97,30 @@ export function costoDeTextoGemini(uso: UsoDeModelo): number | null {
   return redondear((uso.tokens_entrada * precio.entrada + uso.tokens_salida * precio.salida) / 1_000_000);
 }
 
-/** El costo de generar imágenes con un modelo de imagen de Gemini (1K), o null si no conocemos su precio. */
-export function costoDeImagenGemini(modelo: string, imagenes: number, tokensEntrada = 0): number | null {
+/** El precio de una imagen de ese modelo y ese tamaño (1K sin dato), o null si no lo conocemos. */
+export function precioPorImagen(modelo: string, tamano?: TamanoDeImagen | null): number | null {
   const precio = precioDeGemini(modelo);
   if (!precio?.porImagen) return null;
-  return redondear(imagenes * precio.porImagen + (tokensEntrada * precio.entrada) / 1_000_000);
+  if (!tamano || tamano === '1K') return precio.porTamano?.['1K'] ?? precio.porImagen;
+  return precio.porTamano?.[tamano] ?? null;
+}
+
+/**
+ * El costo de generar imágenes con un modelo de imagen de Gemini: cada imagen
+ * según su tamaño, más lo que se le mandó (instrucciones y foto de
+ * referencia) y lo que pensó antes de dibujar, o null si no conocemos su precio.
+ */
+export function costoDeImagenGemini(
+  modelo: string,
+  imagenes: number,
+  tokensEntrada = 0,
+  tamano?: TamanoDeImagen | null,
+  tokensPensados = 0,
+): number | null {
+  const precio = precioDeGemini(modelo);
+  const porImagen = precioPorImagen(modelo, tamano);
+  if (!precio || porImagen === null) return null;
+  return redondear(imagenes * porImagen + (tokensEntrada * precio.entrada + tokensPensados * precio.salida) / 1_000_000);
 }
 
 export function costoDeTavily(creditos: number): number {

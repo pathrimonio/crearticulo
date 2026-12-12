@@ -1042,7 +1042,7 @@ export function crearServicioDemo(
         restantes: 3,
       };
     },
-    async generarEscena(_negocioId, productoId, idea, nivelElegido) {
+    async generarEscena(_negocioId, productoId, idea, nivelElegido, formato) {
       if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');
       if (!estado.marcas.some((m) => m.estado === 'aprobada')) throw new Error('Primero aprueba tu marca: la escena usa sus colores y su estilo.');
       if (quedanEscenas(estado.escenas.filter((e) => e.producto_id === productoId)) === 0) {
@@ -1055,7 +1055,7 @@ export function crearServicioDemo(
       const id = nuevoId();
       estado.escenas.push({
         id, producto_id: productoId, estado: 'lista', ruta: `demo/${productoId}/escena-${id}.png`, idea: idea?.trim() || null,
-        nivel, modelo: NIVELES[nivel].escenas.modelo, costo_usd: 0, error: null, created_at: ahora(),
+        nivel, modelo: NIVELES[nivel].escenas.modelo, costo_usd: 0, formato: formato ?? 'catalogo', error: null, created_at: ahora(),
       });
       emitir();
     },

@@ -1,4 +1,15 @@
-import { clienteGemini, FICHAS, NIVEL_POR_DEFECTO, NivelDeDetalle, NIVELES, type ClienteModelo, type UsoDeModelo } from '@crearticulo/agents';
+import {
+  clienteGemini,
+  FICHAS,
+  NIVEL_POR_DEFECTO,
+  NivelDeDetalle,
+  NIVELES,
+  precioPorImagen,
+  TAMANOS_DE_IMAGEN,
+  type ClienteModelo,
+  type TamanoDeImagen,
+  type UsoDeModelo,
+} from '@crearticulo/agents';
 import { variable } from './http.ts';
 
 /**
@@ -62,6 +73,18 @@ export function modeloDeFichas(): string {
 /** El modelo de imagen que genera las escenas según el nivel que eligió al generar. Un secreto MODELO_ESCENAS_<NIVEL> lo reemplaza. */
 export function modeloDeEscenas(nivel: NivelDeDetalle): string {
   return Deno.env.get(`MODELO_ESCENAS_${nivel.toUpperCase()}`)?.trim() || NIVELES[nivel].escenas.modelo;
+}
+
+/**
+ * El tamaño de imagen (1K, 2K o 4K) que se pide en cada nivel. Un secreto
+ * TAMANO_ESCENAS_<NIVEL> lo cambia sin tocar código, solo si el modelo de ese
+ * nivel hace ese tamaño y conocemos su precio; si no, queda el del nivel.
+ */
+export function tamanoDeEscenas(nivel: NivelDeDetalle): TamanoDeImagen | null {
+  const pedido = Deno.env.get(`TAMANO_ESCENAS_${nivel.toUpperCase()}`)?.trim().toUpperCase();
+  const valido = TAMANOS_DE_IMAGEN.find((t) => t === pedido);
+  if (valido && precioPorImagen(modeloDeEscenas(nivel), valido) !== null) return valido;
+  return NIVELES[nivel].escenas.tamano;
 }
 
 /** El nivel guardado del negocio, o el de siempre si no se puede leer. */

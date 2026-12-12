@@ -32,6 +32,11 @@ describe('costos de las llamadas a APIs', () => {
   it('calcula imágenes y búsquedas', () => {
     expect(costoDeImagenGemini('gemini-3.1-flash-image', 3)).toBe(0.201);
     expect(costoDeImagenGemini('gemini-3-flash-preview', 1)).toBeNull();
+    // Por tamaño, con la foto y las instrucciones que se mandaron y lo que pensó.
+    expect(costoDeImagenGemini('gemini-3.1-flash-image-preview', 1, 1500, '2K', 200)).toBeCloseTo(0.101 + (1500 * 0.5 + 200 * 3) / 1e6, 6);
+    expect(costoDeImagenGemini('gemini-3-pro-image', 1, 0, '2K')).toBe(0.134);
+    // Un tamaño que el modelo no hace no tiene precio.
+    expect(costoDeImagenGemini('gemini-3.1-flash-lite-image', 1, 0, '2K')).toBeNull();
     expect(costoDeTavily(1)).toBe(0.008);
     expect(costoDeTavily(2)).toBe(0.016);
   });
