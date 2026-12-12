@@ -118,7 +118,7 @@ export function FranjaDePaleta({ marca, alto = 'h-2' }: { marca: Pick<PropuestaM
  * tipografía de la marca y su frase. Sin marca todavía, sale en tonos neutros
  * con el mismo diseño.
  */
-export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, marca, detalle, estilo = 'editorial' }: {
+export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, marca, estilo = 'editorial' }: {
   nombre: string;
   /** El logo que el dueño subió al iniciar. Sin él, la cabecera usa sus iniciales. */
   logoUrl?: string | null;
@@ -129,8 +129,6 @@ export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, ma
   marca: Pick<PropuestaMarca, 'paleta'> | null;
   /** El estilo de presentación cambia el tono de la cabecera: más sobria en la técnica, más amable en la cercana. */
   estilo?: EstiloDePresentacion;
-  /** Una línea pequeña al pie, por ejemplo "Marca versión 2 · Artesanal y cálido". */
-  detalle?: string;
 }) {
   const [subiendo, setSubiendo] = useState(false);
   const [errorDelLogo, setErrorDelLogo] = useState<string | null>(null);
@@ -164,7 +162,7 @@ export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, ma
           {monograma(nombre).charAt(0)}
         </span>
       )}
-      <div className="relative flex w-full flex-col gap-5 pb-8 pt-8 sm:flex-row sm:items-end sm:gap-8 sm:pb-10 sm:pt-12 px-4 sm:px-6 lg:px-10 2xl:px-14">
+      <div className="relative flex w-full flex-row items-center gap-4 pb-7 pt-7 sm:items-end sm:gap-8 sm:pb-10 sm:pt-12 px-4 sm:px-6 lg:px-10 2xl:px-14">
         <Monograma
           nombre={nombre}
           logoUrl={logoUrl}
@@ -172,16 +170,15 @@ export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, ma
           subiendo={subiendo}
           tamano={`h-16 w-16 text-2xl sm:h-24 sm:w-24 sm:text-4xl ${estilo === 'tecnico' ? '!rounded-none' : estilo === 'cercano' ? '!rounded-3xl' : ''}`}
         />
-        <div className="min-w-0 space-y-2">
+        <div className="min-w-0 space-y-1 sm:space-y-2">
           <p className="text-xs font-semibold uppercase tracking-[0.3em] opacity-80">{rubro}</p>
           <h1
-            className={`break-words font-bold leading-[1.02] ${estilo === 'tecnico' ? 'text-3xl uppercase tracking-wide sm:text-5xl' : 'text-4xl sm:text-6xl'}`}
+            className={`break-words font-bold leading-[1.02] ${estilo === 'tecnico' ? 'text-2xl uppercase tracking-wide sm:text-5xl' : 'text-3xl sm:text-6xl'}`}
             style={{ fontFamily: v('fuente-titulos') }}
           >
             {nombre}
           </h1>
-          {frase && <p className="max-w-2xl text-lg italic opacity-90 sm:text-xl">{frase}</p>}
-          {detalle && <p className="pt-1 text-xs uppercase tracking-[0.2em] opacity-70">{detalle}</p>}
+          {frase && <p className="max-w-2xl text-base italic opacity-90 sm:text-xl">{frase}</p>}
           {errorDelLogo && (
             <p role="alert" className="inline-block rounded-md bg-white px-2.5 py-1 text-sm font-medium text-red-800">{errorDelLogo}</p>
           )}

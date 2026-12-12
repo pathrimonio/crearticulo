@@ -29,7 +29,8 @@ test('la cabecera lleva el nombre, el sello y la marca propuesta', async ({ page
   await crearNegocio(page);
   const cabecera = page.getByLabel('Cabecera de tu marca');
   await expect(cabecera).toContainText('Dulce Pacha');
-  await expect(cabecera).toContainText('Propuesta de marca versión 1');
+  await expect(cabecera).not.toContainText('versión');
+  await expect(page.getByRole('tablist', { name: 'Versiones de tu marca' })).toContainText('Versión 1');
   await expect(page.getByText('Tus fichas: Editorial, como revista.')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Ficha de ejemplo' }).locator('[data-presentacion="editorial"]')).toBeVisible();
 });
@@ -38,7 +39,7 @@ test('con la marca aprobada, las fichas salen con la presentación del Estratega
   await crearNegocio(page);
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
   await expect(page.getByRole('status')).toContainText('Tu marca quedó aprobada');
-  await expect(page.getByLabel('Cabecera de tu marca')).toContainText('Marca versión 1');
+  await expect(page.getByLabel('Cabecera de tu marca')).not.toContainText('versión');
   const catalogo = page.getByRole('region', { name: 'Catálogo' });
   await expect(catalogo).toContainText('Presentación editorial, como revista.');
   const torta = await abrirFicha(page, 'Torta de chocolate con fudge');
