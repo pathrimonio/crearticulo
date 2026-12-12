@@ -85,6 +85,8 @@ export function App() {
         <BarraDeCuenta correo={pantalla.correo} alSalir={salir} />
       )}
       <main id="contenido" tabIndex={-1} className="outline-none">
+        {/* Cada pantalla nueva entra con un fundido corto: el paso de una a otra no es un salto. */}
+        <div key={pantalla.tipo} className="animate-entrar">
         {pantalla.tipo === 'cargando' && <Cargando texto="Preparando tu espacio…" />}
         {pantalla.tipo === 'error' && (
           <div className="mx-auto max-w-md space-y-4 px-4 py-24">
@@ -106,6 +108,7 @@ export function App() {
           <AltaNegocio servicio={servicio} alCrear={(negocio) => setPantalla({ tipo: 'panel', negocio, correo: pantalla.correo })} />
         )}
         {pantalla.tipo === 'panel' && <Panel servicio={servicio} negocio={pantalla.negocio} />}
+        </div>
       </main>
     </div>
   );

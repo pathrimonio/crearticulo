@@ -31,6 +31,7 @@ export function Pestanas({ pestanas, visible, alElegir }: {
 }) {
   const botones = useRef(new Map<Seccion, HTMLButtonElement>());
   const disponibles = pestanas.filter((p) => p.disponible);
+  const indiceVisible = pestanas.findIndex((p) => p.seccion === visible);
 
   // Las flechas pasan de una pestaña a otra, como en cualquier lista de pestañas.
   function alTeclear(evento: KeyboardEvent<HTMLDivElement>) {
@@ -51,16 +52,25 @@ export function Pestanas({ pestanas, visible, alElegir }: {
   return (
     // La etiqueta y las pestañas quedan fijas arriba, sobre un fondo propio para que el contenido no se vea a través.
     <div
-      className="sticky top-0 z-20 -mx-3 space-y-1.5 px-3 pb-2 pt-2 backdrop-blur sm:-mx-6 sm:px-6"
-      style={{ background: 'color-mix(in srgb, var(--color-fondo, #fafaf9) 94%, transparent)' }}
+      // Sin desenfoque de fondo: en un celular sencillo hace que el desplazamiento se trabe.
+      className="sticky top-0 z-20 -mx-3 space-y-1.5 px-3 pb-2 pt-2 sm:-mx-6 sm:px-6"
+      style={{ background: 'color-mix(in srgb, var(--color-fondo, #fafaf9) 97%, transparent)' }}
     >
       <p id="titulo-pestanas" className="px-1 text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">Cambiar algo</p>
       <div
         role="tablist"
         aria-labelledby="titulo-pestanas"
         onKeyDown={alTeclear}
-        className="grid grid-cols-5 gap-1 rounded-2xl bg-white/95 p-1 shadow-sm ring-1 ring-black/10 backdrop-blur"
+        className="relative grid grid-cols-5 gap-1 rounded-2xl bg-white p-1 shadow-sm ring-1 ring-black/10"
       >
+        {/* La pastilla oscura se desliza hasta la pestaña elegida: se ve de dónde viene y a dónde va. */}
+        {indiceVisible >= 0 && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-1 left-1 top-1 rounded-xl bg-stone-900 shadow transition-transform duration-300 ease-mover motion-reduce:transition-none"
+            style={{ width: 'calc((100% - 1.5rem) / 5)', transform: `translateX(calc(${indiceVisible} * (100% + 0.25rem)))` }}
+          />
+        )}
         {pestanas.map((p) => {
           const elegida = p.seccion === visible;
           const circulo = p.estado === 'lista'
@@ -86,7 +96,7 @@ export function Pestanas({ pestanas, visible, alElegir }: {
               disabled={!p.disponible}
               onClick={() => alElegir(p.seccion)}
               className={`relative flex min-h-[3.5rem] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[0.7rem] font-semibold leading-tight transition-colors sm:min-h-0 sm:flex-row sm:gap-2 sm:px-3 sm:py-2.5 sm:text-sm ${
-                elegida ? 'bg-stone-900 text-white shadow' : p.disponible ? 'text-stone-700 hover:bg-stone-100' : 'cursor-not-allowed text-stone-400'
+                elegida ? 'text-white' : p.disponible ? 'text-stone-700 hover:bg-stone-100' : 'cursor-not-allowed text-stone-400'
               }`}
             >
               <span aria-hidden="true" className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[0.7rem] ${circulo}`}>

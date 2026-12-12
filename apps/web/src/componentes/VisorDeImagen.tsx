@@ -110,7 +110,7 @@ export function VisorDeImagen({ imagenes, inicial, titulo, alCerrar, acciones }:
       role="dialog"
       aria-modal="true"
       aria-label={titulo}
-      className="fixed inset-0 z-50 flex flex-col bg-stone-950/95 text-white"
+      className="fixed inset-0 z-50 flex flex-col animate-desvanecer bg-stone-950/95 text-white"
       style={{ paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="flex items-center justify-between gap-3 px-4 py-3">
@@ -141,7 +141,8 @@ export function VisorDeImagen({ imagenes, inicial, titulo, alCerrar, acciones }:
           mover(fin < inicio ? 1 : -1);
         }}
       >
-        <img src={imagen.url} alt={imagen.alt} className="max-h-full max-w-full select-none rounded-lg object-contain" draggable={false} />
+        {/* Al pasar a la siguiente, la imagen nueva funde en vez de cambiar de golpe. */}
+        <img key={imagen.url} src={imagen.url} alt={imagen.alt} className="max-h-full max-w-full animate-aparecer select-none rounded-lg object-contain" draggable={false} />
         {varias && (
           <>
             <button type="button" onClick={() => mover(-1)} aria-label="Imagen anterior" className="absolute left-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-black/50 text-2xl hover:bg-black/70">
