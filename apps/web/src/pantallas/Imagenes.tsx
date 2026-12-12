@@ -371,6 +371,9 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
           metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
           ocupado={armando}
           alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
+          alPedirMaquetas={() => servicio.maquetasDelRubro(negocio.id)}
+          alPedirInspiracion={(buscar) => servicio.inspiracionDeInternet(negocio.id, buscar)}
+          alGuardarMaqueta={(receta) => void servicio.guardarMaqueta(negocio.id, receta).catch(() => undefined)}
           alDescargar={(p, formato, armar, uso) => {
             const clave = `${uso}-${p.id}-${formato}`;
             setArmando(clave);

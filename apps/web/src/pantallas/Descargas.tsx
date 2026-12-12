@@ -370,6 +370,9 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
         ocupado={ocupado}
         alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
+        alPedirMaquetas={() => servicio.maquetasDelRubro(negocio.id)}
+        alPedirInspiracion={(buscar) => servicio.inspiracionDeInternet(negocio.id, buscar)}
+        alGuardarMaqueta={(receta) => void servicio.guardarMaqueta(negocio.id, receta).catch(() => undefined)}
         alDescargar={(p, formato, armar, uso) => void descargar(`${uso}-${p.id}-${formato}`, 'jpg',
           nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} ${NOMBRE_DE_USO[uso]} ${MEDIDA_DE_FLYER[formato].nombre}`),
           async () => ({ bytes: await armar(), sinFoto: 0 }))}

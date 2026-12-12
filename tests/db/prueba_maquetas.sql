@@ -142,6 +142,9 @@ begin
   if has_table_privilege('anon', 'crearticulo.maquetas_de_flyer', 'select') then
     raise exception 'FALLA: anon puede leer las maquetas';
   end if;
+  if has_table_privilege('authenticated', 'crearticulo.inspiraciones_web', 'select') or has_table_privilege('anon', 'crearticulo.inspiraciones_web', 'select') then
+    raise exception 'FALLA: la app puede leer la tabla de inspiraciones sin pasar por la función';
+  end if;
   if has_function_privilege('anon', 'crearticulo.maquetas_del_rubro(uuid)', 'execute') then
     raise exception 'FALLA: anon puede pedir las maquetas del rubro';
   end if;

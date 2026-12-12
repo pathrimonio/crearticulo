@@ -1,4 +1,5 @@
 import {
+  COSTO_DE_INSPIRACION_USD,
   posicionAGuardar,
   type RecetaDeFlyer,
   NIVEL_POR_DEFECTO,
@@ -135,6 +136,8 @@ interface EstadoDemo {
   etiquetas?: Record<string, EtiquetaDeProducto>;
   /** Las maquetas de flyer que el dueño descargó (solo estructura). */
   maquetas?: unknown[];
+  /** Ya se buscaron las estructuras de internet de ejemplo. */
+  inspiracion_buscada?: boolean;
 }
 
 const vacio = (): EstadoDemo => ({
@@ -978,6 +981,28 @@ export function crearServicioDemo(
       let suma = 0;
       for (let i = 0; i < imagen.base64.length; i += 97) suma = (suma + imagen.base64.charCodeAt(i)) % 9973;
       return RECETAS_DE_DEMO[suma % RECETAS_DE_DEMO.length]!;
+    },
+    async guardarMaqueta(_negocioId, receta) {
+      const firma = JSON.stringify(receta);
+      estado.maquetas = [...(estado.maquetas ?? []).filter((m) => JSON.stringify(m) !== firma), receta].slice(-20);
+      emitir();
+    },
+    async maquetasDelRubro() {
+      // En la demo no hay otros negocios.
+      return [];
+    },
+    async inspiracionDeInternet(_negocioId, buscar) {
+      // Sin internet en la demo: las estructuras de ejemplo, sin costo.
+      if (!buscar && !estado.inspiracion_buscada) return { inspiraciones: [], guardadas: false, costo_usd: COSTO_DE_INSPIRACION_USD, restantes: 3 };
+      await new Promise((r) => setTimeout(r, pausa));
+      estado.inspiracion_buscada = true;
+      emitir();
+      return {
+        inspiraciones: RECETAS_DE_DEMO.map(({ descripcion: _d, ...receta }, i) => ({ receta, dominio: 'ejemplo de la demo', posicion: i + 1 })),
+        guardadas: !buscar,
+        costo_usd: 0,
+        restantes: 3,
+      };
     },
     async generarEscena(_negocioId, productoId, idea) {
       if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');

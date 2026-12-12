@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA } from './tipos.ts';
@@ -537,6 +537,28 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         throw new Error(detalle?.error ?? 'No pudimos leer la imagen de referencia. Intenta de nuevo.');
       }
       return RecetaDeFlyer.parse((data as { receta: unknown }).receta);
+    },
+    async guardarMaqueta(negocioId, receta) {
+      const { error } = await db.from('maquetas_de_flyer').upsert({ negocio_id: negocioId, receta }, { onConflict: 'negocio_id,firma', ignoreDuplicates: false });
+      if (error) throw new Error('No pudimos guardar la maqueta.');
+    },
+    async maquetasDelRubro(negocioId) {
+      const { data, error } = await db.rpc('maquetas_del_rubro', { p_negocio: negocioId });
+      if (error) return [];
+      return ((data ?? []) as { receta: unknown; negocios: number }[]).flatMap((m) => {
+        const receta = InspiracionWeb.shape.receta.safeParse(m.receta);
+        return receta.success ? [{ receta: receta.data, negocios: Number(m.negocios) }] : [];
+      });
+    },
+    async inspiracionDeInternet(negocioId, buscar) {
+      const { data, error } = await db.functions.invoke('crearticulo-inspiracion', { body: { negocio_id: negocioId, buscar } });
+      if (error) {
+        const contexto = (error as { context?: Response }).context;
+        const detalle = contexto ? await contexto.json().catch(() => null) as { error?: string } | null : null;
+        throw new Error(detalle?.error ?? 'No pudimos buscar flyers en internet. Intenta de nuevo.');
+      }
+      const r = data as Partial<RespuestaDeInspiracion>;
+      return { inspiraciones: leerInspiraciones(r.inspiraciones), guardadas: Boolean(r.guardadas), costo_usd: Number(r.costo_usd ?? 0), restantes: Number(r.restantes ?? 0) };
     },
     async generarEscena(negocioId, productoId, idea) {
       try {

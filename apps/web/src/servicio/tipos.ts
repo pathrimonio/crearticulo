@@ -1,6 +1,9 @@
 import type { Acceso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RecetaDeFlyer, RedesSociales, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
+
+/** La estructura de un flyer, sin la descripción del modelo. */
+export type MaquetaDeFlyer = InspiracionWeb['receta'];
 
 export interface ProductoGuardado {
   id: string;
@@ -200,6 +203,20 @@ export interface Servicio extends Acceso {
    * imagen no se guarda y no se copia nada de ella.
    */
   leerReferencia(negocioId: string, imagen: { mime: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string }): Promise<RecetaDeFlyer>;
+  /**
+   * Guarda la maqueta de un flyer descargado: solo su estructura (plantilla,
+   * posiciones, adornos y tipo de letra), sin fotos, textos, logos ni colores,
+   * para sugerírsela a otros negocios del rubro.
+   */
+  guardarMaqueta(negocioId: string, receta: MaquetaDeFlyer): Promise<void>;
+  /** Las maquetas de otros negocios del rubro, la más usada primero. Solo con 3 negocios o más. */
+  maquetasDelRubro(negocioId: string): Promise<{ receta: MaquetaDeFlyer; negocios: number }[]>;
+  /**
+   * La estructura de los flyers mejor posicionados en internet para el rubro.
+   * Sin buscar, solo devuelve lo ya guardado (sin costo); buscando, cuesta una
+   * búsqueda de Tavily y Gemini la lee con la clave gratuita.
+   */
+  inspiracionDeInternet(negocioId: string, buscar: boolean): Promise<RespuestaDeInspiracion>;
   /** Usa una escena como imagen del producto en el catálogo, o vuelve a la imagen de antes (null). */
   usarEscena(negocioId: string, piezaId: string, escenaId: string | null): Promise<void>;
   /** Producto guardado sin imagen: busca fotos en internet (se cobra; tope de 3 por producto). */

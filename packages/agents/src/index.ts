@@ -22,3 +22,4 @@ export * from './presentacion.ts';
 export * from './niveles.ts';
 export * from './escenas.ts';
 export * from './referencia.ts';
+export * from './inspiracion.ts';

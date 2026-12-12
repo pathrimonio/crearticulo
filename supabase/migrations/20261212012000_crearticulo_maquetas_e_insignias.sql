@@ -113,3 +113,22 @@ $$;
 revoke all on function crearticulo.maquetas_del_rubro(uuid) from anon, public;
 grant execute on function crearticulo.maquetas_del_rubro(uuid) to authenticated;
 revoke all on function crearticulo.completar_maqueta() from anon, public;
+
+-- 3. inspiraciones_web: la estructura de los flyers mejor posicionados en
+--    internet para cada rubro (lo que Gemini leyó de los primeros resultados
+--    de Tavily), guardada 30 días para no repetir la búsqueda. Solo recetas y
+--    el dominio de donde salió cada una: nunca imágenes, textos ni logos.
+--    Solo la escribe y la lee la función crearticulo-inspiracion.
+create table crearticulo.inspiraciones_web (
+  rubro_clave text primary key check (char_length(rubro_clave) between 1 and 80),
+  consulta text not null check (char_length(consulta) <= 200),
+  inspiraciones jsonb not null default '[]'::jsonb check (jsonb_typeof(inspiraciones) = 'array' and octet_length(inspiraciones::text) <= 20000),
+  created_at timestamptz not null default now()
+);
+
+comment on table crearticulo.inspiraciones_web is
+  'Estructuras (recetas) de los flyers mejor posicionados en internet por rubro, guardadas 30 días; sin imágenes ni textos';
+
+alter table crearticulo.inspiraciones_web enable row level security;
+revoke all on crearticulo.inspiraciones_web from anon, authenticated, public;
+grant all on crearticulo.inspiraciones_web to service_role;
