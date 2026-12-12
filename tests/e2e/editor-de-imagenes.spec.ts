@@ -75,6 +75,20 @@ test('Imágenes como un editor: tira de productos, una imagen abierta en el lien
   await expect(imagenes.getByRole('article', { name: 'Torta de chocolate con fudge' })).toHaveCount(0);
 });
 
+test('un producto que ya tiene foto también puede cambiarla desde la herramienta Foto, en el celular', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const imagenes = await hastaLasImagenes(page);
+  const torta = imagenes.getByRole('article', { name: 'Torta de chocolate con fudge' });
+  await abrirHerramienta(torta, 'Foto');
+  const adjuntar = torta.getByRole('region', { name: 'Adjuntar imagen de Torta de chocolate con fudge' });
+  await expect(adjuntar).toBeVisible();
+  await adjuntar.getByLabel('Subir una foto de Torta de chocolate con fudge').setInputFiles({ name: 'torta-nueva.png', mimeType: 'image/png', buffer: PNG });
+  // Queda la foto nueva: o avisa que la usa, o el equipo ya está rehaciendo la imagen con ella. Nunca un error.
+  const listo = torta.getByText(/^Listo\. (El Diseñador|La foto ya está)/);
+  await expect.poll(async () => (await listo.count()) > 0 || (await adjuntar.count()) === 0, { timeout: 15_000 }).toBe(true);
+  await expect(torta.getByRole('alert')).toHaveCount(0);
+});
+
 test('en el celular, la tira corre de lado, el lienzo ocupa el ancho y las herramientas quedan debajo', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   const imagenes = await hastaLasImagenes(page);
