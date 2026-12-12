@@ -44,11 +44,13 @@ test('Imágenes como un editor: tira de productos, una imagen abierta en el lien
   await expect(imagenes.getByRole('article')).toHaveCount(1);
   const torta = imagenes.getByRole('article', { name: 'Torta de chocolate con fudge' });
 
-  // Con foto, el panel arranca en Fondo; las flechas pasan a Escenas con IA.
+  // Con foto, el panel arranca en Fondo; las flechas pasan a Foto (para cambiarla) y a Escenas con IA.
   const herramientas = torta.getByRole('tablist', { name: 'Herramientas de Torta de chocolate con fudge' });
-  await expect(herramientas.getByRole('tab')).toHaveText(['Fondo', 'Escenas con IA'].map((t) => new RegExp(t)));
+  await expect(herramientas.getByRole('tab')).toHaveText(['Fondo', 'Foto', 'Escenas con IA'].map((t) => new RegExp(t)));
   await expect(torta.getByRole('button', { name: 'Recortar y poner fondo de marca' })).toBeVisible();
   await herramientas.getByRole('tab', { name: 'Fondo' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(herramientas.getByRole('tab', { name: 'Foto', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('ArrowRight');
   await expect(herramientas.getByRole('tab', { name: 'Escenas con IA' })).toHaveAttribute('aria-selected', 'true');
   await expect(herramientas.getByRole('tab', { name: 'Escenas con IA' })).toBeFocused();
