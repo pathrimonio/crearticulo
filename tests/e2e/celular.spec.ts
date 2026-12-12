@@ -77,7 +77,7 @@ for (const ancho of [360, 390, 430]) {
     await expect(page.getByRole('region', { name: 'Imágenes' })).toContainText('Las imágenes están listas para que las revises');
     await cabeALoAncho(page, 'Imágenes');
 
-    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
     await esperarPestana(page, 'Descargas');
     await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Todas tus descargas');

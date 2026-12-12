@@ -39,7 +39,7 @@ async function hastaLasDescargas(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
   await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
-  await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+  await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
   await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Todas tus descargas');
 }

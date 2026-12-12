@@ -297,7 +297,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         <details
           className="group space-y-4"
           open={cambiarAbierto}
-          onToggle={(e) => setCambiarAbierto((e.target as HTMLDetailsElement).open)}
+          onToggle={(e) => { if (e.target === e.currentTarget) setCambiarAbierto(e.currentTarget.open); }}
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/10 sm:px-5">
             <span>

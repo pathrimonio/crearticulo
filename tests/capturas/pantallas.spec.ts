@@ -131,7 +131,7 @@ test('FIA-5: revisión de imágenes', async ({ page }) => {
   await capturar(page, 'FIA-5-02-pedir-otra-imagen');
   await page.getByRole('button', { name: 'Pedir otra versión' }).click();
   await expect(torta).toContainText('como pediste');
-  await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+  await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
   await esperarPestana(page, 'Descargas');
   await abrirPestana(page, 'Imágenes');
@@ -148,7 +148,7 @@ test('FIA-9: descargas del catálogo', async ({ page }) => {
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
   await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
-  await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+  await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
   const descargas = page.getByRole('region', { name: 'Descargas' });
   await expect(descargas).toContainText('Tu catálogo está listo');
@@ -271,7 +271,7 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 800], ['celular',
     await capturar(page, `FIA-5-05-mover-y-tamano${sufijo}`);
     await torta.getByRole('button', { name: 'Guardar', exact: true }).click();
     await expect(torta.getByRole('button', { name: 'Ajustar fondo y tamaño' })).toBeVisible();
-    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
     const descargas = page.getByRole('region', { name: 'Descargas' });
     await expect(descargas).toContainText('Tu catálogo está listo');
@@ -368,7 +368,7 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await page.getByRole('button', { name: 'Crear mi marca' }).click();
     await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
     await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
-    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
     await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
 
@@ -451,7 +451,7 @@ for (const ancho of [360, 430]) {
     await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
     await expect(page.getByRole('region', { name: 'Imágenes' })).toContainText('Las imágenes están listas para que las revises');
     await capturar(page, `CEL-${ancho}-04-imagenes`);
-    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
     await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
     await capturar(page, `CEL-${ancho}-05-descargas`);

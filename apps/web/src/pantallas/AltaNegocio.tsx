@@ -232,7 +232,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
         <p className="ayuda">Fotos JPG, PNG o HEIC de hasta 10 MB. Si recargas la página, el texto se conserva pero las fotos hay que volver a elegirlas.</p>
       </Seccion>
 
-      <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-stone-900/10" open={masDetalles} onToggle={(e) => setMasDetalles((e.target as HTMLDetailsElement).open)}>
+      <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-stone-900/10" open={masDetalles} onToggle={(e) => { if (e.target === e.currentTarget) setMasDetalles(e.currentTarget.open); }}>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 sm:p-6">
           <span>
             <span className="block text-lg font-semibold leading-tight">Más detalles <span className="font-normal text-stone-500">(opcional)</span></span>
