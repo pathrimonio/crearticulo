@@ -243,12 +243,12 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
             <p className="ayuda">El nombre va primero. Si pones un guion, lo que sigue es la descripción; un número al final es el precio. Las fotos las agregas después en cada tarjeta.</p>
           </div>
         )}
-        <ul ref={refCarrusel} aria-label="Tus productos" className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-3">
+        <ul ref={refCarrusel} aria-label="Tus productos" className="relative -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-3">
           {borrador.productos.map((producto, i) => {
             const clase = producto.tipo === 'servicio' ? 'servicio' : 'producto';
             const Clase = clase === 'servicio' ? 'Servicio' : 'Producto';
             return (
-              <li key={i} className="w-[17.5rem] shrink-0 snap-start space-y-3 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200 sm:w-[20rem]">
+              <li key={i} className="relative w-[17.5rem] shrink-0 snap-start space-y-3 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200 sm:w-[20rem]">
                 <div className="flex items-center gap-3">
                   <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">{i + 1}</span>
                   <label className="etiqueta flex items-center gap-2">

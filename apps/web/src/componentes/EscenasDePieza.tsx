@@ -274,7 +274,7 @@ function EleccionDeEstilo({ nombre, rubro, fotoUrl, recomendados, otros, verTodo
     return (
       <li key={id ?? 'equipo'}>
         <label
-          className={`flex h-full cursor-pointer flex-col gap-1.5 rounded-xl p-2 text-left ring-1 transition focus-within:ring-2 focus-within:ring-orange-400 ${marcado ? 'bg-orange-50 ring-2 ring-stone-900' : 'bg-white ring-stone-200 hover:ring-stone-400'}`}
+          className={`relative flex h-full cursor-pointer flex-col gap-1.5 rounded-xl p-2 text-left ring-1 transition focus-within:ring-2 focus-within:ring-orange-400 ${marcado ? 'bg-orange-50 ring-2 ring-stone-900' : 'bg-white ring-stone-200 hover:ring-stone-400'}`}
         >
           <input type="radio" name={grupo} className="sr-only" checked={marcado} onChange={() => alCambiar(id)} />
           <span aria-hidden="true" className="block aspect-[4/3] w-full overflow-hidden rounded-lg" style={{ background: vista?.fondo ?? 'linear-gradient(135deg,#fff7ed,#fed7aa)' }}>
