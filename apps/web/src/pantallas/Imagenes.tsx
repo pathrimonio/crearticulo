@@ -585,7 +585,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
                   disponibles={disponibles}
                   abierto={abierto}
                   alCambiarAbierto={alCambiarAbierto}
-                  alBuscar={async (consulta) => { await servicio.buscarFotos(negocio.id, producto.id, consulta); }}
+                  alBuscar={(consulta) => servicio.buscarFotos(negocio.id, producto.id, consulta)}
                   alUsar={(imagenId) => servicio.usarFotoEncontrada(negocio.id, imagenId)}
                   alSubir={(archivo) => servicio.subirFotoDeProducto(negocio.id, producto.id, archivo)}
                   alCrearConIa={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}

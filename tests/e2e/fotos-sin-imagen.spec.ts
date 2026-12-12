@@ -42,6 +42,7 @@ test('un producto sin foto: Adjuntar imagen ofrece subir, buscar en la web y cre
   await adjuntar.getByRole('button', { name: 'Buscar fotos en internet' }).click();
   await expect(adjuntar.getByRole('img', { name: `Foto 1 encontrada de ${NOMBRE}` })).toBeVisible();
   await expect(adjuntar).toContainText('Quedan 2 de 3');
+  await expect(adjuntar.getByRole('status')).toContainText('Encontramos 3 fotos.');
 
   await adjuntar.getByRole('button', { name: `Usar la foto 2 para ${NOMBRE}` }).click();
   // El Diseñador prepara otra imagen con la foto elegida: ya no queda como "Sin foto".

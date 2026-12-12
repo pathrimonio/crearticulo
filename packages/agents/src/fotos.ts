@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { consultaDeBusqueda } from './buscador.ts';
+import {
+  consultaDeBusqueda,
+  esSitioDeLaMarca,
+  type ImagenCandidata,
+  type ImagenDeBusqueda,
+  ordenarImagenes,
+} from './buscador.ts';
 
 /**
  * Fotos para productos guardados sin imagen. El dueño adjunta una imagen:
@@ -7,8 +13,14 @@ import { consultaDeBusqueda } from './buscador.ts';
  * Con la elegida se arma la imagen de catálogo con la marca del negocio.
  */
 
-/** Búsquedas por producto: cada una gasta un crédito de Tavily. */
+/**
+ * Búsquedas por producto que traen fotos: cada una gasta un crédito de Tavily.
+ * Una búsqueda que no trae ninguna foto queda anotada en costos_api (con
+ * imagenes = 0) pero no se descuenta de las 3 del dueño.
+ */
 export const TOPE_DE_BUSQUEDAS_DE_FOTOS = 3;
+/** Tope de pedidos a Tavily por producto, contando los que no trajeron fotos, para que el gasto tenga techo. */
+export const TOPE_DE_INTENTOS_DE_FOTOS = 6;
 export const CONSULTA_MAXIMA = 120;
 /** Formatos que el Diseñador y las escenas pueden leer. */
 export const FORMATOS_DE_FOTO_SUBIDA = ['image/jpeg', 'image/png', 'image/webp'] as const;
@@ -72,6 +84,57 @@ export function consultaDeFotos(
 
 export function quedanBusquedas(hechas: number): number {
   return Math.max(0, TOPE_DE_BUSQUEDAS_DE_FOTOS - hechas);
+}
+
+/** Una búsqueda anotada en costos_api se descuenta si trajo fotos (o si es de antes de anotar cuántas trajo). */
+export function busquedaDescontada(fila: { imagenes?: number | null }): boolean {
+  return fila.imagenes !== 0;
+}
+
+/** Cuántas búsquedas le quedan al dueño, con lo anotado en costos_api para ese producto. */
+export function busquedasDisponibles(filas: { imagenes?: number | null }[]): { hechas: number; restantes: number } {
+  const hechas = filas.filter(busquedaDescontada).length;
+  const restantes = filas.length >= TOPE_DE_INTENTOS_DE_FOTOS ? 0 : quedanBusquedas(hechas);
+  return { hechas, restantes };
+}
+
+/**
+ * Las fotos que se le proponen al dueño, de mejor a peor: las que vienen con
+ * su página y no son de tiendas; si no hay, las de tiendas (con su sitio a la
+ * vista); si tampoco, las sueltas que Tavily trae sin página.
+ */
+export function fotosParaProponer(
+  encontrado: { imagenes: ImagenDeBusqueda[]; sueltas?: ImagenDeBusqueda[] },
+  marcaModelo: string | null | undefined,
+): ImagenCandidata[] {
+  const candidatas = (lista: ImagenDeBusqueda[]) => lista.map((imagen): ImagenCandidata => ({
+    ...imagen, origen: 'buscador_web', de_la_marca: esSitioDeLaMarca(imagen.dominio, marcaModelo),
+  }));
+  const conPagina = candidatas(encontrado.imagenes);
+  const sueltas = candidatas(encontrado.sueltas ?? []);
+  for (const [lista, conTiendas] of [[conPagina, false], [conPagina, true], [sueltas, false], [sueltas, true]] as const) {
+    const propuestas = ordenarImagenes(lista, undefined, { conTiendas });
+    if (propuestas.length > 0) return propuestas;
+  }
+  return [];
+}
+
+/** Lo que responde la búsqueda de fotos. */
+export interface ResultadoDeBusquedaDeFotos {
+  encontradas: number;
+  restantes: number;
+  /** Lo que se buscó (la consulta escrita o la que se armó con el producto). */
+  consulta?: string;
+  /** Si se descontó de las búsquedas del dueño: solo las que trajeron fotos. */
+  descontada?: boolean;
+}
+
+/** Lo que ve el dueño cuando la búsqueda no trajo ninguna foto. */
+export function mensajeSinFotos(consulta: string, restantes: number): string {
+  const otra = restantes > 0
+    ? 'Prueba con otras palabras, por ejemplo la marca y el modelo, o sube tu foto.'
+    : 'Sube tu foto o créala con IA.';
+  return `No encontramos fotos de “${consulta}”. ${otra} Esta búsqueda no se descontó.`;
 }
 
 /** Revisa la foto que sube el dueño antes de mandarla. null si está bien. */

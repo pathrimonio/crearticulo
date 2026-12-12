@@ -1097,7 +1097,7 @@ export function crearServicioDemo(
       });
       (estado.busquedas_de_fotos ??= {})[productoId] = hechas + 1;
       emitir();
-      return { encontradas: vistas.length, restantes: quedanBusquedas(hechas + 1) };
+      return { encontradas: vistas.length, restantes: quedanBusquedas(hechas + 1), consulta: texto, descontada: true };
     },
     async usarFotoEncontrada(_negocioId, imagenId) {
       const imagen = estado.imagenes_encontradas.find((i) => i.id === imagenId);
