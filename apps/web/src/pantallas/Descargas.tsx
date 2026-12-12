@@ -25,7 +25,8 @@ import {
 import type { RedesSociales } from '@crearticulo/agents';
 import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
 import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/formatos.ts';
-import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
+import type { EtiquetaDeProducto, NegocioGuardado, ProductoGuardado, ProductoNuevo, Servicio, Situacion } from '../servicio/tipos.ts';
+import { Entrega } from './Entrega.tsx';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
 import { ExportarParaRedes } from './ExportarParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
@@ -83,12 +84,16 @@ function PieDePublicacion({ titulo, texto }: { titulo: string; texto: string }) 
  * ya aprobó; cada descarga queda registrada con la versión de su marca. Los
  * pies de publicación se pueden copiar uno por uno.
  */
-export default function Descargas({ servicio, negocio, situacion, alGuardarRedes }: {
+export default function Descargas({ servicio, negocio, situacion, alGuardarRedes, vista = 'completa', alAgregarProducto, alEditarEtiqueta }: {
   servicio: Servicio;
   negocio: NegocioGuardado;
   situacion: Situacion;
   /** US-CRE-15: guarda el WhatsApp y las redes que salen en las piezas. */
   alGuardarRedes: (redes: RedesSociales) => Promise<void>;
+  /** entrega: lo esencial en tres botones y lo de esta semana; completa: todas las descargas. */
+  vista?: 'entrega' | 'completa';
+  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<void>;
+  alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
 }) {
   const { ejecucion, catalogo, piezas, pies } = situacion;
   const aprobada = situacion.marcas.find((m) => m.estado === 'aprobada');
@@ -118,6 +123,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
 
   if (!ejecucion || !aprobada) return null;
   if (ejecucion.etapa === 'exportacion') {
+    if (vista === 'entrega') return null;
     return (
       <section aria-label="Descargas" className="space-y-2 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-black/10 sm:p-6">
         <h2 className="text-2xl font-semibold">Tus descargas</h2>
@@ -271,15 +277,60 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
     { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Un post y una historia por producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: zip, texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
     { clave: 'xlsx', icono: '▥', titulo: 'Lista en Excel', detalle: 'Nombre, precio, sección y tags de cada producto, para tu inventario o tienda en línea.', accion: xlsx, texto: 'Descargar lista en Excel', armando: 'Armando el Excel…', principal: false },
   ] as const;
+  const avisos = (
+    <>
+      {/* Las descargas están en varias partes de la página: el aviso flota abajo para que se vea desde cualquiera. */}
+      {(aviso || error) && (
+        <div className="fixed inset-x-3 bottom-3 z-30 sm:left-auto sm:right-6 sm:w-[28rem]">
+          {aviso && (
+            <div role="status" className="flex items-start gap-3 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-950 shadow-lg ring-1 ring-emerald-200 sm:p-4">
+              <p className="flex-1">{aviso}</p>
+              <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso(null)} className="rounded-md px-1.5 text-lg leading-none text-emerald-900 hover:bg-emerald-100">×</button>
+            </div>
+          )}
+          {error && (
+            <div className="relative">
+              <Aviso tono="error" role="alert" className="pr-10 shadow-lg">{error}</Aviso>
+              <button type="button" aria-label="Cerrar aviso" onClick={() => setError(null)} className="absolute right-2 top-2 rounded-md px-1.5 text-lg leading-none text-red-900 hover:bg-red-100">×</button>
+            </div>
+          )}
+        </div>
+      )}
+
+    </>
+  );
+
+  if (vista === 'entrega') {
+    return (
+      <>
+        <Entrega
+          negocio={negocio}
+          exportable={exportable}
+          productos={productos}
+          categorias={catalogo.categorias}
+          ocupado={ocupado}
+          Pie={PieDePublicacion}
+          alDescargarPdf={() => void pdf()}
+          alDescargarImagenes={() => void zip()}
+          alDescargarPlan={(plan) => void imagenesDelPlan(plan)}
+          alDescargarPieza={(p, formato) => void jpg(p.id, p.nombre, formato, `pieza-${p.id}-${formato}`)}
+          alDescargarCalendario={calendario}
+          armarPieza={async (id, formato) => (await piezaDe(id, formato)).blob}
+          alAgregarProducto={alAgregarProducto}
+          alEditarEtiqueta={alEditarEtiqueta}
+        />
+        {avisos}
+      </>
+    );
+  }
+
   return (
     <section aria-label="Descargas" className="space-y-4">
       <header className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Maquetador</p>
-        <h2 className="text-2xl font-semibold sm:text-3xl">Tu catálogo está listo</h2>
+        <h2 className="text-2xl font-semibold sm:text-3xl">Todas tus descargas</h2>
         <p className="max-w-3xl text-stone-600">
           {exportable.secciones.length} {exportable.secciones.length === 1 ? 'sección' : 'secciones'} y {productos.length}{' '}
-          {productos.length === 1 ? 'producto o servicio' : 'productos y servicios'}, con la versión {aprobada.version} de tu marca.
-          Los archivos se arman en tu navegador.
+          {productos.length === 1 ? 'producto o servicio' : 'productos y servicios'}, con tu marca.
         </p>
       </header>
 
@@ -305,23 +356,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           </li>
         ))}
       </ul>
-      {/* Las descargas están en varias partes de la página: el aviso flota abajo para que se vea desde cualquiera. */}
-      {(aviso || error) && (
-        <div className="fixed inset-x-3 bottom-3 z-30 sm:left-auto sm:right-6 sm:w-[28rem]">
-          {aviso && (
-            <div role="status" className="flex items-start gap-3 rounded-2xl bg-emerald-50 p-3 text-sm text-emerald-950 shadow-lg ring-1 ring-emerald-200 sm:p-4">
-              <p className="flex-1">{aviso}</p>
-              <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso(null)} className="rounded-md px-1.5 text-lg leading-none text-emerald-900 hover:bg-emerald-100">×</button>
-            </div>
-          )}
-          {error && (
-            <div className="relative">
-              <Aviso tono="error" role="alert" className="pr-10 shadow-lg">{error}</Aviso>
-              <button type="button" aria-label="Cerrar aviso" onClick={() => setError(null)} className="absolute right-2 top-2 rounded-md px-1.5 text-lg leading-none text-red-900 hover:bg-red-100">×</button>
-            </div>
-          )}
-        </div>
-      )}
+      {avisos}
 
       <ContactosDelNegocio redes={negocio.redes} alGuardar={alGuardarRedes} />
 

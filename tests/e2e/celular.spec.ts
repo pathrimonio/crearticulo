@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-import { abrirFicha, abrirPestana, cerrarFicha, esperarPestana } from './ayudas.ts';
+import { expect, test, type Page, abrirFicha, abrirPestana, cerrarFicha, esperarPestana } from './ayudas.ts';
 
 /**
  * En el celular, ninguna parte del panel se sale de la pantalla: nada obliga a
@@ -50,11 +49,11 @@ for (const ancho of [360, 390, 430]) {
     await cabeALoAncho(page, 'Alta del negocio');
 
     await page.getByRole('button', { name: 'Crear mi marca' }).click();
-    await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
-    // Al entrar se abre sola la parte de la fase en curso, bajo "Ajusta tu perfil".
+    await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
+    // Al entrar se abre sola la parte de la fase en curso, bajo "Cambiar algo".
     await esperarPestana(page, 'Marca');
     await cabeALoAncho(page, 'Marca');
-    for (const pestana of await page.getByRole('tablist', { name: 'Ajusta tu perfil' }).getByRole('tab').all()) {
+    for (const pestana of await page.getByRole('tablist', { name: 'Cambiar algo' }).getByRole('tab').all()) {
       expect((await pestana.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
 
@@ -78,10 +77,10 @@ for (const ancho of [360, 390, 430]) {
     await expect(page.getByRole('region', { name: 'Imágenes' })).toContainText('Las imágenes están listas para que las revises');
     await cabeALoAncho(page, 'Imágenes');
 
-    await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
+    await page.getByRole('button', { name: /Aprobar (la que falta|las \d+ que faltan)/ }).click();
     await page.getByRole('button', { name: 'Armar el catálogo' }).click();
     await esperarPestana(page, 'Descargas');
-    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+    await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Todas tus descargas');
     await cabeALoAncho(page, 'Descargas');
 
     for (const pestana of ['Costos', 'Marca', 'Catálogo', 'Imágenes']) {

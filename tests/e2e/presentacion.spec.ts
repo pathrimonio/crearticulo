@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-import { abrirFicha } from './ayudas.ts';
+import { expect, test, type Page, abrirFicha } from './ayudas.ts';
 
 /**
  * La presentación de las fichas la decide el Estratega según el rubro
@@ -22,7 +21,7 @@ async function crearNegocio(page: Page) {
   await page.getByRole('button', { name: 'Agregar otro producto' }).click();
   await page.getByLabel('Producto 2', { exact: true }).fill('Pie de manzana');
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
 }
 
 test('la cabecera lleva el nombre, el sello y la marca propuesta', async ({ page }) => {

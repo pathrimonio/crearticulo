@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './ayudas.ts';
 
 // La pantalla de ingreso en modo demo (?ingreso): las cuentas quedan en el navegador.
 test.beforeEach(async ({ page }) => {
