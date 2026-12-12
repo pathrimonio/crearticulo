@@ -6,8 +6,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 /** Un negocio con 2 productos y 1 servicio, con la marca aprobada y las fichas escritas. */
-async function hastaElCatalogo(page: Page) {
-  await page.goto('/?velocidad=rapida');
+async function hastaElCatalogo(page: Page, extra = '') {
+  await page.goto(`/?velocidad=rapida${extra}`);
   await page.getByLabel('Nombre del negocio').fill('Dulce Pacha');
   await page.getByLabel('Frase que lo describe').fill('Postres caseros de Arequipa');
   await page.getByLabel('Rubro').fill('Repostería');
@@ -39,6 +39,19 @@ test('el dueño registra un producto nuevo en una sección y recibe su ficha com
   await expect(formulario.getByRole('alert')).toContainText('Escribe el precio con números');
   await formulario.getByLabel('Precio').fill('S/ 48,50');
   await formulario.getByLabel('Sección').selectOption({ label: 'Productos' });
+
+  // Sin foto no se agrega: "Subir foto" va primero y, si no tiene, la buscamos con el nombre y la descripción.
+  await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();
+  await expect(formulario.getByRole('alert')).toContainText('Falta la foto');
+  const foto = formulario.getByRole('group', { name: 'Foto' });
+  await expect(foto.getByText('Subir foto')).toBeVisible();
+  await formulario.getByLabel('Qué es, cómo es, qué incluye').fill('Cheesecake frío con coulis de maracuyá');
+  await foto.getByRole('button', { name: 'No tengo foto: búscala' }).click();
+  const encontradas = foto.getByRole('list', { name: 'Fotos encontradas' });
+  await expect(encontradas.getByRole('button')).toHaveCount(4);
+  await encontradas.getByRole('button', { name: 'Usar la foto 2, de www.ejemplo.com' }).click();
+  await expect(foto).toContainText('Foto de internet, de www.ejemplo.com');
+  await expect(foto.getByRole('img', { name: 'Foto de Cheesecake de maracuyá' })).toBeVisible();
   await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();
 
   await expect(formulario).toBeHidden();
@@ -68,4 +81,23 @@ test('en el celular el formulario entra en la pantalla y sus botones se tocan bi
   }
   await formulario.getByRole('button', { name: 'Cancelar' }).click();
   await expect(formulario).toBeHidden();
+});
+
+test('si la búsqueda no encuentra la foto, se puede crear con IA sin salir del formulario', async ({ page }) => {
+  const catalogo = await hastaElCatalogo(page, '&simular_fallo=fotos');
+  await catalogo.getByRole('button', { name: 'Agregar producto' }).click();
+  const formulario = catalogo.getByRole('form', { name: 'Agregar un producto o servicio' });
+  const foto = formulario.getByRole('group', { name: 'Foto' });
+
+  // Sin nombre no hay qué buscar.
+  await foto.getByRole('button', { name: 'No tengo foto: búscala' }).click();
+  await expect(foto.getByRole('alert')).toContainText('Escribe primero el nombre');
+  await formulario.getByLabel('Nombre').fill('Alfajor de pecanas');
+  await foto.getByRole('button', { name: 'No tengo foto: búscala' }).click();
+  await expect(foto).toContainText('No encontramos fotos de');
+  await foto.getByRole('button', { name: 'Crear la foto con IA' }).click();
+  await expect(foto).toContainText('La creamos con IA al agregarlo');
+  await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();
+  await expect(formulario).toBeHidden();
+  await expect(catalogo.getByRole('status')).toContainText('Agregaste Alfajor de pecanas');
 });

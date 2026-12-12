@@ -1,15 +1,24 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { DESCRIPCION_MAXIMA, problemaDeFotoSubida } from '@crearticulo/agents';
+import { CONSULTA_MAXIMA, DESCRIPCION_MAXIMA, problemaDeFotoSubida, type FotoParaNuevo, type ResultadoDeFotosParaNuevo } from '@crearticulo/agents';
 import { leerPrecio } from '../borrador.ts';
 import { Boton } from '../componentes/ui.tsx';
-import type { CategoriaGuardada, ProductoNuevo } from '../servicio/tipos.ts';
+import type { BusquedaDeFotoNueva, CategoriaGuardada, ProductoNuevo } from '../servicio/tipos.ts';
+
+/** De dónde sale la foto del producto nuevo: la que sube, una encontrada o una creada con IA. */
+type FotoElegida =
+  | { de: 'archivo'; archivo: File }
+  | { de: 'internet'; foto: FotoParaNuevo }
+  | { de: 'ia' };
 
 /**
  * El formulario para registrar un producto o servicio nuevo desde el catálogo.
- * Pide lo justo (nombre, precio, sección y foto si hay); el Redactor escribe la
+ * Pide lo justo (nombre, precio, sección y una foto); el Redactor escribe la
  * ficha y el Diseñador prepara la imagen, como con los demás productos.
+ * La foto se pide antes de agregarlo: la sube, o el agente la busca con el
+ * nombre y la descripción y el dueño elige una con un toque; si no encuentra
+ * ninguna, se puede crear con IA.
  */
-export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, alGuardar, alCerrar }: {
+export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, alGuardar, alCerrar, buscarFotos }: {
   /** Las secciones y subsecciones del catálogo, en orden. */
   secciones: CategoriaGuardada[];
   nombreDeSeccion: (categoria: CategoriaGuardada) => string;
@@ -17,6 +26,8 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
   vuelveARevision: boolean;
   alGuardar: (nuevo: ProductoNuevo) => Promise<void>;
   alCerrar: () => void;
+  /** Busca fotos en internet con el nombre y la descripción; sin ella solo se puede subir o crear con IA. */
+  buscarFotos?: (busqueda: BusquedaDeFotoNueva) => Promise<ResultadoDeFotosParaNuevo>;
 }) {
   const id = useId();
   const nombreRef = useRef<HTMLInputElement>(null);
@@ -25,8 +36,16 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
   const [precio, setPrecio] = useState('');
   const [notas, setNotas] = useState('');
   const [seccion, setSeccion] = useState('');
-  const [foto, setFoto] = useState<File | null>(null);
+  const [elegida, setElegida] = useState<FotoElegida | null>(null);
   const [vista, setVista] = useState<string | null>(null);
+  const foto = elegida?.de === 'archivo' ? elegida.archivo : null;
+  const fotoRef = useRef<HTMLDivElement>(null);
+  // La búsqueda de fotos con el nombre y la descripción.
+  const [buscando, setBuscando] = useState(false);
+  const [encontradas, setEncontradas] = useState<ResultadoDeFotosParaNuevo | null>(null);
+  const [rotas, setRotas] = useState<Set<string>>(() => new Set());
+  const [otraConsulta, setOtraConsulta] = useState('');
+  const [errorDeBusqueda, setErrorDeBusqueda] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,7 +64,31 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
     if (!archivo) return;
     const problema = problemaDeFotoSubida(archivo);
     setError(problema);
-    setFoto(problema ? null : archivo);
+    if (!problema) setElegida({ de: 'archivo', archivo });
+  }
+
+  async function buscar(consulta?: string) {
+    if (!buscarFotos) return;
+    if (!nombre.trim()) {
+      setErrorDeBusqueda(`Escribe primero el nombre del ${tipo} para buscar su foto.`);
+      nombreRef.current?.focus();
+      return;
+    }
+    setBuscando(true);
+    setErrorDeBusqueda(null);
+    try {
+      const resultado = await buscarFotos({ nombre: nombre.trim(), notas: notas.trim() || undefined, consulta: consulta?.trim() || undefined });
+      setRotas(new Set());
+      setEncontradas(resultado);
+    } catch (e) {
+      setErrorDeBusqueda((e as Error).message);
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  function quitarFoto() {
+    setElegida(null);
   }
 
   async function guardar() {
@@ -59,10 +102,22 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
       nombreRef.current?.focus();
       return;
     }
+    if (!elegida) {
+      setError(buscarFotos
+        ? 'Falta la foto: súbela, o toca "No tengo foto" y elige una de las que encontremos.'
+        : 'Falta la foto: súbela o créala con IA.');
+      fotoRef.current?.focus();
+      return;
+    }
     setGuardando(true);
     setError(null);
     try {
-      await alGuardar({ tipo, nombre: nombre.trim(), precio: numero, notas_dueno: notas.trim() || undefined, categoria_id: seccion || null, foto });
+      await alGuardar({
+        tipo, nombre: nombre.trim(), precio: numero, notas_dueno: notas.trim() || undefined, categoria_id: seccion || null,
+        foto,
+        foto_encontrada: elegida.de === 'internet' ? elegida.foto : null,
+        foto_con_ia: elegida.de === 'ia',
+      });
     } catch (e) {
       setError((e as Error).message);
       setGuardando(false);
@@ -119,18 +174,61 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
           placeholder="Lo que escribas aquí lo usamos para su ficha." />
       </label>
 
-      <div className="space-y-1 text-sm">
-        <span className="font-medium">Foto <span className="font-normal text-stone-500">(opcional)</span></span>
-        <div className="flex flex-wrap items-center gap-3">
-          {vista && <img src={vista} alt={`Foto de ${nombre.trim() || `tu ${tipo}`}`} className="h-16 w-16 rounded-lg object-cover ring-1 ring-black/10" />}
-          <label className="inline-flex min-h-11 cursor-pointer items-center rounded-full bg-white px-4 text-sm font-medium ring-1 ring-stone-300 hover:bg-stone-50 focus-within:ring-2 focus-within:ring-stone-900 sm:min-h-9">
-            {foto ? 'Cambiar foto' : 'Subir foto'}
-            <input type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" className="sr-only"
-              onChange={(e) => { elegirFoto(e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-          {foto && <Boton tamano="sm" variante="fantasma" onClick={() => setFoto(null)}>Quitar foto</Boton>}
-        </div>
-        {!foto && <p className="text-xs text-stone-500">Si no tienes una, después puedes buscarla o crearla con IA desde Imágenes.</p>}
+      <div ref={fotoRef} tabIndex={-1} role="group" aria-labelledby={`${id}-foto`} className="space-y-2 text-sm outline-none">
+        <p id={`${id}-foto`} className="font-medium">Foto</p>
+        {elegida ? (
+          <div className="flex flex-wrap items-center gap-3">
+            {elegida.de === 'ia' ? (
+              <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-lg bg-violet-50 text-2xl text-violet-700 ring-1 ring-violet-200">✦</span>
+            ) : (
+              (elegida.de === 'archivo' ? vista : elegida.foto.imagen_url) && (
+                <img src={elegida.de === 'archivo' ? vista! : elegida.foto.imagen_url} referrerPolicy="no-referrer"
+                  alt={`Foto de ${nombre.trim() || `tu ${tipo}`}`} className="h-16 w-16 rounded-lg object-cover ring-1 ring-black/10" />
+              )
+            )}
+            <p className="min-w-0 flex-1 text-stone-700">
+              {elegida.de === 'archivo' && 'Tu foto.'}
+              {elegida.de === 'internet' && <>Foto de internet, de {elegida.foto.dominio}. La usamos como imagen ilustrativa.</>}
+              {elegida.de === 'ia' && 'La creamos con IA al agregarlo, con su nombre y su descripción.'}
+            </p>
+            <Boton tamano="sm" variante="fantasma" onClick={quitarFoto} disabled={guardando}>Cambiar foto</Boton>
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex min-h-11 cursor-pointer items-center rounded-full bg-stone-900 px-4 text-sm font-medium text-white hover:bg-stone-800 focus-within:ring-2 focus-within:ring-stone-900 focus-within:ring-offset-2 sm:min-h-9">
+                Subir foto
+                <input type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" className="sr-only"
+                  onChange={(e) => { elegirFoto(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+              {buscarFotos && !encontradas && (
+                <Boton tamano="sm" variante="secundario" cargando={buscando} onClick={() => void buscar()}>
+                  {buscando ? 'Buscando su foto…' : 'No tengo foto: búscala'}
+                </Boton>
+              )}
+            </div>
+            {buscarFotos && !encontradas && !buscando && (
+              <p className="text-xs text-stone-500">Si no tienes una, la buscamos en internet con el nombre y la descripción.</p>
+            )}
+            {!buscarFotos && (
+              <Boton tamano="sm" variante="fantasma" onClick={() => setElegida({ de: 'ia' })}>Crear la foto con IA</Boton>
+            )}
+            {encontradas && (
+              <FotosEncontradas
+                resultado={encontradas}
+                rotas={rotas}
+                alRomperse={(url) => setRotas((antes) => new Set(antes).add(url))}
+                alElegir={(f) => setElegida({ de: 'internet', foto: f })}
+                alCrearConIa={() => setElegida({ de: 'ia' })}
+                buscando={buscando}
+                otraConsulta={otraConsulta}
+                alCambiarConsulta={setOtraConsulta}
+                alBuscarOtra={() => void buscar(otraConsulta)}
+              />
+            )}
+            {errorDeBusqueda && <p role="alert" className="text-sm text-red-700">{errorDeBusqueda}</p>}
+          </>
+        )}
       </div>
 
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -139,5 +237,65 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
         <Boton variante="fantasma" onClick={alCerrar} disabled={guardando}>Cancelar</Boton>
       </div>
     </form>
+  );
+}
+
+/** Las fotos que encontró la búsqueda, para elegir una con un toque; si no hay, ofrece crearla con IA. */
+function FotosEncontradas({ resultado, rotas, alRomperse, alElegir, alCrearConIa, buscando, otraConsulta, alCambiarConsulta, alBuscarOtra }: {
+  resultado: ResultadoDeFotosParaNuevo;
+  rotas: Set<string>;
+  alRomperse: (url: string) => void;
+  alElegir: (foto: FotoParaNuevo) => void;
+  alCrearConIa: () => void;
+  buscando: boolean;
+  otraConsulta: string;
+  alCambiarConsulta: (texto: string) => void;
+  alBuscarOtra: () => void;
+}) {
+  const fotos = resultado.fotos.filter((f) => !rotas.has(f.imagen_url));
+  const sinFotos = fotos.length === 0;
+  return (
+    <div className="space-y-3 rounded-xl bg-stone-50 p-3 ring-1 ring-black/5">
+      {sinFotos ? (
+        <div className="space-y-2">
+          <p className="text-stone-700">No encontramos fotos de “{resultado.consulta}”. Puedes crearla con IA con su nombre y su descripción.</p>
+          <Boton tamano="sm" onClick={alCrearConIa}>Crear la foto con IA</Boton>
+        </div>
+      ) : (
+        <>
+          <p className="text-stone-700">Toca la que se parece a tu producto.</p>
+          <ul aria-label="Fotos encontradas" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+            {fotos.map((f, i) => (
+              <li key={f.imagen_url}>
+                <button type="button" onClick={() => alElegir(f)} aria-label={`Usar la foto ${i + 1}, de ${f.dominio}`}
+                  className="block aspect-square w-full overflow-hidden rounded-lg bg-white ring-1 ring-black/10 hover:ring-2 hover:ring-stone-900 focus-visible:ring-2 focus-visible:ring-stone-900">
+                  <img src={f.imagen_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => alRomperse(f.imagen_url)}
+                    className="h-full w-full object-cover" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-stone-500">
+            Son fotos de otros sitios: tu catálogo dirá que la imagen es ilustrativa.{' '}
+            <button type="button" onClick={alCrearConIa} className="font-medium text-stone-800 underline underline-offset-2">Ninguna se parece: créala con IA</button>
+          </p>
+        </>
+      )}
+      {resultado.restantes > 0 && (
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="block min-w-0 flex-1 space-y-1 text-xs">
+            <span className="font-medium text-stone-700">Buscar con otras palabras</span>
+            <input value={otraConsulta} onChange={(e) => alCambiarConsulta(e.target.value)} maxLength={CONSULTA_MAXIMA}
+              onKeyDown={(e) => {
+                // Enter busca otra vez, sin enviar el formulario del producto.
+                if (e.key === 'Enter') { e.preventDefault(); if (otraConsulta.trim()) alBuscarOtra(); }
+              }}
+              placeholder="Por ejemplo la marca y el modelo"
+              className="w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-base text-stone-900 sm:text-sm" />
+          </label>
+          <Boton tamano="sm" variante="secundario" cargando={buscando} disabled={!otraConsulta.trim()} onClick={alBuscarOtra}>Buscar</Boton>
+        </div>
+      )}
+    </div>
   );
 }

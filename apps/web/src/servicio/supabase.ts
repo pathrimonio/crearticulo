@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, busquedasDisponibles, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, busquedasDisponibles, IDEA_MAXIMA, type ResultadoDeFotosParaNuevo, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA } from './tipos.ts';
@@ -414,9 +414,32 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         if (e2) throw new Error('Guardamos el producto, pero no pudimos guardar la foto. Súbela desde Imágenes.');
         fotoUrl = await firmar(ruta);
       }
+      // La foto de internet o la creada con IA también queda antes de avisar al
+      // coordinador. Si no sale, el producto sigue su camino y se avisa.
+      let aviso: string | undefined;
+      if (!nuevo.foto && nuevo.foto_encontrada) {
+        try {
+          await fotosFn({ accion: 'adoptar_encontrada', negocio_id: negocioId, producto_id: producto.id, foto: nuevo.foto_encontrada });
+          fotoUrl = nuevo.foto_encontrada.imagen_url;
+        } catch (e) {
+          aviso = `Agregamos ${datos.nombre}, pero no pudimos guardar la foto elegida (${(e as Error).message}) Elige otra desde Imágenes.`;
+        }
+      } else if (!nuevo.foto && nuevo.foto_con_ia) {
+        try {
+          // La escena ya conoce el nombre: la descripción le dice cómo es.
+          const idea = datos.notas_dueno?.trim().slice(0, IDEA_MAXIMA);
+          const { escena } = await escenasFn<{ escena: { id: string } }>({ accion: 'generar', negocio_id: negocioId, producto_id: producto.id, ...(idea ? { idea } : {}) });
+          await fotosFn({ accion: 'adoptar_escena', negocio_id: negocioId, escena_id: escena.id });
+        } catch (e) {
+          aviso = `Agregamos ${datos.nombre}, pero no pudimos crear su foto con IA (${(e as Error).message}) Créala o súbela desde Imágenes.`;
+        }
+      }
       await coordinador({ accion: 'agregar_producto', negocio_id: negocioId, producto_id: producto.id, categoria_id: nuevo.categoria_id ?? null });
       for (const refrescar of refrescos) refrescar();
-      return { id: producto.id, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null, foto_url: fotoUrl, es_comercial: false, marca_modelo: null, insignia: null };
+      return {
+        id: producto.id, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null, foto_url: fotoUrl, es_comercial: false, marca_modelo: null, insignia: null,
+        ...(aviso ? { aviso } : {}),
+      };
     },
     async ordenarProductos(negocioId, productoIds) {
       const resultados = await Promise.all(productoIds.map((id, orden) =>
@@ -633,6 +656,14 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       });
       for (const refrescar of refrescos) refrescar();
       return respuesta;
+    },
+    async buscarFotosParaNuevo(negocioId, busqueda) {
+      const respuesta = await fotosFn<ResultadoDeFotosParaNuevo>({
+        accion: 'buscar_para_nuevo', negocio_id: negocioId, nombre: busqueda.nombre.trim(),
+        ...(busqueda.notas?.trim() ? { notas: busqueda.notas.trim() } : {}),
+        ...(busqueda.consulta?.trim() ? { consulta: busqueda.consulta.trim() } : {}),
+      });
+      return { fotos: respuesta.fotos ?? [], consulta: respuesta.consulta ?? busqueda.nombre, restantes: Number(respuesta.restantes ?? 0) };
     },
     async usarEscenaComoFoto(negocioId, escenaId) {
       const { resultado } = await fotosFn<{ resultado: ResultadoDeFoto }>({ accion: 'usar_escena', negocio_id: negocioId, escena_id: escenaId });

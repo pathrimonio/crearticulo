@@ -27,6 +27,55 @@ export const FORMATOS_DE_FOTO_SUBIDA = ['image/jpeg', 'image/png', 'image/webp']
 export const TAMANO_MAXIMO_DE_FOTO = 10 * 1024 * 1024;
 
 const Id = z.string().uuid();
+export const NOMBRE_MAXIMO_PARA_BUSCAR = 120;
+export const NOTAS_MAXIMAS_PARA_BUSCAR = 1000;
+/** Búsquedas por día y negocio para productos que todavía no están guardados (cada una gasta un crédito de Tavily). */
+export const TOPE_DIARIO_PARA_NUEVOS = 10;
+
+/** Una foto encontrada para un producto que todavía no está guardado. */
+export const FotoParaNuevo = z.object({
+  imagen_url: z.string().url().max(2000).refine((u) => u.startsWith('https://'), 'La foto debe venir de una dirección segura'),
+  pagina_url: z.string().url().max(2000),
+  pagina_titulo: z.string().max(300),
+  dominio: z.string().max(253),
+  de_la_marca: z.boolean().default(false),
+});
+export type FotoParaNuevo = z.infer<typeof FotoParaNuevo>;
+
+/** Lo que responde la búsqueda de fotos para un producto nuevo. */
+export interface ResultadoDeFotosParaNuevo {
+  fotos: FotoParaNuevo[];
+  consulta: string;
+  /** Búsquedas que le quedan hoy al negocio para productos nuevos. */
+  restantes: number;
+}
+
+/** Cuántas fotos se le muestran en el formulario. */
+export const FOTOS_PARA_NUEVO = 6;
+
+/**
+ * Lo que se busca para un producto nuevo: lo que escribió el dueño en la
+ * búsqueda, o el nombre con lo que contó de él (las primeras palabras, que es
+ * donde suele decir qué es), y el rubro si no contó nada.
+ */
+export function consultaParaProductoNuevo(nombre: string, notas: string | null | undefined, rubro: string, escrita?: string | null): string {
+  const propia = escrita?.trim();
+  if (propia) return propia.slice(0, CONSULTA_MAXIMA);
+  const base = nombre.trim().replace(/\s+/g, ' ');
+  const detalle = (notas ?? '').trim().replace(/\s+/g, ' ');
+  if (!detalle) return `${base} ${rubro}`.trim().slice(0, CONSULTA_MAXIMA);
+  const espacio = CONSULTA_MAXIMA - base.length - 1;
+  if (espacio < 12) return base.slice(0, CONSULTA_MAXIMA);
+  // Se corta en una palabra entera.
+  const recorte = detalle.length <= espacio ? detalle : detalle.slice(0, espacio).replace(/\s+\S*$/, '');
+  return `${base} ${recorte}`.trim();
+}
+
+/** Cuántas búsquedas para productos nuevos le quedan hoy al negocio. */
+export function busquedasParaNuevosDeHoy(hechas: number): number {
+  return Math.max(0, TOPE_DIARIO_PARA_NUEVOS - hechas);
+}
+
 export const PedidoDeFotos = z.discriminatedUnion('accion', [
   z.object({
     accion: z.literal('buscar'),
@@ -38,6 +87,21 @@ export const PedidoDeFotos = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('foto_lista'), negocio_id: Id, producto_id: Id }),
   /** Usar como foto del producto una imagen que creó con IA. */
   z.object({ accion: z.literal('usar_escena'), negocio_id: Id, escena_id: Id }),
+  /**
+   * Fotos para un producto que el dueño todavía está escribiendo: se busca con
+   * el nombre y lo que contó de él, y se devuelven sin guardar nada.
+   */
+  z.object({
+    accion: z.literal('buscar_para_nuevo'),
+    negocio_id: Id,
+    nombre: z.string().trim().min(1, 'Escribe el nombre para buscar su foto').max(NOMBRE_MAXIMO_PARA_BUSCAR),
+    notas: z.string().trim().max(NOTAS_MAXIMAS_PARA_BUSCAR).optional(),
+    consulta: z.string().trim().max(CONSULTA_MAXIMA, `La búsqueda admite hasta ${CONSULTA_MAXIMA} caracteres`).optional(),
+  }),
+  /** La foto de internet que eligió en el formulario pasa a ser la del producto recién agregado. */
+  z.object({ accion: z.literal('adoptar_encontrada'), negocio_id: Id, producto_id: Id, foto: FotoParaNuevo }),
+  /** La imagen creada con IA en el formulario pasa a ser la foto del producto recién agregado. */
+  z.object({ accion: z.literal('adoptar_escena'), negocio_id: Id, escena_id: Id }),
 ]);
 export type PedidoDeFotos = z.infer<typeof PedidoDeFotos>;
 

@@ -152,10 +152,11 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     });
   }
   async function agregarProducto(nuevo: ProductoNuevo) {
-    const producto = await servicio.agregarProducto(negocio.id, nuevo);
+    const { aviso, ...producto } = await servicio.agregarProducto(negocio.id, nuevo);
     setAgregados((antes) => [...antes, producto]);
     // Un orden guardado antes no lo conoce: va al final.
     setOrden((antes) => (antes ? [...antes, producto.id] : antes));
+    return aviso;
   }
   async function ordenarProductos(ids: string[]) {
     await servicio.ordenarProductos(negocio.id, ids);
@@ -435,7 +436,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
 
         {conImagenes && (
           <div {...panel('imagenes')}>
-            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
+            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} alEditarEtiqueta={editarEtiqueta} />
           </div>
         )}
 

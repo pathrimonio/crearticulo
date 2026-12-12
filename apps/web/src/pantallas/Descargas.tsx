@@ -122,7 +122,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   alGuardarRedes: (redes: RedesSociales) => Promise<void>;
   /** entrega: lo esencial en tres botones y lo de esta semana; completa: todas las descargas. */
   vista?: 'entrega' | 'completa';
-  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<void>;
+  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<string | void>;
   alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
 }) {
   const { ejecucion, catalogo, piezas, pies } = situacion;
@@ -357,6 +357,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           alDescargarCalendario={calendario}
           armarPieza={async (id, formato) => (await piezaDe(id, formato)).blob}
           alAgregarProducto={alAgregarProducto}
+          buscarFotosParaNuevo={(busqueda) => servicio.buscarFotosParaNuevo(negocio.id, busqueda)}
           alEditarEtiqueta={alEditarEtiqueta}
         />
         {avisos}
