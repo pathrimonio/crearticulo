@@ -1,4 +1,4 @@
-import { NOMBRE_DE_ETAPA, resumirEquipo, type EstadoDeAyudante, type Etapa } from '@crearticulo/agents';
+import { NOMBRE_DE_ETAPA, resumirEquipo, type EstadoDeAyudante, type Etapa, type MiembroDelEquipo } from '@crearticulo/agents';
 import type { Situacion } from '../servicio/tipos.ts';
 import type { Seccion } from './Avance.tsx';
 import { Boton } from './ui.tsx';
@@ -17,6 +17,46 @@ const DONDE_REVISAR: Partial<Record<Etapa, { seccion: Seccion; texto: string }>>
   fichas: { seccion: 'catalogo', texto: 'Ir a revisar las fichas' },
   revision_imagenes: { seccion: 'imagenes', texto: 'Ir a revisar las imágenes' },
 };
+
+/** Cuánto lleno se ve el tramo de cada ayudante en la tira del relevo. */
+function llenado(m: MiembroDelEquipo): number {
+  if (m.estado === 'listo' || m.estado === 'te_espera' || m.estado === 'fallo') return 1;
+  if (m.estado === 'trabajando') return m.cuenta ? Math.max(0.12, m.cuenta.listos / m.cuenta.total) : 0.12;
+  return 0;
+}
+
+const COLOR_DEL_TRAMO: Record<EstadoDeAyudante, string> = {
+  esperando: 'bg-stone-300',
+  trabajando: 'bg-amber-500',
+  te_espera: 'bg-amber-500',
+  listo: 'bg-emerald-600',
+  fallo: 'bg-red-600',
+};
+
+/**
+ * La tira del relevo: un tramo por ayudante. El tramo se llena cuando el
+ * ayudante termina y un brillo recorre el del que trabaja ahora, como la posta
+ * que pasa de mano en mano. Es decorativa: la lista de abajo dice lo mismo.
+ */
+function TiraDelRelevo({ miembros }: { miembros: MiembroDelEquipo[] }) {
+  return (
+    <div aria-hidden="true" className="flex gap-1">
+      {miembros.map((m) => (
+        <span key={m.id} className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-stone-200">
+          <span
+            className={`absolute inset-0 origin-left rounded-full transition-[transform,background-color] duration-500 ease-salida ${COLOR_DEL_TRAMO[m.estado]}`}
+            style={{ transform: `scaleX(${llenado(m)})` }}
+          />
+          {m.estado === 'trabajando' && (
+            // Empieza un poco después, cuando el tramo anterior ya se llenó: se ve la posta llegar.
+            <span className="absolute inset-y-0 left-0 w-1/2 animate-relevo bg-gradient-to-r from-transparent via-amber-300/90 to-transparent [animation-delay:350ms] [animation-fill-mode:backwards]" />
+          )}
+          {m.estado === 'te_espera' && <span className="absolute inset-0 animate-respirar rounded-full bg-amber-300" />}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 /**
  * El equipo de agentes que trabaja para el dueño, en palabras simples: quién
@@ -44,29 +84,39 @@ export function Equipo({ situacion, automatico, seccionVisible, alReintentar, al
   return (
     <section aria-label="Tu equipo" aria-live="polite" className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/10 sm:p-5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {trabajando && <span aria-hidden="true" className="inline-block h-2.5 w-2.5 animate-pulse rounded-full bg-amber-500" />}
-        <h2 className="text-lg font-semibold">{resumen.titulo}</h2>
-        {ahora && <p className="text-sm text-stone-600">{ahora}</p>}
+        {trabajando && <span aria-hidden="true" className="inline-block h-2.5 w-2.5 rounded-full bg-amber-500" />}
+        {/* Cuando cambia lo que pasa, la línea nueva funde en vez de saltar. */}
+        <h2 key={resumen.titulo} className="animate-aparecer text-lg font-semibold">{resumen.titulo}</h2>
+        {ahora && <p key={ahora} className="animate-aparecer text-sm text-stone-600">{ahora}</p>}
       </div>
+      <TiraDelRelevo miembros={resumen.miembros} />
       <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
         {resumen.miembros.map((m, i) => (
           <li
             key={m.id}
             data-estado={m.estado}
             aria-label={m.nombre}
-            className={`flex flex-col gap-1.5 rounded-xl p-3 ring-1 ${m.estado === 'trabajando' || m.estado === 'te_espera' ? 'bg-amber-50/60 ring-amber-300' : m.estado === 'fallo' ? 'bg-red-50 ring-red-200' : 'bg-stone-50 ring-stone-200'}`}
+            className={`flex flex-col gap-1.5 rounded-xl p-3 ring-1 transition-[background-color,box-shadow] duration-300 ${m.estado === 'trabajando' || m.estado === 'te_espera' ? 'bg-amber-50/60 ring-amber-300' : m.estado === 'fallo' ? 'bg-red-50 ring-red-200' : 'bg-stone-50 ring-stone-200'}`}
           >
             <div className="flex items-center justify-between gap-2">
-              <span aria-hidden="true" className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${m.estado === 'listo' ? 'bg-emerald-600 text-white' : 'bg-stone-900 text-white'}`}>
+              {/* Al terminar, el número se vuelve un visto bueno con un pequeño sello. */}
+              <span
+                key={m.estado === 'listo' ? 'listo' : 'numero'}
+                aria-hidden="true"
+                className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${m.estado === 'listo' ? 'animate-sello bg-emerald-600 text-white' : 'bg-stone-900 text-white'}`}
+              >
                 {m.estado === 'listo' ? '✓' : i + 1}
               </span>
-              <span className={`rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${SENAL[m.estado].clase} ${m.estado === 'trabajando' ? 'animate-pulse' : ''}`}>{SENAL[m.estado].texto}</span>
+              <span key={m.estado} className={`inline-flex animate-desvanecer items-center gap-1.5 rounded-full px-2 py-0.5 text-[0.7rem] font-semibold ${SENAL[m.estado].clase}`}>
+                {m.estado === 'trabajando' && <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-amber-500" />}
+                {SENAL[m.estado].texto}
+              </span>
             </div>
             <p className="font-semibold leading-tight">{m.nombre}</p>
-            <p className={`text-sm ${m.estado === 'fallo' ? 'text-red-800' : 'text-stone-600'}`}>{m.texto}</p>
+            <p key={m.texto} className={`animate-desvanecer text-sm ${m.estado === 'fallo' ? 'text-red-800' : 'text-stone-600'}`}>{m.texto}</p>
             {m.cuenta && m.estado === 'trabajando' && (
               <span aria-hidden="true" className="mt-auto block h-1.5 overflow-hidden rounded-full bg-stone-200">
-                <span className="block h-full rounded-full bg-amber-500 transition-all" style={{ width: `${Math.round((m.cuenta.listos / m.cuenta.total) * 100)}%` }} />
+                <span className="block h-full origin-left rounded-full bg-amber-500 transition-transform duration-500 ease-salida" style={{ transform: `scaleX(${m.cuenta.listos / m.cuenta.total})` }} />
               </span>
             )}
           </li>

@@ -281,6 +281,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         />
 
         {terminado && (
+          // El catálogo terminado es el momento que el dueño esperaba: sube y aparece una sola vez.
+          <div className="animate-revelar">
           <Suspense fallback={<p className="flex items-center gap-2 rounded-2xl bg-white p-4 text-stone-600 ring-1 ring-black/10"><Girando /> Preparando tu catálogo…</p>}>
             <Descargas
               vista="entrega"
@@ -292,6 +294,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
               alEditarEtiqueta={editarEtiqueta}
             />
           </Suspense>
+          </div>
         )}
 
         <details
@@ -304,7 +307,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
               <span className="block text-lg font-semibold">Ver o cambiar el detalle</span>
               <span className="block text-sm text-stone-600">Tu marca, tus fichas, tus imágenes, todas las descargas y lo que costó.</span>
             </span>
-            <span aria-hidden="true" className="text-xl text-stone-500 transition group-open:rotate-180">⌄</span>
+            <span aria-hidden="true" className="text-xl text-stone-500 transition-transform duration-200 group-open:rotate-180">⌄</span>
           </summary>
 
           <div className="mt-4 space-y-5 sm:space-y-8">
@@ -331,7 +334,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         {conCatalogo && (
           <div {...panel('catalogo')} className="space-y-4 outline-none">
             {aprobada && (etapa === 'estructura' || etapa === 'fichas') && situacion.ejecucion?.estado === 'activa' && agregados.length === 0 && (
-              <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-950 ring-1 ring-emerald-200">
+              <p role="status" className="flex animate-aparecer flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-950 ring-1 ring-emerald-200">
                 <span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[0.7rem] text-white">✓</span>
                 <span className="font-semibold">Tu marca quedó aprobada.</span>
                 <span>Ahora ordenamos tus productos en secciones y escribimos sus fichas.</span>

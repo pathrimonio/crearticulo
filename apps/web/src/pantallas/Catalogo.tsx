@@ -1,4 +1,5 @@
 import { Boton, Girando } from '../componentes/ui.tsx';
+import { useLlegada } from '../componentes/llegada.ts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formaDeTarjeta, INSIGNIAS_SUGERIDAS, moverEnGrupo, type FormaDeTarjeta } from './mosaico.ts';
 import {
@@ -400,8 +401,10 @@ function TarjetaDelMosaico({ nombre, precio, insignia, imagen, forma, esquinas, 
   porConfirmar: number;
   alAbrir: () => void;
 }) {
+  // Una ficha que el Redactor termina mientras el dueño mira aparece con un fundido corto.
+  const llegada = useLlegada();
   return (
-    <li className={CLASES_DE_FORMA[forma]}>
+    <li className={`${CLASES_DE_FORMA[forma]} ${llegada.className}`} onAnimationEnd={(e) => { if (e.target === e.currentTarget) llegada.onAnimationEnd(); }}>
       <button
         type="button"
         onClick={alAbrir}
@@ -423,8 +426,9 @@ function TarjetaDelMosaico({ nombre, precio, insignia, imagen, forma, esquinas, 
           </span>
         )}
         <span
-          className={`absolute inset-x-1.5 bottom-1.5 px-2 py-1.5 text-center shadow-sm ring-1 ring-white/40 backdrop-blur-md sm:inset-x-2 sm:bottom-2 sm:px-3 sm:py-2 ${ESQUINAS_DE_LA_ETIQUETA[esquinas]}`}
-          style={{ background: 'color-mix(in srgb, var(--color-fondo) 68%, transparent)', color: 'var(--color-texto)' }}
+          // El vidrio esmerilado (clase vidrio) se desenfoca solo en pantallas grandes: en el celular, muchas tarjetas con desenfoque traban el desplazamiento.
+          className={`vidrio absolute inset-x-1.5 bottom-1.5 px-2 py-1.5 text-center shadow-sm ring-1 ring-white/40 sm:inset-x-2 sm:bottom-2 sm:px-3 sm:py-2 ${ESQUINAS_DE_LA_ETIQUETA[esquinas]}`}
+          style={{ color: 'var(--color-texto)' }}
         >
           <span className="block truncate text-[0.8rem] font-semibold leading-snug sm:text-sm" style={{ fontFamily: 'var(--fuente-titulos)' }}>{nombre}</span>
           <span className="block truncate text-[0.7rem] leading-snug opacity-75 sm:text-xs">{precio}</span>
@@ -451,7 +455,7 @@ function HojaDeFicha({ nombre, alCerrar, children }: { nombre: string; alCerrar:
       onClick={(e) => {
         if (e.target === e.currentTarget) e.currentTarget.close();
       }}
-      className="fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl p-0 shadow-2xl backdrop:bg-stone-950/60 backdrop:backdrop-blur-sm sm:inset-0 sm:m-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-3xl"
+      className="hoja-animada fixed inset-x-0 bottom-0 top-auto m-0 max-h-[92dvh] w-full max-w-none overflow-hidden rounded-t-3xl p-0 shadow-2xl backdrop:bg-stone-950/60 backdrop:backdrop-blur-sm sm:inset-0 sm:m-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-3xl"
       style={{ background: 'var(--color-fondo)', color: 'var(--color-texto)' }}
     >
       <div className="flex max-h-[92dvh] flex-col sm:max-h-[90dvh]">
