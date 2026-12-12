@@ -1,4 +1,6 @@
 import type { Acceso } from './acceso.ts';
+import type { RespuestaDelJefe } from './jefe.ts';
+import type { CambioEntendido, ContextoDelCambio, EncargoEntendido } from '@crearticulo/agents';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, EstiloCreativo, FormatoDeEscena, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, ResultadoDeBusquedaDeFotos, ResultadoDeFotosParaNuevo, FotoParaNuevo, TipoDeExportacion } from '@crearticulo/agents';
 
@@ -288,6 +290,8 @@ export interface Servicio extends Acceso {
   subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
   /** Al agregar un producto: fotos de internet con su nombre y descripción, para elegir una antes de guardarlo. */
   buscarFotosParaNuevo(negocioId: string, busqueda: BusquedaDeFotoNueva): Promise<ResultadoDeFotosParaNuevo>;
+  /** Catalia: el dueño eligió en la conversación una foto de internet para un producto recién creado (antes de sus fichas). */
+  elegirFotoDeInternet(negocioId: string, productoId: string, foto: FotoParaNuevo): Promise<void>;
   /** Usa como foto del producto una imagen que creó con IA (para un producto sin foto). */
   usarEscenaComoFoto(negocioId: string, escenaId: string): Promise<ResultadoDeFoto>;
   /** US-CRE-22: las notas que el dueño les puso a sus piezas por plataforma. */
@@ -296,4 +300,8 @@ export interface Servicio extends Acceso {
   calificarPieza(negocioId: string, calificacion: CalificacionDePieza): Promise<void>;
   /** US-CRE-22: los promedios de otros negocios de su rubro (solo con 3 negocios o más). */
   estructurasDelRubro(negocioId: string): Promise<EstructuraDelRubro[]>;
+  /** El Jefe de equipo entiende la instrucción inicial (y mira las fotos) para armar el alta. Nunca falla: sin modelo, usa sus reglas. */
+  entenderEncargo(texto: string, fotos: File[]): Promise<RespuestaDelJefe<EncargoEntendido>>;
+  /** El Jefe de equipo reparte un pedido de cambio en acciones para el agente que toca. Nunca falla: sin modelo, usa sus reglas. */
+  entenderCambio(negocioId: string, texto: string, contexto: ContextoDelCambio): Promise<RespuestaDelJefe<CambioEntendido>>;
 }

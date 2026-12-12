@@ -25,3 +25,5 @@ export * from './referencia.ts';
 export * from './inspiracion.ts';
 export * from './fotografia.ts';
 export * from './equipo.ts';
+export * from './jefe.ts';
+export * from './paletas.ts';

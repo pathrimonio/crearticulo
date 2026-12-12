@@ -170,6 +170,21 @@
 .hoja-animada[open] {
   animation: subir-hoja 420ms cubic-bezier(0.32, 0.72, 0, 1);
 }
+/* La conversación con el equipo: sube desde abajo en el celular y entra de costado en el escritorio. */
+.chat-flotante:not([hidden]) {
+  animation: subir-hoja 420ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+@media (min-width: 1024px) {
+  .chat-flotante:not([hidden]) {
+    animation: entrar-de-costado 320ms var(--ease-salida);
+  }
+}
+@keyframes entrar-de-costado {
+  from {
+    transform: translateX(calc(2rem * var(--m-dist, 1)));
+    opacity: 0;
+  }
+}
 .hoja-animada[open]::backdrop {
   animation: desvanecer 300ms ease-out;
 }

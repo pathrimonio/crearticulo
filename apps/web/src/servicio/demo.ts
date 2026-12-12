@@ -68,6 +68,7 @@ import {
   LICENCIA_DE_PIXABAY,
 } from '@crearticulo/agents';
 import { crearAccesoDemo } from './acceso-demo.ts';
+import { cambioConReglas, encargoConReglas } from './jefe.ts';
 import type { CalificacionDePieza } from '@crearticulo/templates/descargas';
 import v1 from '../../../../fixtures/demo/respuestas/estratega-v1.json';
 import v2 from '../../../../fixtures/demo/respuestas/estratega-v2.json';
@@ -1040,6 +1041,15 @@ export function crearServicioDemo(
       // En la demo no hay clave de Gemini: se muestran los niveles como disponibles.
       return { rapido: { escenas: true }, detallado: { escenas: true }, maximo: { escenas: true } };
     },
+    async entenderEncargo(texto, fotos) {
+      // Sin modelo en la demo: el Jefe entiende con sus reglas.
+      await new Promise((r) => setTimeout(r, pausa));
+      return encargoConReglas(texto, fotos);
+    },
+    async entenderCambio(_negocioId, texto, contexto) {
+      await new Promise((r) => setTimeout(r, Math.min(pausa, 400)));
+      return cambioConReglas(texto, contexto);
+    },
     async leerReferencia(_negocioId, imagen) {
       // Sin modelo en la demo: una de dos recetas grabadas, siempre la misma para la misma imagen.
       await new Promise((r) => setTimeout(r, pausa));
@@ -1181,6 +1191,19 @@ export function crearServicioDemo(
       }
       fotosConIa.delete(productoId);
       return armarConFotoNueva(productoId);
+    },
+    async elegirFotoDeInternet(_negocioId, productoId, foto) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');
+      await esperar(pausa / 2);
+      for (const otra of estado.imagenes_encontradas) {
+        if (otra.producto_id === productoId && otra.estado === 'aprobada') otra.estado = 'propuesta';
+      }
+      estado.imagenes_encontradas.push({
+        id: nuevoId(), producto_id: productoId, imagen_url: foto.imagen_url, pagina_url: foto.pagina_url, pagina_titulo: foto.pagina_titulo,
+        dominio: foto.dominio, origen: 'buscador_web', de_la_marca: foto.de_la_marca, estado: 'aprobada', created_at: ahora(),
+      });
+      fotosConIa.delete(productoId);
+      emitir();
     },
     async usarEscenaComoFoto(_negocioId, escenaId) {
       const escena = estado.escenas.find((e) => e.id === escenaId);
