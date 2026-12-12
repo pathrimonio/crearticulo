@@ -44,6 +44,11 @@ test('el equipo trabaja solo, se ve quién hace qué y entrega todo sin paradas'
   // Sin aprobar nada a mano, el catálogo queda listo.
   const catalogo = page.getByRole('region', { name: 'Tu catálogo' });
   await expect(catalogo).toContainText('Tu catálogo está listo', { timeout: 20_000 });
+  // Al terminar, la tarjeta del equipo se achica a una línea, sin repetir el título; el detalle se abre aparte.
+  await expect(equipo).toContainText('Tu equipo terminó los 5 pasos');
+  await expect(equipo.getByRole('heading', { name: 'Tu catálogo está listo' })).toHaveCount(0);
+  await expect(equipo.getByRole('listitem')).toHaveCount(0);
+  await equipo.getByRole('button', { name: 'Ver detalle' }).click();
   await expect(equipo.getByRole('listitem', { name: 'Diseña tu marca' })).toContainText('Le pasó tu marca a «Ordena tus productos».');
   await expect(equipo.getByRole('listitem', { name: 'Arma tu catálogo' })).toContainText('Listo. Tu catálogo quedó armado.');
   await expect(catalogo).toContainText('Tu equipo recuerda tu marca, tus colores y lo que aprobaste.');
