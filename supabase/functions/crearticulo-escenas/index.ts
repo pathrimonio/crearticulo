@@ -1,20 +1,25 @@
 // Escenas con IA. El dueño pide, desde la pantalla de imágenes, una escena de
 // un producto: un modelo de imagen de Gemini pone su producto en un ambiente
-// de su marca y su rubro, con la foto como referencia. Tope de 3 escenas por
+// de su marca y su rubro, con la foto como referencia. El pedido puede decir
+// dónde se va a usar (catálogo, post, post vertical o historia): de ahí salen
+// la proporción que se le pide a Gemini y el estilo de la foto, sin que el
+// dueño elija nada. Tope de 3 escenas por
 // producto (lo cuida también la base). El modelo depende del nivel de detalle
 // que el dueño elige al generar (sin dato, el último que usó el negocio). Las
 // escenas usan la clave de pago (GEMINI_API_KEY). También responde qué
 // modelos de imagen tiene esa clave y si la gratuita tiene el de las fichas.
 import {
   aBase64,
+  costoDeEscena,
+  costoDeImagenGemini,
   disponibilidadDeNiveles,
   fotoParaDisenar,
   generarImagenGemini,
-  instruccionesDeEscena,
   listarModelosGemini,
   NIVELES,
   NIVELES_DE_DETALLE,
   PedidoDeEscena,
+  planDeEscena,
   quedanEscenas,
   TAMANO_MAXIMO_PARA_ANALIZAR,
   tipoDeImagen,
@@ -24,7 +29,7 @@ import {
 import { supabaseDelUsuario, supabaseServicio } from '../_shared/clientes.ts';
 import { registrarCosto } from '../_shared/costos.ts';
 import { CORS, error, json } from '../_shared/http.ts';
-import { claveDeImagen, claveDeTexto, modeloDeEscenas, modeloDeFichas, nivelDe } from '../_shared/modelo.ts';
+import { claveDeImagen, claveDeTexto, modeloDeEscenas, modeloDeFichas, nivelDe, tamanoDeEscenas } from '../_shared/modelo.ts';
 
 const BUCKET = 'crearticulo-fotos';
 const FORMATOS_DE_REFERENCIA = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -70,7 +75,7 @@ Deno.serve(async (req) => {
   if (cuerpo.accion !== 'generar') return error('Acción desconocida');
   const pedido = PedidoDeEscena.safeParse(cuerpo);
   if (!pedido.success) return error(pedido.error.issues[0]?.message ?? 'Pedido no válido');
-  const { negocio_id: negocioId, producto_id: productoId, idea, nivel: nivelPedido } = pedido.data;
+  const { negocio_id: negocioId, producto_id: productoId, idea, nivel: nivelPedido, formato } = pedido.data;
 
   // RLS: solo el dueño ve su negocio.
   const { data: negocio } = await usuario.from('negocios').select('id, nombre, rubro, frase, nivel_detalle').eq('id', negocioId).maybeSingle();
@@ -115,38 +120,53 @@ Deno.serve(async (req) => {
 
   const nivel = nivelPedido ?? nivelDe(negocio.nivel_detalle);
   const modelo = modeloDeEscenas(nivel);
+  const tamano = tamanoDeEscenas(nivel);
+  const plan = planDeEscena({
+    negocio: { nombre: negocio.nombre, rubro: negocio.rubro, frase: negocio.frase },
+    marca: { estilo: marca.estilo, paleta: marca.paleta as { rol: string; hex: string }[] },
+    producto: { nombre: producto.nombre, tipo: producto.tipo },
+    idea,
+    anteriores: (escenas ?? []).filter((e) => e.estado !== 'fallida').length,
+    sinReferencia: !referencia,
+    formato,
+  });
   // La base vuelve a revisar el tope: dos pedidos a la vez no lo pasan.
   const { data: fila, error: e7 } = await db.from('escenas').insert({
     negocio_id: negocioId, producto_id: productoId, nivel, modelo, idea: idea || null,
+    formato: plan.formato, estilo: plan.estilo, tamano,
   }).select('id').single();
   if (e7 || !fila) return error('Este producto ya tiene 3 escenas, el máximo.', 409);
 
   try {
-    const imagen = await generarImagenGemini({
-      clave,
-      modelo,
-      referencia,
-      instrucciones: instruccionesDeEscena({
-        negocio: { nombre: negocio.nombre, rubro: negocio.rubro, frase: negocio.frase },
-        marca: { estilo: marca.estilo, paleta: marca.paleta as { rol: string; hex: string }[] },
-        producto: { nombre: producto.nombre, tipo: producto.tipo },
-        idea,
-        anteriores: (escenas ?? []).filter((e) => e.estado !== 'fallida').length,
-        sinReferencia: !referencia,
-      }),
+    const pedirImagen = (conTamano: typeof tamano) => generarImagenGemini({
+      clave, modelo, referencia, proporcion: plan.proporcion, tamano: conTamano, instrucciones: plan.instrucciones,
     });
+    // Si Gemini rechaza el tamaño (400, que no se cobra), se pide otra vez en 1K.
+    let tamanoUsado = tamano;
+    const imagen = await pedirImagen(tamano).catch((e) => {
+      if (!tamano || tamano === '1K' || !/Gemini respondió 400/.test(String((e as Error)?.message))) throw e;
+      tamanoUsado = null;
+      return pedirImagen(null);
+    });
+    if (tamanoUsado !== tamano) await db.from('escenas').update({ tamano: '1K' }).eq('id', fila.id);
+    // El costo real: la imagen según su tamaño, más la foto y las instrucciones
+    // que se mandaron y lo que pensó. Sin datos de uso, el precio publicado.
+    const costo = (imagen.uso && costoDeImagenGemini(imagen.uso.modelo, 1, imagen.uso.tokens_entrada, tamanoUsado, imagen.uso.tokens_pensados))
+      ?? costoDeEscena(nivel, tamanoUsado ?? '1K');
     const destino = `${negocioId}/${productoId}/escena-${fila.id}.${imagen.mime === 'image/png' ? 'png' : 'jpg'}`;
     const bytes = Uint8Array.from(atob(imagen.base64), (c) => c.charCodeAt(0));
     const subida = await db.storage.from(BUCKET).upload(destino, bytes, { contentType: imagen.mime });
     if (subida.error) throw new Error('No se pudo guardar la escena');
     const { data: lista, error: e8 } = await db.from('escenas').update({
-      estado: 'lista', ruta: destino, costo_usd: NIVELES[nivel].escenas.usdPorImagen,
+      estado: 'lista', ruta: destino, costo_usd: costo,
     }).eq('id', fila.id).select('*').single();
     if (e8) throw e8;
     await registrarCosto(db, {
       negocio_id: negocioId, producto_id: productoId, agente: 'escenas',
       servicio: 'gemini', tipo: 'imagen', modelo, imagenes: 1,
-      costo_usd: NIVELES[nivel].escenas.usdPorImagen,
+      tokens_entrada: imagen.uso?.tokens_entrada ?? null,
+      tokens_salida: imagen.uso?.tokens_pensados ?? null,
+      costo_usd: costo,
     });
     return json({ escena: lista });
   } catch (e) {

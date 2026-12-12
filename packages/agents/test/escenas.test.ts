@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GUIAS_DE_RUBRO, guiaDelRubro, instruccionesDeEscena } from '../src/escenas.ts';
+import { cabeEnPodio, elegirEstilo, GUIAS_DE_RUBRO, guiaDelRubro, instruccionesDeEscena, planDeEscena } from '../src/escenas.ts';
 
 const transporte = {
   negocio: { nombre: 'Transportes Agua Dulce', rubro: 'Transporte', frase: 'Transporte de mercancías en todo el norte del Perú' },
@@ -79,5 +79,70 @@ describe('Instrucciones de la escena', () => {
     expect(texto).toContain('sin marcos');
     expect(texto).toContain('ni un fondo blanco');
     expect(texto).not.toContain('deja el fondo limpio');
+  });
+});
+
+describe('Estilo y formato de la escena, sin comandos del dueño', () => {
+  const torta = {
+    negocio: { nombre: 'Dulce Pacha', rubro: 'Pastelería' },
+    marca: { estilo: 'cálido', paleta: [{ rol: 'primario', hex: '#5B3A29' }] },
+    producto: { nombre: 'Torta de chocolate', tipo: 'producto' as const },
+    anteriores: 0,
+  };
+
+  it('pide la proporción del lugar donde se va a usar', () => {
+    expect(planDeEscena(torta).proporcion).toBe('1:1');
+    expect(planDeEscena({ ...torta, formato: 'post' }).proporcion).toBe('1:1');
+    expect(planDeEscena({ ...torta, formato: 'ficha' }).proporcion).toBe('4:5');
+    expect(planDeEscena({ ...torta, formato: 'historia' }).proporcion).toBe('9:16');
+  });
+
+  it('elige el estilo por pieza: historia con fondo limpio, post de oferta, post vertical de estudio', () => {
+    expect(planDeEscena({ ...torta, formato: 'historia' }).estilo).toBe('fondo_limpio');
+    expect(planDeEscena({ ...torta, formato: 'post' }).estilo).toBe('oferta');
+    expect(planDeEscena({ ...torta, formato: 'ficha' }).estilo).toBe('estudio');
+  });
+
+  it('en el catálogo alterna el ambiente del rubro y el estudio', () => {
+    expect([0, 1, 2].map((anteriores) => planDeEscena({ ...torta, anteriores }).estilo)).toEqual(['ambiente', 'estudio', 'ambiente']);
+  });
+
+  it('un camión, un mueble o un servicio no van sobre un podio', () => {
+    expect(cabeEnPodio('transporte', 'producto')).toBe(false);
+    expect(cabeEnPodio('hogar', 'producto')).toBe(false);
+    expect(cabeEnPodio('comida', 'servicio')).toBe(false);
+    expect(cabeEnPodio(null, 'producto')).toBe(true);
+    expect(planDeEscena({ ...transporte, anteriores: 1 }).estilo).toBe('ambiente');
+    expect(elegirEstilo({ formato: 'ficha', rubro: 'transporte', tipo: 'producto', anteriores: 0 })).toBe('fondo_limpio');
+  });
+
+  it('el estudio describe el podio y deja el tercio de arriba libre para el título, sin franja blanca', () => {
+    const texto = planDeEscena({ ...torta, formato: 'ficha' }).instrucciones;
+    expect(texto).toMatch(/podio o pedestal/);
+    expect(texto).toMatch(/tercio de arriba/);
+    expect(texto).toMatch(/vertical 4:5/);
+    expect(texto).toMatch(/nunca un recuadro, una tarjeta ni una franja blanca/);
+    expect(texto).toMatch(/de borde a borde/);
+  });
+
+  it('la historia deja libres arriba y abajo, donde el editor pone el texto', () => {
+    const texto = planDeEscena({ ...torta, formato: 'historia' }).instrucciones;
+    expect(texto).toMatch(/franja de arriba/);
+    expect(texto).toMatch(/la de abajo/);
+  });
+
+  it('la oferta deja un lado libre para el precio', () => {
+    expect(planDeEscena({ ...torta, formato: 'post' }).instrucciones).toMatch(/otro lado y la parte de arriba/);
+  });
+
+  it('con la idea del dueño, el estilo cuida la composición y la idea pone el ambiente', () => {
+    const texto = planDeEscena({ ...torta, formato: 'post', idea: 'sobre una mesa de cumpleaños' }).instrucciones;
+    expect(texto).toContain('El dueño pide: sobre una mesa de cumpleaños');
+    expect(texto).not.toMatch(/El fondo es de estudio, despejado/);
+    expect(texto).toMatch(/texto de la oferta/);
+  });
+
+  it('con foto, pide construir la escena alrededor del mismo producto', () => {
+    expect(planDeEscena(torta).instrucciones).toMatch(/construye la escena alrededor de él/);
   });
 });

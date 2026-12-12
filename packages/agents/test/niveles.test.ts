@@ -92,6 +92,8 @@ describe('Escenas con IA', () => {
     expect(PedidoDeEscena.safeParse({ negocio_id: 'otro', producto_id: id }).success).toBe(false);
     expect(PedidoDeEscena.parse({ negocio_id: id, producto_id: id, nivel: 'maximo' }).nivel).toBe('maximo');
     expect(PedidoDeEscena.safeParse({ negocio_id: id, producto_id: id, nivel: 'turbo' }).success).toBe(false);
+    expect(PedidoDeEscena.parse({ negocio_id: id, producto_id: id, formato: 'historia' }).formato).toBe('historia');
+    expect(PedidoDeEscena.safeParse({ negocio_id: id, producto_id: id, formato: 'banner' }).success).toBe(false);
   });
 
   it('pide a Gemini solo la imagen, cuadrada, con la foto antes de las instrucciones', async () => {
@@ -110,6 +112,36 @@ describe('Escenas con IA', () => {
     expect(cuerpo.contents[0].parts[0].inline_data).toEqual({ mime_type: 'image/jpeg', data: 'BBBB' });
     expect(cuerpo.contents[0].parts[1].text).toBe('Crea una escena');
     expect(cuerpo.generationConfig).toEqual({ responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1' } });
+  });
+
+  it('pide la proporción del uso y el tamaño, y devuelve lo que Gemini dice que usó', async () => {
+    let cuerpo: { generationConfig?: unknown } = {};
+    const f = (async (_url: string | URL | Request, init?: RequestInit) => {
+      cuerpo = JSON.parse(String(init?.body));
+      return respuestaJson({
+        candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: 'AAAA' } }] } }],
+        usageMetadata: { promptTokenCount: 1500, candidatesTokenCount: 1680, thoughtsTokenCount: 200 },
+        modelVersion: 'gemini-3.1-flash-image-preview',
+      });
+    }) as typeof fetch;
+    const imagen = await generarImagenGemini({
+      clave: 'c', modelo: 'gemini-3.1-flash-image', fetch: f, instrucciones: 'x',
+      referencia: { mime: 'image/png', base64: 'A' }, proporcion: '9:16', tamano: '2K',
+    });
+    expect(cuerpo.generationConfig).toEqual({ responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '9:16', imageSize: '2K' } });
+    expect(imagen.uso).toEqual({ modelo: 'gemini-3.1-flash-image-preview', tokens_entrada: 1500, tokens_pensados: 200 });
+  });
+
+  it('cada nivel pide un tamaño que su modelo hace, sin subir el precio de antes', () => {
+    expect(NIVELES.rapido.escenas.tamano).toBeNull();
+    expect(NIVELES.detallado.escenas.tamano).toBe('1K');
+    expect(NIVELES.maximo.escenas.tamano).toBe('2K');
+    expect(costoDeEscena('detallado')).toBe(0.067);
+    expect(costoDeEscena('maximo')).toBe(0.134);
+    // Subir Detallado a 2K o 4K cuesta más, según la página de precios.
+    expect(costoDeEscena('detallado', '2K')).toBe(0.101);
+    expect(costoDeEscena('detallado', '4K')).toBe(0.151);
+    expect(costoDeEscena('maximo', '4K')).toBe(0.24);
   });
 
   it('explica cuando Gemini no devuelve imagen o rechaza el modelo', async () => {
