@@ -10,6 +10,7 @@ import {
   type BorradorAlta,
   type TipoDeFila,
 } from '../borrador.ts';
+import { leerListaDeProductos, nombreDesdeArchivo } from '../listaDeProductos.ts';
 import { Aviso, Boton } from '../componentes/ui.tsx';
 import type { FotosPorProducto, NegocioGuardado, Servicio } from '../servicio/tipos.ts';
 import { coloresDelLogo } from '../plantillas/coloresDelLogo.ts';
@@ -66,6 +67,60 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     setFotos((f) => ({ ...f, [i]: [...(f[i] ?? []), ...archivos.filter((a) => validarFoto(a) === null)] }));
   }
 
+  /**
+   * Varias fotos a la vez: una tarjeta por foto, con el nombre del archivo si dice
+   * qué es. Las tarjetas vacías del final se llenan primero.
+   */
+  function agregarVariasFotos(lista: FileList | null) {
+    const archivos = Array.from(lista ?? []);
+    const rechazos = archivos.map(validarFoto).filter((m): m is string => m !== null);
+    setErrores(rechazos);
+    const validas = archivos.filter((a) => validarFoto(a) === null);
+    if (validas.length === 0) return;
+    const productos = [...borrador.productos];
+    const nuevasFotos: FotosPorProducto = { ...fotos };
+    // Las tarjetas del final sin texto ni foto se reusan.
+    let libre = productos.length;
+    while (libre > 0 && !filaConDatos(productos[libre - 1]!) && !(nuevasFotos[libre - 1]?.length)) libre--;
+    validas.forEach((archivo, k) => {
+      const i = libre + k;
+      const fila = productos[i] ?? filaVacia('producto');
+      productos[i] = { ...fila, nombre: fila.nombre || nombreDesdeArchivo(archivo.name) };
+      nuevasFotos[i] = [archivo];
+    });
+    setBorrador((b) => ({ ...b, productos }));
+    setFotos(nuevasFotos);
+    setIrA(libre);
+  }
+
+  /** Una lista pegada: un producto por línea, con descripción y precio si los trae. */
+  function agregarLista(texto: string): number {
+    const leidos = leerListaDeProductos(texto);
+    if (leidos.length === 0) return 0;
+    const productos = [...borrador.productos];
+    let libre = productos.length;
+    while (libre > 0 && !filaConDatos(productos[libre - 1]!) && !(fotos[libre - 1]?.length)) libre--;
+    leidos.forEach((p, k) => {
+      productos[libre + k] = { ...filaVacia('producto'), nombre: p.nombre, descripcion: p.descripcion, precio: p.precio };
+    });
+    setBorrador((b) => ({ ...b, productos: productos.slice(0, Math.max(libre + leidos.length, 1)) }));
+    setIrA(libre);
+    return leidos.length;
+  }
+
+  // Al agregar productos, el carrusel se mueve a la primera tarjeta nueva.
+  const [irA, setIrA] = useState<number | null>(null);
+  const refCarrusel = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    if (irA === null) return;
+    const tarjeta = refCarrusel.current?.children[irA] as HTMLElement | undefined;
+    tarjeta?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'start' });
+    tarjeta?.querySelector<HTMLInputElement>('input:not([type=file]):not([type=checkbox])')?.focus({ preventScroll: true });
+    setIrA(null);
+  }, [irA]);
+  const [pegando, setPegando] = useState(false);
+  const [lista, setLista] = useState('');
+
   function quitarProducto(i: number) {
     setBorrador((b) => ({ ...b, productos: b.productos.filter((_, j) => j !== i) }));
     setFotos((f) => {
@@ -81,6 +136,12 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
+    // Una foto sin nombre se perdería al enviar: se pide el nombre antes.
+    const sinNombre = borrador.productos.map((p, i) => ({ p, i })).filter(({ p, i }) => (fotos[i]?.length ?? 0) > 0 && p.nombre.trim() === '');
+    if (sinNombre.length > 0) {
+      setErrores(sinNombre.map(({ i }) => `Ponle nombre al ${borrador.productos[i]!.tipo === 'servicio' ? 'servicio' : 'producto'} ${i + 1}: tiene foto pero no nombre.`));
+      return;
+    }
     const alta = borradorAAlta(borrador);
     const lectura = EsquemaAlta.safeParse(alta);
     if (!lectura.success) {
@@ -137,13 +198,57 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
         </label>
       </Seccion>
 
-      <Seccion numero={2} titulo="Lo que vendes" detalle="Productos, servicios o ambos. El precio es opcional y las fotos ayudan mucho.">
-        <ul className="space-y-4">
+      <Seccion numero={2} titulo="Lo que vendes" detalle="De cada uno, solo el nombre, una foto y si quieres una descripción. Tu equipo ordena, escribe y estiliza todo el catálogo.">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-stone-900 px-3.5 py-2 text-sm font-semibold text-white focus-within:ring-2 focus-within:ring-orange-400 hover:bg-stone-800">
+            <span aria-hidden="true">▦</span> Subir varias fotos a la vez
+            <input
+              className="sr-only"
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif"
+              onChange={(e) => { agregarVariasFotos(e.target.files); e.target.value = ''; }}
+            />
+          </label>
+          <Boton variante="secundario" tamano="sm" aria-expanded={pegando} onClick={() => setPegando((v) => !v)} icono={<span aria-hidden="true">☰</span>}>
+            Pegar una lista
+          </Boton>
+          <span className="text-xs text-stone-500">Una foto es un producto. Si el archivo tiene nombre, lo usamos.</span>
+        </div>
+        {pegando && (
+          <div className="space-y-2 rounded-2xl bg-stone-50 p-3 ring-1 ring-stone-200">
+            <label className="etiqueta">Tu lista de productos
+              <textarea
+                className="campo"
+                rows={5}
+                value={lista}
+                onChange={(e) => setLista(e.target.value)}
+                placeholder={'Uno por línea, como lo tengas en WhatsApp o Excel:\nPan de masa madre - 800 g, horneado cada mañana - 12\nCiabatta - 8.50'}
+              />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Boton
+                tamano="sm"
+                disabled={lista.trim() === ''}
+                onClick={() => {
+                  const n = agregarLista(lista);
+                  if (n > 0) { setLista(''); setPegando(false); }
+                  else setErrores(['No encontramos productos en tu lista. Escribe uno por línea.']);
+                }}
+              >
+                Agregar a mis productos
+              </Boton>
+              <Boton tamano="sm" variante="fantasma" onClick={() => setPegando(false)}>Cancelar</Boton>
+            </div>
+            <p className="ayuda">El nombre va primero. Si pones un guion, lo que sigue es la descripción; un número al final es el precio. Las fotos las agregas después en cada tarjeta.</p>
+          </div>
+        )}
+        <ul ref={refCarrusel} aria-label="Tus productos" className="relative -mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-3">
           {borrador.productos.map((producto, i) => {
             const clase = producto.tipo === 'servicio' ? 'servicio' : 'producto';
             const Clase = clase === 'servicio' ? 'Servicio' : 'Producto';
             return (
-              <li key={i} className="space-y-4 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200 sm:p-5">
+              <li key={i} className="relative w-[17.5rem] shrink-0 snap-start space-y-3 rounded-2xl bg-stone-50 p-4 ring-1 ring-stone-200 sm:w-[20rem]">
                 <div className="flex items-center gap-3">
                   <span aria-hidden="true" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">{i + 1}</span>
                   <label className="etiqueta flex items-center gap-2">
@@ -171,17 +276,15 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
                     <span aria-hidden="true">✕</span> <span aria-hidden="true" className="hidden sm:inline">Quitar</span>
                   </button>
                 </div>
-                <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_10rem]">
-                  <label className="etiqueta">{Clase} {i + 1}
-                    <input className="campo" value={producto.nombre} placeholder={clase === 'servicio' ? 'Mesa de postres para eventos' : 'Torta de chocolate con fudge'} onChange={(e) => cambiarProducto(i, { nombre: e.target.value })} />
-                  </label>
-                  <label className="etiqueta">Precio
-                    <span className="relative block">
-                      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3.5 mt-1.5 flex items-center text-sm text-stone-500">{borrador.moneda === 'USD' ? 'US$' : 'S/'}</span>
-                      <input className={`campo ${borrador.moneda === 'USD' ? 'pl-12' : 'pl-9'}`} inputMode="decimal" placeholder="Opcional" value={producto.precio} onChange={(e) => cambiarProducto(i, { precio: e.target.value })} />
-                    </span>
-                  </label>
-                </div>
+                <SelectorDeFotos
+                  etiqueta={`Fotos del ${clase} ${i + 1}`}
+                  archivos={fotos[i] ?? []}
+                  alElegir={(lista) => elegirFotos(i, lista)}
+                  alQuitar={(j) => setFotos((f) => ({ ...f, [i]: (f[i] ?? []).filter((_, k) => k !== j) }))}
+                />
+                <label className="etiqueta">{Clase} {i + 1}
+                  <input className="campo" value={producto.nombre} placeholder={clase === 'servicio' ? 'Mesa de postres para eventos' : 'Torta de chocolate con fudge'} onChange={(e) => cambiarProducto(i, { nombre: e.target.value })} />
+                </label>
                 <label className="etiqueta">Descripción del {clase} {i + 1} <span className="font-normal text-stone-500">(opcional)</span>
                   <textarea
                     className="campo"
@@ -194,12 +297,14 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
                     onChange={(e) => cambiarProducto(i, { descripcion: e.target.value })}
                   />
                 </label>
-                <SelectorDeFotos
-                  etiqueta={`Fotos del ${clase} ${i + 1}`}
-                  archivos={fotos[i] ?? []}
-                  alElegir={(lista) => elegirFotos(i, lista)}
-                  alQuitar={(j) => setFotos((f) => ({ ...f, [i]: (f[i] ?? []).filter((_, k) => k !== j) }))}
-                />
+                <div className="max-w-[10rem]">
+                  <label className="etiqueta">Precio
+                    <span className="relative block">
+                      <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3.5 mt-1.5 flex items-center text-sm text-stone-500">{borrador.moneda === 'USD' ? 'US$' : 'S/'}</span>
+                      <input className={`campo ${borrador.moneda === 'USD' ? 'pl-12' : 'pl-9'}`} inputMode="decimal" placeholder="Opcional" value={producto.precio} onChange={(e) => cambiarProducto(i, { precio: e.target.value })} />
+                    </span>
+                  </label>
+                </div>
                 {clase === 'producto' && (
                   <div className="space-y-3">
                     <label className="flex items-start gap-3 text-sm">
@@ -355,7 +460,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
 /** Una parte numerada del formulario. */
 function Seccion({ numero, titulo, detalle, children }: { numero: number; titulo: string; detalle: string; children: ReactNode }) {
   return (
-    <fieldset className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-900/10 sm:p-6">
+    <fieldset className="min-w-0 space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-stone-900/10 sm:p-6">
       <legend className="sr-only">{titulo}</legend>
       <div aria-hidden="true" className="flex items-start gap-3">
         <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-orange-100 text-sm font-bold text-orange-800">{numero}</span>
@@ -381,8 +486,11 @@ function SelectorDeFotos({ etiqueta, archivos, alElegir, alQuitar }: {
   useEffect(() => () => urls.forEach((u) => URL.revokeObjectURL(u)), [urls]);
   return (
     <div className="space-y-2">
+      {archivos.length > 0 && (
+        <img src={urls[0]} alt={`Foto principal: ${archivos[0]!.name}`} className="aspect-[4/3] w-full rounded-xl bg-white object-contain ring-1 ring-stone-200" />
+      )}
       <label
-        className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 py-5 text-center transition focus-within:border-stone-900 focus-within:ring-2 focus-within:ring-orange-400 ${arrastrando ? 'border-stone-900 bg-white' : 'border-stone-300 bg-white/60 hover:border-stone-400 hover:bg-white'}`}
+        className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed px-4 ${archivos.length > 0 ? 'py-2' : 'py-5'} text-center transition focus-within:border-stone-900 focus-within:ring-2 focus-within:ring-orange-400 ${arrastrando ? 'border-stone-900 bg-white' : 'border-stone-300 bg-white/60 hover:border-stone-400 hover:bg-white'}`}
         onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
         onDragLeave={() => setArrastrando(false)}
         onDrop={(e) => { e.preventDefault(); setArrastrando(false); alElegir(e.dataTransfer.files); }}

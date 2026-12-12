@@ -49,6 +49,7 @@ test('el dueño elige el nivel de detalle al crear una escena con IA y la usa en
   const escenas = torta.getByRole('region', { name: 'Escenas con IA de Torta de chocolate con fudge' });
   await expect(escenas).toContainText('Quedan 3 de 3');
   await escenas.getByRole('button', { name: 'Crear escena' }).click();
+  await escenas.getByText('Prefiero escribir mi idea').click();
   await escenas.getByLabel(/Qué ambiente imaginas/).fill('Sobre una mesa de madera, luz de tarde');
   // Cada nivel muestra lo que cuesta la imagen antes de generarla.
   const niveles = escenas.getByRole('radiogroup', { name: 'Nivel de detalle' });
