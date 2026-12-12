@@ -106,7 +106,7 @@ const PASO = 20;
  * sus datos, y deja cambiar textos, tamaños, colores y fuentes. La varita
  * propone diseños según la forma del producto. Todo se dibuja en el navegador.
  */
-export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocupado, alDescargar, alLeerReferencia, alPedirMaquetas, alPedirInspiracion, alGuardarMaqueta, usoInicial = 'flyer', titulo, etiqueta = 'Editor de flyers' }: {
+export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocupado, alDescargar, alLeerReferencia, alPedirMaquetas, alPedirInspiracion, alGuardarMaqueta, usoInicial = 'flyer', titulo, etiqueta = 'Editor de flyers', productoElegido }: {
   negocio: NegocioDelFlyer;
   marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>;
   productos: ProductoDelFlyer[];
@@ -123,6 +123,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   alGuardarMaqueta?: (receta: Receta) => void;
   /** Para qué sale al abrir: la imagen de perfil, un flyer o la ficha del catálogo. */
   usoInicial?: Uso;
+  /** El producto que se eligió fuera del editor (la tira de Imágenes). Con esto, el editor no muestra su propia lista de productos. */
+  productoElegido?: string;
   titulo?: string;
   /** Nombre de la sección para lectores de pantalla (hay un editor en imágenes y otro en descargas). */
   etiqueta?: string;
@@ -138,7 +140,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     }
   });
   const logoUrl = logoPropio ?? negocio.logoUrl ?? null;
-  const [productoId, setProductoId] = useState(productos[0]?.id ?? '');
+  const [productoPropio, setProductoId] = useState(productos[0]?.id ?? '');
+  const productoId = productoElegido ?? productoPropio;
   const producto = productos.find((p) => p.id === productoId) ?? productos[0];
   const [origen, setOrigen] = useState<Origen>('foto');
   const [sinFondo, setSinFondo] = useState(false);
@@ -382,6 +385,29 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   }
 
   useAtajosDeHistorial(contenedor, { deshacer, rehacer });
+  // Suprimir o Retroceso elimina la capa elegida, como en Canva.
+  const eliminarConTecla = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    let activo = false;
+    const marcar = (e: Event) => {
+      activo = Boolean(contenedor.current && e.target instanceof Node && contenedor.current.contains(e.target));
+    };
+    const teclear = (e: KeyboardEvent) => {
+      if (!activo || e.defaultPrevented || (e.key !== 'Delete' && e.key !== 'Backspace')) return;
+      const objetivo = e.target as HTMLElement | null;
+      if (objetivo && (objetivo.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(objetivo.tagName))) return;
+      e.preventDefault();
+      eliminarConTecla.current();
+    };
+    document.addEventListener('pointerdown', marcar, true);
+    document.addEventListener('focusin', marcar, true);
+    window.addEventListener('keydown', teclear);
+    return () => {
+      document.removeEventListener('pointerdown', marcar, true);
+      document.removeEventListener('focusin', marcar, true);
+      window.removeEventListener('keydown', teclear);
+    };
+  }, []);
 
   if (!producto || !datos) return null;
   const { ancho: W, alto: H } = MEDIDA_DE_FLYER[diseno?.formato ?? 'post'];
@@ -591,6 +617,17 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   }
   const marcoSeleccion = capa && capa.tipo !== 'fondo' ? cajasVisibles[capa.id] : null;
 
+  /** Quita la capa elegida (nunca el fondo). Se puede deshacer. */
+  function eliminarSeleccion() {
+    if (!capa || capa.tipo === 'fondo') return;
+    const id = capa.id;
+    arrastre.current = null;
+    aplicar((d) => quitarCapa(d, id));
+    setSeleccion(null);
+  }
+
+  eliminarConTecla.current = eliminarSeleccion;
+
   return (
     <section ref={contenedor} aria-label={etiqueta} className="space-y-4 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
       <div>
@@ -680,6 +717,28 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
                   />
                 </div>
               )}
+              {marcoSeleccion && capa && (
+                // La papelera flota sobre la capa elegida, o debajo si la capa está muy arriba.
+                <button
+                  type="button"
+                  aria-label={`Eliminar ${capa.nombre}`}
+                  title="Eliminar (Suprimir)"
+                  aria-keyshortcuts="Delete Backspace"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={eliminarSeleccion}
+                  className="absolute z-10 inline-flex h-11 w-11 -translate-x-full items-center justify-center rounded-full bg-white text-red-700 shadow-md ring-1 ring-black/10 hover:bg-red-50 sm:h-9 sm:w-9"
+                  style={{
+                    left: `${((marcoSeleccion.x + marcoSeleccion.ancho) / W) * 100}%`,
+                    top: marcoSeleccion.y > H * 0.12
+                      ? `calc(${(marcoSeleccion.y / H) * 100}% - 3.25rem)`
+                      : `calc(${((marcoSeleccion.y + marcoSeleccion.alto) / H) * 100}% + 0.75rem)`,
+                  }}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                  </svg>
+                </button>
+              )}
               {!diseno && <p className="absolute inset-0 flex items-center justify-center text-sm text-stone-500">Armando tu flyer…</p>}
             </div>
           </div>
@@ -699,12 +758,14 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
         </div>
 
         <div className="space-y-4 lg:order-1">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="etiqueta">Producto o servicio
-              <select className="campo" value={producto.id} onChange={(e) => setProductoId(e.target.value)}>
-                {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
-            </label>
+          <div className={`grid gap-3 ${productoElegido === undefined ? 'sm:grid-cols-2' : ''}`}>
+            {productoElegido === undefined && (
+              <label className="etiqueta">Producto o servicio
+                <select className="campo" value={producto.id} onChange={(e) => setProductoId(e.target.value)}>
+                  {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                </select>
+              </label>
+            )}
             <label className="etiqueta">Medida
               <select className="campo" value={formato} onChange={(e) => aplicar((d) => cambiarFormato(d, e.target.value as FormatoDeFlyer))}>
                 {FORMATOS_DE_FLYER.map((f) => <option key={f} value={f}>{MEDIDA_DE_FLYER[f].nombre} ({MEDIDA_DE_FLYER[f].detalle})</option>)}
@@ -714,7 +775,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
 
           <fieldset className="space-y-2 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
             <legend className="sr-only">Imagen del producto</legend>
-            <p className="text-sm font-semibold">Imagen del producto</p>
+            <p aria-hidden="true" className="text-sm font-semibold">Imagen del producto</p>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="De dónde sale la imagen">
               {origenes.map((o) => (
                 <button key={o} type="button" role="radio" aria-checked={origen === o}

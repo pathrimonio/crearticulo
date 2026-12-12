@@ -42,7 +42,7 @@ test('HU07: cada producto tiene su imagen con nombre y precio como texto, sobre 
   await expect(torta.getByRole('img', { name: 'Torta de chocolate con fudge' })).toBeVisible();
   await expect(torta).toContainText('Propuesta del Diseñador');
   await expect(torta).toContainText('Por revisar');
-  await expect(await tarjeta(page, 'Mesa de postres para eventos')).toContainText('Sin foto');
+  await expect(await tarjeta(page, 'Mesa de postres para eventos')).toContainText('Este producto no tiene foto.');
   await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Las imágenes esperan tu revisión');
 });
 

@@ -150,6 +150,16 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       const destino = window.location.hash;
       if (destino === '#catalogo' || destino.startsWith('#ficha-')) setElegida('catalogo');
       if (destino === '#catalogo') history.replaceState(null, '', window.location.pathname + window.location.search);
+      // Descargas lleva a la edición por capas, que está en Imágenes.
+      if (destino === '#edicion-por-capas') {
+        setElegida('imagenes');
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const editor = document.getElementById('edicion-por-capas');
+          editor?.scrollIntoView({ block: 'start' });
+          editor?.focus({ preventScroll: true });
+        }));
+      }
     };
     window.addEventListener('hashchange', alCambiarDireccion);
     return () => window.removeEventListener('hashchange', alCambiarDireccion);
@@ -225,7 +235,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
 
         {conCatalogo && (
           <div {...panel('catalogo')} className="space-y-4 outline-none">
-            {aprobada && (etapa === 'estructura' || etapa === 'fichas') && (
+            {aprobada && (etapa === 'estructura' || etapa === 'fichas') && situacion.ejecucion?.estado === 'activa' && (
               <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-950 ring-1 ring-emerald-200">
                 <span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[0.7rem] text-white">✓</span>
                 <span className="font-semibold">Tu marca quedó aprobada.</span>

@@ -352,7 +352,9 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
             <Insignia tono={estado.tono}>{estado.texto}</Insignia>
           </div>
           <p className="text-sm text-stone-600">
-            <span className="font-medium">{ORIGEN[composicion.origen]}.</span> {composicion.motivo ?? composicion.nota}
+            {/* Sin foto, el motivo ya lo dice: no se repite. */}
+            {composicion.origen !== 'sin_foto' && <span className="font-medium">{ORIGEN[composicion.origen]}. </span>}
+            {composicion.motivo ?? composicion.nota}
           </p>
           {composicion.preferencias && (
             <p className="text-xs text-stone-500">{textoDePreferenciasUsadas(composicion.preferencias)}</p>
@@ -618,12 +620,13 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       {espera && (
         <div className="sticky bottom-3 z-10 flex flex-col gap-2 rounded-2xl bg-stone-900 p-3 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-4">
           <div className="min-w-0">
-            <p className="sr-only font-semibold sm:not-sr-only">Las imágenes están listas para que las revises.</p>
-            <p className="text-sm text-stone-200 sm:text-stone-300">
-              {porDecidir > 0
-                ? `Falta decidir ${porDecidir} ${porDecidir === 1 ? 'imagen' : 'imágenes'}${enCamino > 0 ? `, y estamos preparando ${enCamino} que pediste cambiar` : ''}.`
-                : 'Ya decidiste todas. Con eso armamos tu catálogo.'}
+            {/* Cuántas faltan ya lo dice el avance de arriba; aquí solo lo que toca hacer. */}
+            <p className="text-sm font-semibold sm:text-base">
+              {porDecidir > 0 ? 'Las imágenes están listas para que las revises.' : 'Ya decidiste todas: arma tu catálogo.'}
             </p>
+            {enCamino > 0 && (
+              <p className="text-sm text-stone-300">Estamos preparando {enCamino} que pediste cambiar.</p>
+            )}
             {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
           </div>
           <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-2 sm:flex">
@@ -640,10 +643,12 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       )}
 
       {paraEditar.length > 0 && (
+        <div id="edicion-por-capas" tabIndex={-1} className="scroll-mt-4 outline-none">
         <EditorDeFlyer
           titulo="Edición por capas"
           etiqueta="Edición por capas"
           usoInicial="perfil"
+          productoElegido={producto?.id}
           negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
           marca={aprobada}
           productos={paraEditar}
@@ -663,6 +668,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
               .finally(() => setArmando(null));
           }}
         />
+        </div>
       )}
       {errorDeDescarga && <Aviso tono="error" role="alert">{errorDeDescarga}</Aviso>}
     </section>
