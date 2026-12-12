@@ -392,6 +392,9 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await editor.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Precio', exact: true }).click();
     await page.waitForTimeout(300);
     await editor.screenshot({ path: `capturas/FIA-9-12-capa-precio-${dispositivo}.png` });
+  });
+}
+
 for (const ancho of [360, 430]) {
   test(`Celular a ${ancho} px: cada pestaña del panel, el mosaico y la ficha completa`, async ({ page }) => {
     test.setTimeout(90_000);
