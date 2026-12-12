@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ComponentType, type FormEvent } from 'react';
-import { textoDePrecio, type ResultadoDeFotosParaNuevo } from '@crearticulo/agents';
+import { textoDePrecio, type EstiloDePresentacion, type ResultadoDeFotosParaNuevo } from '@crearticulo/agents';
+import { disenoDelCatalogo } from '@crearticulo/templates';
 import {
   calendarioDelPlan,
   planDeLaSemana,
@@ -11,6 +12,7 @@ import {
 import { leerPrecio } from '../borrador.ts';
 import { Boton } from '../componentes/ui.tsx';
 import { IlustracionDeEntrega, type ClaveDeIlustracion } from '../componentes/IlustracionDeEntrega.tsx';
+import { coloresDeMarca } from '../componentes/MiniaturaDeDiseno.tsx';
 import type { FormatoDePieza } from '../plantillas/formatos.ts';
 import { type EleccionDeEntregas } from '../preferencias.ts';
 import { DATOS_DE_ENTREGABLE, QueRecibir } from './QueRecibir.tsx';
@@ -43,7 +45,7 @@ export type Pie = ComponentType<{ titulo: string; texto: string }>;
  */
 export function Entrega({
   negocio, exportable, productos, categorias, ocupado, Pie,
-  entregas, alCambiarEntregas, delEquipo,
+  entregas, alCambiarEntregas, estilo,
   alDescargarPdf, alDescargarImagenes, alDescargarExcel, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
   alAgregarProducto, alEditarEtiqueta, buscarFotosParaNuevo,
 }: {
@@ -56,8 +58,8 @@ export function Entrega({
   /** FIA-9: lo que el dueño eligió recibir; solo eso sale en los botones grandes. */
   entregas: EleccionDeEntregas;
   alCambiarEntregas: (eleccion: EleccionDeEntregas) => void;
-  /** Cuántos productos por página puso el equipo según la marca. */
-  delEquipo: 2 | 3 | 4;
+  /** La presentación que el equipo eligió para la marca: su diseño es el del catálogo si el dueño no elige otro. */
+  estilo: EstiloDePresentacion;
   alDescargarPdf: () => void;
   alDescargarImagenes: () => void;
   alDescargarExcel: () => void;
@@ -95,12 +97,13 @@ export function Entrega({
   const imagenesElegidas = (['posts', 'historias', 'fichas'] as const).filter(quiere);
   const nombresDeImagenes: Record<(typeof imagenesElegidas)[number], string> = { posts: 'un post', historias: 'una historia', fichas: 'una ficha con detalles' };
   const unirConY = (partes: string[]) => (partes.length <= 1 ? partes.join('') : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`);
-  const paginas = entregas.paginas === 0 ? delEquipo : entregas.paginas;
+  const { diseno, porPagina } = disenoDelCatalogo(estilo, entregas.diseno, entregas.paginas);
+  const colores = useMemo(() => coloresDeMarca(exportable), [exportable]);
   const tarjetas = [
     quiere('pdf') && {
       clave: 'pdf' as ClaveDeIlustracion,
       titulo: 'Catálogo para WhatsApp',
-      detalle: `Un PDF con todos tus productos, ${paginas === 2 ? '2 grandes' : paginas} por página, para mandar a tus clientes o imprimir.`,
+      detalle: `Un PDF con el diseño ${diseno.nombre}, ${porPagina} productos por página, para mandar a tus clientes o imprimir.`,
       boton: 'Descargar catálogo',
       armando: 'Armando el catálogo…',
       alTocar: alDescargarPdf,
@@ -158,7 +161,7 @@ export function Entrega({
           ))}
         </ul>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-stone-300">Recibes: {entregas.entregables.map((e) => DATOS_DE_ENTREGABLE[e].titulo.toLowerCase()).join(', ')}.</p>
+          <p className="text-sm text-stone-300">Recibes: {entregas.entregables.map((e) => DATOS_DE_ENTREGABLE[e].titulo.replace(/^./, (l) => l.toLowerCase())).join(', ')}.</p>
           <button
             type="button"
             aria-expanded={cambiando}
@@ -172,7 +175,7 @@ export function Entrega({
         {cambiando && (
           <div id="que-recibir" className="rounded-xl bg-white p-4 text-stone-900">
             <p className="mb-3 font-semibold">¿Qué quieres que te entregue tu equipo?</p>
-            <QueRecibir eleccion={entregas} alCambiar={alCambiarEntregas} delEquipo={delEquipo} />
+            <QueRecibir eleccion={entregas} alCambiar={alCambiarEntregas} rubro={exportable.negocio.rubro} estilo={estilo} colores={colores} />
           </div>
         )}
         <p className="flex items-start gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm text-stone-200">
