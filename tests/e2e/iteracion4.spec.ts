@@ -92,6 +92,18 @@ test('HU10 c2: un post cuadrado y una historia por producto, y una hoja con una 
 
 test('HU10 c3: cada producto y cada página tiene su texto para redes, con su JPG', async ({ page }) => {
   const descargas = await hastaLasDescargas(page);
+  // Primero como carrusel: el texto de cada lámina va debajo del post.
+  const laminas = descargas.getByRole('list', { name: 'Láminas del carrusel' });
+  await expect(laminas.getByRole('button', { name: '1. Portada del catálogo' })).toHaveAttribute('aria-current', 'true');
+  await expect(descargas.getByRole('button', { name: 'Copiar el texto de Portada del catálogo' })).toBeVisible();
+  await descargas.getByRole('button', { name: 'Lámina siguiente' }).click();
+  await expect(laminas.getByRole('button', { name: /^2\. Página de / })).toHaveAttribute('aria-current', 'true');
+  await laminas.getByRole('button', { name: /Torta de chocolate con fudge$/ }).click();
+  await expect(descargas.getByRole('article', { name: 'Texto de Torta de chocolate con fudge' }).getByRole('button', { name: 'Descargar su JPG' })).toBeVisible();
+  await expect(descargas.getByRole('img', { name: 'Imagen de Torta de chocolate con fudge' })).toBeVisible();
+
+  // Luego cada imagen con su texto al lado.
+  await descargas.getByRole('radio', { name: 'Cada imagen con su texto' }).click();
   await expect(descargas.getByText('Portada del catálogo')).toBeVisible();
   for (const nombre of ['Torta de chocolate con fudge', 'Pie de manzana', 'Mesa de postres para eventos']) {
     const texto = descargas.getByRole('article', { name: `Texto de ${nombre}` });
@@ -139,8 +151,8 @@ test('US-CRE-22: piezas y textos para cada plataforma, con la calificación del 
   await expect(redes.getByRole('img', { name: 'Post vertical para Instagram de Torta de chocolate con fudge' })).toBeVisible();
   await expect(redes).toContainText('Texto para publicar en Instagram');
 
-  // En Instagram, el post se ve primero como quedaría publicado, con el texto plegado.
-  const comoSeVe = redes.getByRole('radiogroup', { name: 'Cómo ver el post' });
+  // Cada pieza se ve primero como quedaría publicada, con el texto plegado.
+  const comoSeVe = redes.getByRole('radiogroup', { name: 'Cómo ver la pieza' });
   await expect(comoSeVe.getByRole('radio', { name: 'Como se ve en Instagram' })).toHaveAttribute('aria-checked', 'true');
   await expect(redes.getByText('Sé el primero en darle me gusta')).toBeVisible();
   await redes.getByRole('button', { name: 'más', exact: true }).click();
@@ -176,6 +188,12 @@ test('US-CRE-22: piezas y textos para cada plataforma, con la calificación del 
   await redes.getByRole('tab', { name: 'Facebook' }).click();
   await redes.getByText('Portada de la página', { exact: true }).click();
   await expect(redes.getByRole('img', { name: 'Portada de la página para Facebook' })).toBeVisible();
+  await comoSeVe.getByRole('radio', { name: 'Como se ve en Facebook' }).click();
+  await expect(redes.getByRole('img', { name: 'Portada de la página para Facebook' })).toBeVisible();
+  await expect(redes.getByText('Seguir', { exact: true })).toBeVisible();
+  await redes.getByText('Historia', { exact: true }).click();
+  await expect(redes.getByRole('img', { name: 'Historia para Facebook de Pie de manzana' })).toBeVisible();
+  await expect(redes.getByText('Enviar mensaje', { exact: true })).toBeVisible();
 });
 
 test('US-CRE-14: el plan de difusión trae de 10 a 14 publicaciones y se descarga en Excel, imágenes y calendario', async ({ page }) => {

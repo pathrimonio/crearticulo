@@ -33,7 +33,7 @@ import {
   type Puntaje,
 } from '@crearticulo/templates/descargas';
 import { Aviso, Boton, Girando } from '../componentes/ui.tsx';
-import { SimulacionDeInstagram } from '../componentes/SimulacionDeInstagram.tsx';
+import { FichaDeTienda, Historia, NovedadDePerfil, PortadaDePagina, PostDeFeed, PostDePagina, type Perfil } from '../componentes/SimulacionEnRedes.tsx';
 import { dibujarFormatoDePlataforma, dibujarPortada, extensionDe } from '../plantillas/plataformas.ts';
 import type { Servicio } from '../servicio/tipos.ts';
 
@@ -136,7 +136,7 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
   const [gracias, setGracias] = useState<string | null>(null);
   const [vista, setVista] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** En Instagram, el post se ve primero como quedaría publicado; el dueño puede pasar a la imagen sola. */
+  /** La pieza se ve primero como quedaría publicada en su plataforma; el dueño puede pasar a la imagen sola. */
   const [enLaApp, setEnLaApp] = useState(true);
 
   useEffect(() => {
@@ -282,12 +282,40 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
   const textos = textoParaPlataforma(plataforma, producto, contexto(producto, indice));
   const ocupadoAqui = ocupado === clave || ocupado === `red-todo-${plataforma}`;
   const altDeLaVista = `${datos.nombre} para ${NOMBRE_DE_PLATAFORMA[plataforma]}${datos.dibujo === 'portada' ? '' : ` de ${producto.nombre}`}`;
-  const simulable = plataforma === 'instagram' && datos.dibujo === 'anuncio';
   const instagram = negocio.contacto.find((l) => l.red === 'instagram')?.texto.trim().replace(/^@/, '');
-  const usuario = instagram || negocio.nombre;
-  const colorDeMarca = marca.paleta.find((c) => c.rol === 'primario')?.hex ?? marca.paleta[0]?.hex ?? '#1C1917';
+  const perfil: Perfil = {
+    usuario: plataforma === 'instagram' && instagram ? instagram : negocio.nombre,
+    logoUrl,
+    color: marca.paleta.find((c) => c.rol === 'primario')?.hex ?? marca.paleta[0]?.hex ?? '#1C1917',
+  };
   const grupo = datos.ambito === 'catalogo' ? partirEnCarruseles(productos).find((g) => g.includes(producto)) ?? null : null;
   const lamina = grupo ? { actual: grupo.indexOf(producto) + 1, total: grupo.length } : null;
+  const campo = (...etiquetas: string[]) => textos.campos.find((c) => etiquetas.includes(c.etiqueta))?.valor ?? null;
+  const simulacion = (imagen: string) => {
+    const alt = altDeLaVista;
+    switch (formato) {
+      case 'ig-historia':
+      case 'fb-historia':
+        return <Historia perfil={perfil} imagen={imagen} alt={alt} />;
+      case 'fb-post':
+        return <PostDePagina perfil={perfil} imagen={imagen} alt={alt} ancho={datos.ancho} alto={datos.alto} texto={textos.publicacion} />;
+      case 'fb-portada':
+        return <PortadaDePagina perfil={perfil} imagen={imagen} alt={alt} frase={negocio.frase} />;
+      case 'fb-tienda':
+        return <FichaDeTienda perfil={perfil} imagen={imagen} alt={alt} nombre={campo('Título') ?? producto.nombre} precio={campo('Precio')} descripcion={campo('Descripción')} boton="Enviar mensaje" />;
+      case 'maps-producto':
+        return <FichaDeTienda perfil={perfil} imagen={imagen} alt={alt} nombre={campo('Nombre del producto') ?? producto.nombre} precio={campo('Precio')} descripcion={campo('Descripción')} detalle={campo('Categoría')} boton="Llamar" />;
+      case 'maps-publicacion':
+        return <NovedadDePerfil perfil={perfil} imagen={imagen} alt={alt} ancho={datos.ancho} alto={datos.alto} texto={textos.publicacion} boton={campo('Botón de la publicación')} />;
+      case 'wa-catalogo':
+        return <FichaDeTienda perfil={perfil} imagen={imagen} alt={alt} nombre={campo('Nombre') ?? producto.nombre} precio={campo('Precio')} descripcion={campo('Descripción')} detalle={campo('Código') && `Código ${campo('Código')}`} boton="Enviar mensaje al negocio" />;
+      default:
+        return (
+          <PostDeFeed perfil={perfil} ancho={datos.ancho} alto={datos.alto} texto={textos.publicacion} lamina={lamina}
+            medio={<img src={imagen} alt={alt} className="h-full w-full object-cover" />} />
+        );
+    }
+  };
   const anchoMaximo = datos.alto > datos.ancho * 1.5 ? 300 : datos.ancho > datos.alto * 1.5 ? 620 : 460;
 
   return (
@@ -380,29 +408,17 @@ export function ExportarParaRedes({ servicio, negocioId, negocio, marca, estilo,
         </div>
 
         <div className="space-y-3">
-          {simulable && (
-            <div role="radiogroup" aria-label="Cómo ver el post" className="inline-flex rounded-full bg-stone-100 p-1 text-sm font-semibold">
-              {([[true, 'Como se ve en Instagram'], [false, 'Solo la imagen']] as const).map(([valor, texto]) => (
-                <button key={texto} type="button" role="radio" aria-checked={enLaApp === valor} onClick={() => setEnLaApp(valor)}
-                  className={`min-h-10 rounded-full px-3.5 py-1.5 transition-colors ${enLaApp === valor ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'}`}>
-                  {texto}
-                </button>
-              ))}
-            </div>
-          )}
-          {simulable && enLaApp && vista ? (
+          <div role="radiogroup" aria-label="Cómo ver la pieza" className="inline-flex flex-wrap rounded-full bg-stone-100 p-1 text-sm font-semibold">
+            {([[true, `Como se ve en ${NOMBRE_DE_PLATAFORMA[plataforma]}`], [false, 'Solo la imagen']] as const).map(([valor, texto]) => (
+              <button key={texto} type="button" role="radio" aria-checked={enLaApp === valor} onClick={() => setEnLaApp(valor)}
+                className={`min-h-10 rounded-full px-3.5 py-1.5 transition-colors ${enLaApp === valor ? 'bg-white text-stone-900 shadow-sm' : 'text-stone-600 hover:text-stone-900'}`}>
+                {texto}
+              </button>
+            ))}
+          </div>
+          {enLaApp && vista ? (
             <figure key="en-la-app" className="flex animate-desvanecer items-start justify-center rounded-2xl bg-stone-100 p-3 sm:p-5">
-              <SimulacionDeInstagram
-                imagen={vista}
-                alt={altDeLaVista}
-                ancho={datos.ancho}
-                alto={datos.alto}
-                usuario={usuario}
-                logoUrl={logoUrl}
-                colorDeMarca={colorDeMarca}
-                texto={textos.publicacion}
-                lamina={lamina}
-              />
+              {simulacion(vista)}
             </figure>
           ) : (
             <figure key="sola" className="flex animate-desvanecer items-start justify-center rounded-2xl bg-stone-100 p-3">
