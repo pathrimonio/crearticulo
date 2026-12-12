@@ -46,7 +46,7 @@ async function bajar(page: Page, boton: string | Locator): Promise<{ descarga: D
 
 test('HU10 c1 y c4: el catálogo en PDF se descarga y queda registrado con la versión de la marca', async ({ page }) => {
   const descargas = await hastaLasDescargas(page);
-  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu catálogo está listo');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu equipo terminó los 5 pasos');
   const { descarga, bytes } = await bajar(page, 'Descargar catálogo en PDF');
   expect(descarga.suggestedFilename()).toBe('catalogo-dulce-pacha.pdf');
   expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
