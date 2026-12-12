@@ -91,6 +91,17 @@ export interface CategoriaGuardada {
   padre_id: string | null;
 }
 
+/** Lo más largo que puede ser el nombre de una sección del catálogo. */
+export const LARGO_DE_SECCION = 60;
+
+/** El nombre de una sección nueva, sin espacios de más. Avisa si está vacío o es muy largo. */
+export function nombreDeSeccion(nombre: string): string {
+  const limpio = nombre.trim().replace(/\s+/g, ' ');
+  if (!limpio) throw new Error('Escribe el nombre de la sección nueva.');
+  if (limpio.length > LARGO_DE_SECCION) throw new Error(`El nombre de la sección admite hasta ${LARGO_DE_SECCION} caracteres.`);
+  return limpio;
+}
+
 /** HU06 y N1: secciones, la ficha vigente de cada producto y sus tags. */
 export interface Catalogo {
   categorias: CategoriaGuardada[];
@@ -223,6 +234,8 @@ export interface Servicio extends Acceso {
   editarFicha(negocioId: string, productoId: string, ficha: FichaContenido): Promise<void>;
   /** HU06: el dueño cambia un producto de sección. */
   moverProducto(negocioId: string, productoId: string, categoriaId: string): Promise<void>;
+  /** Crea una sección nueva del catálogo (o devuelve la que ya tiene ese nombre), para mover ahí un producto. */
+  crearSeccion(negocioId: string, nombre: string): Promise<CategoriaGuardada>;
   /** US-CRE-21: usar o descartar una foto que encontró el Buscador. Usarla la copia a las fotos del negocio. */
   decidirImagenEncontrada(negocioId: string, imagenId: string, decision: DecisionDeImagenEncontrada): Promise<void>;
   /** El dueño da por revisadas las fichas y sigue la etapa de imágenes. */

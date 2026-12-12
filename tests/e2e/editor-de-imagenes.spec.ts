@@ -1,4 +1,4 @@
-import { expect, test, type Page, abrirEnEditor, abrirHerramienta } from './ayudas.ts';
+import { expect, test, type Page, abrirEnEditor, abrirFicha, abrirHerramienta, abrirPestana } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
 const PNG = Buffer.from(
@@ -90,4 +90,35 @@ test('en el celular, la tira corre de lado, el lienzo ocupa el ancho y las herra
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   const pie = await abrirEnEditor(page, 'Pie de manzana');
   await expect(pie.getByRole('figure', { name: 'Imagen de Pie de manzana' })).toBeVisible();
+});
+
+test('Editar ficha desde el catálogo lleva al editor, en Ficha del catálogo, con el formulario debajo de la ficha', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await hastaLasImagenes(page);
+  await abrirPestana(page, 'Catálogo');
+  const enCatalogo = await abrirFicha(page, 'Pie de manzana');
+  await enCatalogo.getByRole('button', { name: 'Editar ficha' }).click();
+
+  // La hoja se cierra y se abre el editor de Imágenes con ese producto y la ficha del catálogo elegida.
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const imagenes = page.getByRole('region', { name: 'Imágenes' });
+  await expect(imagenes).toBeVisible();
+  await expect(imagenes.getByRole('navigation', { name: 'Tus productos' }).getByRole('button', { name: /^Pie de manzana/ })).toHaveAttribute('aria-current', 'true');
+  await expect(imagenes.getByRole('radio', { name: /^Ficha del catálogo/ })).toHaveAttribute('aria-checked', 'true');
+
+  // La ficha sigue a la vista y el formulario va justo debajo.
+  const editor = imagenes.getByRole('article', { name: 'Ficha de Pie de manzana en el editor' });
+  const formulario = editor.getByRole('form', { name: 'Editar la ficha de Pie de manzana' });
+  await expect(formulario).toBeVisible();
+  await expect(formulario.getByLabel('Nombre en el catálogo')).toBeFocused();
+  const ficha = editor.locator('[data-lienzo-de-ficha]');
+  const cajaFicha = (await ficha.boundingBox())!;
+  const cajaFormulario = (await formulario.boundingBox())!;
+  expect(cajaFormulario.y).toBeGreaterThanOrEqual(cajaFicha.y + cajaFicha.height - 1);
+
+  // Al guardar, la ficha se actualiza y el formulario se cierra.
+  await formulario.getByLabel('Descripción').fill('Pie de manzana horneado cada mañana, con masa crocante y mucha fruta.');
+  await formulario.getByRole('button', { name: 'Guardar ficha' }).click();
+  await expect(formulario).toHaveCount(0);
+  await expect(editor).toContainText('horneado cada mañana');
 });
