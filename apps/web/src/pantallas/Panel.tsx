@@ -375,15 +375,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
           alIr={elegir}
         />
 
-        {terminado && conCatalogo && (
-          // Apenas termina el equipo, el dueño ve su catálogo armado justo debajo, antes de llevárselo.
-          <div id="catalogo-terminado" className="animate-revelar scroll-mt-4">
-            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} alEditarFichaEnEditor={conImagenes ? editarFichaEnEditor : undefined} />
-          </div>
-        )}
-
         {terminado && (
-          // El catálogo terminado es el momento que el dueño esperaba: sube y aparece una sola vez.
+          // El resultado va primero: lo que el dueño se lleva, listo para mandar a su primer cliente.
           <div className="animate-revelar">
           <Suspense fallback={<p className="flex items-center gap-2 rounded-2xl bg-white p-4 text-stone-600 ring-1 ring-black/10"><Girando /> Preparando tu catálogo…</p>}>
             <Descargas
@@ -399,6 +392,13 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
           </div>
         )}
 
+        {terminado && conCatalogo && (
+          // Debajo de lo que se lleva, el catálogo armado, para revisarlo o cambiar algo.
+          <div id="catalogo-terminado" className="animate-revelar scroll-mt-4">
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} alEditarFichaEnEditor={conImagenes ? editarFichaEnEditor : undefined} />
+          </div>
+        )}
+
         <details
           className="group space-y-4"
           open={cambiarAbierto}
@@ -409,7 +409,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
               <span className="block text-lg font-semibold">Ver o cambiar el detalle</span>
               <span className="block text-sm text-stone-600">Tu marca, tus fichas, tus imágenes, todas las descargas y lo que costó.</span>
             </span>
-            <span aria-hidden="true" className="text-xl text-stone-500 transition-transform duration-200 group-open:rotate-180">⌄</span>
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-stone-500 transition-transform duration-200 ease-salida group-open:rotate-180 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M5 7.5l5 5 5-5" /></svg>
           </summary>
 
           <div className="mt-4 space-y-5 sm:space-y-8">
@@ -445,7 +445,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
             {terminado ? (
               // El catálogo ya se ve arriba, debajo del equipo: aquí no se repite.
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/10">
-                <p className="text-sm text-stone-700">Tu catálogo está arriba, justo debajo de tu equipo. Ahí puedes ordenarlo, editar etiquetas y agregar productos.</p>
+                <p className="text-sm text-stone-700">Tu catálogo está arriba, debajo de tus descargas. Ahí puedes ordenarlo, editar etiquetas y agregar productos.</p>
                 <Boton
                   tamano="sm"
                   variante="secundario"

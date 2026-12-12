@@ -216,8 +216,8 @@ Acciones posibles (tipo y sus datos):
 - nueva_imagen: producto, idea (cómo quiere la imagen: fondo, ambiente). La crea el Fotógrafo con IA.
 - responder: texto. Úsala si el pedido no se puede hacer con estas acciones (por ejemplo, cambiar los colores de la marca cuando el catálogo ya está hecho) o si falta un dato: explica en una frase qué sí puedes hacer o qué te falta.
 
-Responde solo con un objeto JSON con las claves acciones (lista) y mensaje (una frase en español, de tú, que diga qué va a hacer el equipo). Ejemplo:
-{"acciones":[{"tipo":"cambiar_precio","producto":"Alfajores","precio":3},{"tipo":"agregar_producto","nombre":"Brownie","precio":6,"tipo_oferta":"producto"}],"mensaje":"Subo los alfajores a 3 y le paso el brownie al Redactor y al Diseñador."}`;
+Responde solo con un objeto JSON con las claves acciones (lista) y mensaje (una frase en español, de tú, que diga qué va a hacer el equipo, sin nombrar agentes ni roles como Redactor, Diseñador o Fotógrafo: la persona no sabe de agentes). Ejemplo:
+{"acciones":[{"tipo":"cambiar_precio","producto":"Alfajores","precio":3},{"tipo":"agregar_producto","nombre":"Brownie","precio":6,"tipo_oferta":"producto"}],"mensaje":"Subo los alfajores a 3 y agrego el brownie con su ficha y su imagen."}`;
 
 export function mensajeDelCambio(pedido: Pick<PedidoDeCambio, 'texto' | 'contexto'>): string {
   const c = pedido.contexto;
@@ -513,14 +513,14 @@ export function entenderCambioConReglas(texto: string, contexto: ContextoDelCamb
 export function resumirAcciones(acciones: AccionDelJefe[]): string {
   const frases = acciones.flatMap((a) => {
     switch (a.tipo) {
-      case 'agregar_producto': return [`agrego ${a.nombre}${a.precio !== null ? ` a ${a.precio}` : ''} y se lo paso al Redactor y al Diseñador`];
+      case 'agregar_producto': return [`agrego ${a.nombre}${a.precio !== null ? ` a ${a.precio}` : ''} con su ficha y su imagen`];
       case 'cambiar_precio': return [`dejo ${a.producto} a ${a.precio ?? 'sin precio'}`];
       case 'poner_insignia': return [a.insignia ? `pongo "${a.insignia}" en ${a.producto}` : `quito el aviso de ${a.producto}`];
       case 'quitar_producto': return [`saco ${a.producto} del catálogo`];
       case 'volver_a_agregar': return [`vuelvo a poner ${a.producto}`];
       case 'renombrar': return [`cambio el nombre de ${a.producto} a ${a.nombre}`];
       case 'mover_de_seccion': return [`paso ${a.producto} a ${a.seccion}`];
-      case 'nueva_imagen': return [`le pido al Fotógrafo otra imagen de ${a.producto}`];
+      case 'nueva_imagen': return [`preparo otra imagen de ${a.producto}`];
       case 'responder': return [];
     }
   });

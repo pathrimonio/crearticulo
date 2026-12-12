@@ -26,7 +26,7 @@ export function ContenidoDelMosaico({ nombre, precio, insignia, imagen, esquinas
       <span className={`absolute inset-0 ${conZoom ? 'transition-transform duration-500 group-hover:scale-[1.03]' : ''}`}>{imagen}</span>
       {porConfirmar > 0 && (
         <span className="absolute left-2 top-2 rounded-full bg-amber-300 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-950 shadow-sm">
-          {porConfirmar} por confirmar
+          Revisa {porConfirmar === 1 ? '1 dato' : `${porConfirmar} datos`}
         </span>
       )}
       {insignia && (

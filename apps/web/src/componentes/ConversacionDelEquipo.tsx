@@ -13,6 +13,10 @@ import {
 } from '@crearticulo/agents';
 import { guardarConversacion, leerConversacion, mensaje, type GuiaDeCatalia, type Interactivo, type MensajeDeConversacion, type Tarjeta } from '../conversacion.ts';
 import { RedesEnLaConversacion } from './RedesEnLaConversacion.tsx';
+import { EleccionDeDiseno, disenoElegido } from './EleccionDeDiseno.tsx';
+import { COLORES_NEUTROS, coloresDeMarca, MiniaturaDeDiseno } from './MiniaturaDeDiseno.tsx';
+import { pedirVistaDelCatalogo } from './VistaDelCatalogo.tsx';
+import { useEntregas } from '../useEntregas.ts';
 import type { EtiquetaDeProducto, NegocioGuardado, ProductoGuardado, ProductoNuevo, Servicio, Situacion } from '../servicio/tipos.ts';
 import { Burbuja, Escribiendo } from './Burbujas.tsx';
 import { Boton } from './ui.tsx';
@@ -136,6 +140,11 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     return [...antes, ...nuevos.filter((m) => !ids.has(m.id))];
   });
   useEffect(() => guardarConversacion(negocio.id, mensajes), [negocio.id, mensajes]);
+  // En el escritorio, la conversación abierta va al costado y el panel se corre para que no tape "Tu equipo" ni el catálogo.
+  useEffect(() => {
+    document.body.classList.toggle('con-catalia-al-costado', abierta && ancho);
+    return () => document.body.classList.remove('con-catalia-al-costado');
+  }, [abierta, ancho]);
 
   const actualizar = (id: string, cambio: (i: Interactivo) => Interactivo, texto?: string) => setMensajes((antes) => antes.map((m) => (
     m.id === id && m.interactivo ? { ...m, interactivo: cambio(m.interactivo), ...(texto ? { texto } : {}) } : m
@@ -174,7 +183,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     }
     const siguiente = negocio.productos.find((p) => (!p.foto_url || tarjetas.has(p.id)) && tarjetas.get(p.id)?.elegida === undefined);
     if (!siguiente) {
-      agregar({ ...mensaje('jefe', 'Listo con las fotos. Ahora vamos con los colores de tu marca: en cuanto el Estratega los tenga, te muestro tres paletas para elegir.'), id: 'guia:fotos:listas' });
+      agregar({ ...mensaje('jefe', 'Listo con las fotos. Ahora vamos con los colores de tu marca: en cuanto tu equipo los tenga, te muestro tres paletas para elegir.'), id: 'guia:fotos:listas' });
       alCambiarGuia({ ...guia, fotos: 'lista' });
       return;
     }
@@ -186,7 +195,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
       .then(({ fotos }) => {
         const opciones = fotos.slice(0, 4);
         actualizar(id, (i) => ({ ...i, opciones, buscando: false } as Interactivo), opciones.length > 0
-          ? `¿Cuál foto se parece más a tu ${siguiente.nombre}? Tócala para usarla.`
+          ? `¿Cuál de estas fotos va mejor con ${siguiente.nombre}? Tócala para usarla.`
           : `No encontré fotos de ${siguiente.nombre}. Puedes subir la tuya o seguir sin foto.`);
         if (eligeCatalia.current && opciones[0]) void elegirFoto(id, siguiente.id, opciones[0], 0);
         else if (eligeCatalia.current) actualizar(id, (i) => ({ ...i, elegida: 'ninguna' } as Interactivo));
@@ -216,7 +225,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     if (mensajes.some((m) => m.id === id)) return;
     const opciones = paletasParaElegir(propuesta, { delLogo: guia.logo && propuesta.version === 1 });
     agregar({
-      ...mensaje('jefe', `El Estratega propone un estilo ${propuesta.estilo.toLowerCase()}. Elige los colores de tu marca: toca una paleta para verla en tu página y confírmala cuando te guste.`, {
+      ...mensaje('jefe', `Tu equipo propone un estilo ${propuesta.estilo.toLowerCase()}. Elige los colores de tu marca: toca una paleta para verla en tu página y confírmala cuando te guste.`, {
         interactivo: { tipo: 'paletas', marcaId: propuesta.id, opciones },
       }),
       id,
@@ -280,7 +289,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     alProbarPaleta?.(null);
     try {
       await servicio.pedirOtraPropuesta(negocio.id);
-      agregar(mensaje('jefe', 'Le pedí otra propuesta al Estratega. Te muestro sus colores en cuanto la tenga.'));
+      agregar(mensaje('jefe', 'Le pedí otra propuesta a tu equipo. Te muestro los colores en cuanto la tenga.'));
     } catch (e) {
       agregar(mensaje('jefe', `No pude pedir otra propuesta: ${(e as Error).message}`));
     } finally {
@@ -301,8 +310,8 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
       if (m.estado === 'listo') {
         const decision = decisionDe(m.id, situacion);
         if (!decision && m.id !== 'catalogo') continue;
-        const pase = m.texto.replace(/^Listo\.\s*/, '').replace(/^Le pasó/, 'Se lo paso:').replace('Tu catálogo quedó armado.', '');
-        nuevos.push({ ...mensaje('equipo', `${decision} ${pase}`.trim() || 'Armé tu catálogo.', { quien: m.nombre }), id: `equipo:${m.id}:listo` });
+        // Lo que decidió, sin el traspaso entre ayudantes: a quien no sabe de agentes eso no le dice nada.
+        nuevos.push({ ...mensaje('equipo', decision || 'Armé tu catálogo.', { quien: m.nombre }), id: `equipo:${m.id}:listo` });
       } else if (m.estado === 'fallo') {
         nuevos.push({ ...mensaje('equipo', `${m.texto} Toca "Intentar de nuevo" en tu equipo, abajo.`, { quien: m.nombre }), id: `equipo:${m.id}:fallo:${situacion.pasos.length}` });
       }
@@ -322,11 +331,14 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
         }),
         id: 'resultado:catalogo',
       }, {
+        ...mensaje('jefe', '¿Cómo quieres tu catálogo en PDF? Te sugiero estos diseños para tu negocio, con tus colores y tu logo. Toca uno.', { interactivo: { tipo: 'catalogo' } }),
+        id: 'resultado:pdf',
+      }, {
         ...mensaje('jefe', 'Y esto es para llevártelo:', {
           tarjeta: {
             tipo: 'resultado',
             titulo: 'Tus descargas y tu plan',
-            filas: ['Catálogo en PDF y hoja de cálculo', 'Imágenes para Instagram, Facebook y WhatsApp', 'Textos y plan para publicar esta semana'],
+            filas: ['Catálogo en PDF y hoja de cálculo', 'Imágenes para Instagram, Facebook y WhatsApp', 'Plan de 7 publicaciones para esta semana'],
             destino: 'descargas',
             boton: 'Descargar todo',
           },
@@ -554,6 +566,10 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
       ? [[m.interactivo.productoId, m.interactivo.opciones[m.interactivo.elegida]!.imagen_url]] : []
   ))), [mensajes]);
   const marcaAprobada = situacion.marcas.find((m) => m.estado === 'aprobada') ?? null;
+  // El diseño del catálogo en PDF: el mismo que en "Visualizar catálogo".
+  const [entregas, cambiarEntregas] = useEntregas(negocio.id);
+  const estiloDeMarca = marcaAprobada?.presentacion?.estilo ?? undefined;
+  const coloresDelChat = useMemo(() => (marcaAprobada ? coloresDeMarca({ marca: marcaAprobada }) : COLORES_NEUTROS), [marcaAprobada]);
 
   /** Lo que se toca dentro de la conversación: fotos, paletas, las vistas en redes y editar un producto. */
   function bloque(id: string, i: Interactivo) {
@@ -644,6 +660,47 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
               <button type="button" className={chip} disabled={ocupado !== null} onClick={() => void otraPropuesta()}>Otra propuesta</button>
             </div>
           )}
+        </div>
+      );
+    }
+    if (i.tipo === 'catalogo') {
+      const { diseno, porPagina } = disenoElegido(entregas, negocio.rubro, estiloDeMarca);
+      if (i.armado) return <p className="text-sm text-stone-600">Elegiste {diseno.nombre}, {porPagina} por página.</p>;
+      return (
+        <div className="space-y-2">
+          <EleccionDeDiseno eleccion={entregas} alCambiar={cambiarEntregas} rubro={negocio.rubro} estilo={estiloDeMarca} colores={coloresDelChat} grupo="diseno-con-catalia" compacta />
+          <Boton tamano="sm" onClick={() => {
+            actualizar(id, (x) => ({ ...x, armado: true } as Interactivo));
+            agregar({ ...mensaje('jefe', `Aquí tienes tu catálogo en PDF con el diseño ${diseno.nombre}. Tócalo para verlo y descargarlo.`, { interactivo: { tipo: 'pdf' } }), id: `resultado:pdf:${Date.now()}` });
+          }}>Armar mi catálogo</Boton>
+        </div>
+      );
+    }
+    if (i.tipo === 'pdf') {
+      const { diseno, porPagina } = disenoElegido(entregas, negocio.rubro, estiloDeMarca);
+      return (
+        <div className="space-y-2">
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => {
+              if (!ancho) setAbierta(false);
+              pedirVistaDelCatalogo('vista');
+            }}
+            className="flex w-full items-center gap-3 rounded-2xl bg-white p-2.5 text-left shadow-sm ring-1 ring-black/10 transition hover:ring-stone-400"
+          >
+            <MiniaturaDeDiseno id={diseno.id} porPagina={porPagina} colores={coloresDelChat} className="w-14 shrink-0 rounded-md bg-stone-100 p-1" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-semibold">Catálogo de {negocio.nombre} (PDF)</span>
+              <span className="block text-xs text-stone-600">Diseño {diseno.nombre} · {porPagina} por página</span>
+              <span className="mt-1 block text-xs font-semibold text-stone-900">Toca para verlo y descargarlo</span>
+            </span>
+            <span aria-hidden="true" className="text-xl text-stone-500">▤</span>
+          </button>
+          <button type="button" className={chip} onClick={() => {
+            if (!ancho) setAbierta(false);
+            pedirVistaDelCatalogo('diseno');
+          }}>Cambiar diseño</button>
         </div>
       );
     }

@@ -46,7 +46,7 @@ export type Pie = ComponentType<{ titulo: string; texto: string }>;
 export function Entrega({
   negocio, exportable, productos, categorias, ocupado, Pie,
   entregas, alCambiarEntregas, estilo,
-  alDescargarPdf, alDescargarImagenes, alDescargarExcel, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
+  alVisualizarPdf, alDescargarImagenes, alDescargarExcel, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
   alAgregarProducto, alEditarEtiqueta, buscarFotosParaNuevo, crearSeccion,
 }: {
   negocio: NegocioGuardado;
@@ -60,7 +60,8 @@ export function Entrega({
   alCambiarEntregas: (eleccion: EleccionDeEntregas) => void;
   /** La presentación que el equipo eligió para la marca: su diseño es el del catálogo si el dueño no elige otro. */
   estilo: EstiloDePresentacion;
-  alDescargarPdf: () => void;
+  /** Abre "Visualizar catálogo": el diseño, la vista previa y la descarga. */
+  alVisualizarPdf: () => void;
   alDescargarImagenes: () => void;
   alDescargarExcel: () => void;
   alDescargarPlan: (plan: PublicacionPlaneada[]) => void;
@@ -105,10 +106,10 @@ export function Entrega({
     quiere('pdf') && {
       clave: 'pdf' as ClaveDeIlustracion,
       titulo: 'Catálogo para WhatsApp',
-      detalle: `Un PDF con el diseño ${diseno.nombre}, ${porPagina} productos por página, para mandar a tus clientes o imprimir.`,
-      boton: 'Descargar catálogo',
-      armando: 'Armando el catálogo…',
-      alTocar: alDescargarPdf,
+      detalle: `Elige el diseño, míralo y descárgalo en PDF para mandar a tus clientes o imprimir. Ahora: ${diseno.nombre}, ${porPagina} por página.`,
+      boton: 'Visualizar catálogo',
+      armando: 'Descargando el catálogo…',
+      alTocar: alVisualizarPdf,
     },
     imagenesElegidas.length > 0 && {
       clave: 'zip' as ClaveDeIlustracion,
@@ -129,7 +130,7 @@ export function Entrega({
     quiere('plan') && {
       clave: 'plan-imagenes' as ClaveDeIlustracion,
       titulo: 'Plan de la semana',
-      detalle: 'Qué publicar cada día de los próximos 7 días, con su imagen y su texto.',
+      detalle: '7 publicaciones, una por día de esta semana, con su imagen y su texto. El plan de dos semanas está en el detalle de tus descargas.',
       boton: 'Descargar plan de la semana',
       armando: 'Armando el plan…',
       alTocar: () => alDescargarPlan(plan),
@@ -177,7 +178,7 @@ export function Entrega({
         {cambiando && (
           <div id="que-recibir" className="rounded-xl bg-white p-4 text-stone-900">
             <p className="mb-3 font-semibold">¿Qué quieres que te entregue tu equipo?</p>
-            <QueRecibir eleccion={entregas} alCambiar={alCambiarEntregas} rubro={exportable.negocio.rubro} estilo={estilo} colores={colores} />
+            <QueRecibir eleccion={entregas} alCambiar={alCambiarEntregas} rubro={exportable.negocio.rubro} estilo={estilo} colores={colores} conDiseno={false} />
           </div>
         )}
         <p className="flex items-start gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm text-stone-200">

@@ -33,7 +33,11 @@ export type Interactivo =
   | { tipo: 'fotos'; productoId: string; nombre: string; opciones: FotoPropuesta[]; buscando?: boolean; elegida?: number | 'propia' | 'ninguna' }
   | { tipo: 'paletas'; marcaId: string; opciones: { nombre: string; detalle: string; paleta: { hex: string; rol: string; nombre: string }[] }[]; elegida?: number; confirmada?: boolean }
   | { tipo: 'redes' }
-  | { tipo: 'editar' };
+  | { tipo: 'editar' }
+  /** El diseño del catálogo en PDF; al armarlo, Catalia lo entrega en la conversación. */
+  | { tipo: 'catalogo'; armado?: boolean }
+  /** El catálogo en PDF entregado: al tocarlo se ve y se descarga. */
+  | { tipo: 'pdf' };
 
 export interface MensajeDeConversacion {
   id: string;

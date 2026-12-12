@@ -72,7 +72,7 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
     setError(null);
     setPensando(enviadas.length > 0 ? 'Leyendo lo que me contaste y mirando tus fotos…' : 'Leyendo lo que me contaste…');
     try {
-      const { resultado: encargo, conModelo } = await servicio.entenderEncargo(todo || 'Mi negocio', enviadas);
+      const { resultado: encargo } = await servicio.entenderEncargo(todo || 'Mi negocio', enviadas);
       // Lo único que el Jefe necesita sí o sí: algo que vender.
       const sinNada = enviadas.length === 0 && encargo.productos.length === 1 && encargo.productos[0]!.nombre.startsWith('Producto destacado');
       if (sinNada && !contado) {
@@ -91,8 +91,7 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
           filas: [
             ...encargo.productos.slice(0, 8).map((p) => `${p.nombre}: ${precio(p, encargo.negocio.moneda)}${p.foto !== null && p.foto !== undefined ? ' · con foto' : ''}`),
             ...(encargo.productos.length > 8 ? [`y ${encargo.productos.length - 8} más`] : []),
-            ...(encargo.negocio.colores.length > 0 ? ['Colores que pediste: los usa el Estratega'] : []),
-            ...(conModelo ? [] : ['(Entendido con mis reglas, sin el modelo)']),
+            ...(encargo.negocio.colores.length > 0 ? ['Usaremos los colores que pediste en tu marca'] : []),
           ],
         },
       });
@@ -117,7 +116,7 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
     const respuesta = mensaje('persona', logo ? 'Te mando mi logo.' : 'No tengo logo.');
     agregar(respuesta);
     setError(null);
-    setPensando(logo ? 'Mirando los colores de tu logo…' : 'Le paso tu negocio al Estratega de marca…');
+    setPensando(logo ? 'Mirando los colores de tu logo…' : 'Le paso tu negocio a tu equipo…');
     try {
       let conColores = false;
       if (logo) {
@@ -128,14 +127,14 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
           alta = { ...alta, negocio: { ...alta.negocio, branding_previo: { tipografias: [], ...previo, colores } } };
           conColores = true;
         }
-        setPensando('Le paso tu negocio al Estratega de marca…');
+        setPensando('Le paso tu negocio a tu equipo…');
       }
       const negocio = await servicio.crearNegocio(alta, porProducto, logo);
       pasarEntregasAlNegocio(negocio.id);
       guardarGuia(negocio.id, { fotos: 'pendiente', paleta: 'pendiente', logo: conColores });
       const pase = mensaje('jefe', conColores
-        ? 'Listo, tomé los colores de tu logo. Mientras el Estratega arma tu marca, elijamos las fotos de tus productos.'
-        : 'Listo, tu equipo ya empezó. Mientras el Estratega arma tu marca, elijamos las fotos de tus productos.');
+        ? 'Listo, tomé los colores de tu logo. Mientras tu equipo arma tu marca, elijamos las fotos de tus productos.'
+        : 'Listo, tu equipo ya empezó. Mientras tu equipo arma tu marca, elijamos las fotos de tus productos.');
       guardarConversacion(negocio.id, [...historial, respuesta, pase]);
       setPensando(null);
       setPendiente(null);

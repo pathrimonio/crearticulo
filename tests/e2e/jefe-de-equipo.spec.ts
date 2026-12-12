@@ -33,6 +33,21 @@ test('con una sola frase el equipo arma todo solo y después acepta cambios en p
   await expect(conversacion.getByText('Así se verá cuando lo compartas', { exact: false })).toBeVisible();
   await expect(conversacion.getByRole('list', { name: 'Productos para editar' }).getByRole('button')).toHaveCount(3);
 
+  // El catálogo en PDF: Catalia ofrece los diseños, lo arma y lo entrega en la conversación; al tocarlo se ve y se descarga.
+  await expect(conversacion.getByText('¿Cómo quieres tu catálogo en PDF?', { exact: false })).toBeVisible();
+  await conversacion.locator('label:has(input[name="diseno-con-catalia"])').nth(1).click();
+  await conversacion.getByRole('button', { name: 'Armar mi catálogo' }).click();
+  await expect(conversacion.getByText('Aquí tienes tu catálogo en PDF', { exact: false })).toBeVisible();
+  await conversacion.getByRole('button', { name: /Toca para verlo y descargarlo/ }).click();
+  const vista = page.getByRole('dialog', { name: 'Tu catálogo en PDF' });
+  await expect(vista.getByRole('heading', { name: 'Tu catálogo en PDF' })).toBeVisible();
+  await expect(vista.locator('object[aria-label="Vista previa de catalogo-dulce-nube.pdf"]')).toBeAttached({ timeout: 20_000 });
+  const [pdf] = await Promise.all([page.waitForEvent('download'), vista.getByRole('button', { name: 'Descargar catálogo', exact: true }).click()]);
+  expect(pdf.suggestedFilename()).toBe('catalogo-dulce-nube.pdf');
+  await vista.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(vista).toBeHidden();
+  if (!(await conversacion.isVisible())) await botonFlotante.click();
+
   await conversacion.getByLabel('Pide un cambio a Catalia').fill('sube los alfajores a 3 y pon "Oferta" en la torta');
   await conversacion.getByRole('button', { name: 'Enviar' }).click();
   await expect(conversacion.getByText('Listo: Alfajores ahora cuesta 3.', { exact: false })).toBeVisible();
