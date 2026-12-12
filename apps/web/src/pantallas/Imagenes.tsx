@@ -37,6 +37,11 @@ const ORIGEN: Record<string, string> = {
 type Herramienta = 'fondo' | 'foto' | 'escenas';
 
 const NOMBRE_DE_HERRAMIENTA: Record<Herramienta, string> = { fondo: 'Fondo', foto: 'Foto', escenas: 'Escenas con IA' };
+const AYUDA_DE_HERRAMIENTA: Record<Herramienta, string | null> = {
+  fondo: 'Recorta tu producto y ponlo sobre un fondo con tus colores. Es gratis y se hace en tu navegador.',
+  foto: null,
+  escenas: 'Tu producto en un ambiente de tu marca, creado con IA a partir de su foto.',
+};
 const ICONO_DE_HERRAMIENTA: Record<Herramienta, string> = { fondo: '◧', foto: '＋', escenas: '✦' };
 
 type EstadoDePieza = { texto: string; tono: 'neutro' | 'exito' | 'atencion' };
@@ -161,7 +166,8 @@ function PanelDeHerramientas({ nombre, herramientas, activa, alElegir, children 
           );
         })}
       </div>
-      <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-${activa}`} className="[&>section]:border-t-0 [&>section]:pt-0">
+      <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-${activa}`} className="space-y-2 [&>section]:border-t-0 [&>section]:pt-0">
+        {AYUDA_DE_HERRAMIENTA[activa] && <p className="text-sm text-stone-600">{AYUDA_DE_HERRAMIENTA[activa]}</p>}
         {children}
       </div>
     </div>
@@ -250,7 +256,7 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
     <article aria-label={producto.nombre} className="grid grid-cols-1 gap-4 text-stone-900 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
       <div className="min-w-0 space-y-3">
         <div className={`${lienzo} ${pieza.aprobada === null && decidible ? 'ring-2 ring-amber-300' : ''}`} style={puntos}>
-          <div className="w-full max-w-[34rem] overflow-hidden rounded-lg bg-white shadow-lg shadow-black/10">
+          <div className="w-full max-w-[34rem] overflow-hidden rounded-lg bg-white shadow-lg shadow-black/10 lg:max-w-[min(34rem,calc(100dvh-17rem))]">
             <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} alMoverRecorte={vista?.alMover} escenaUrl={vista ? null : pieza.escena_url} />
           </div>
         </div>
@@ -476,28 +482,6 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
         {errorDeNivel && <Aviso tono="error" role="alert">{errorDeNivel}</Aviso>}
       </header>
 
-      {espera && (
-        <div className="sticky bottom-3 z-10 space-y-3 rounded-2xl bg-stone-900 p-4 text-white shadow-xl sm:p-5">
-          <p className="font-semibold">Las imágenes están listas para que las revises.</p>
-          <p className="text-sm text-stone-200">
-            {porDecidir > 0
-              ? `Falta decidir ${porDecidir} ${porDecidir === 1 ? 'imagen' : 'imágenes'}${enCamino > 0 ? `, y estamos preparando ${enCamino} que pediste cambiar` : ''}.`
-              : 'Ya decidiste todas. Con eso armamos tu catálogo.'}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {sinDecidir > 0 && (
-              <Boton variante="contorno" disabled={ocupado} onClick={() => void hacer(() => servicio.aprobarTodasLasPiezas(negocio.id))}>
-                Aprobar las {sinDecidir} que faltan
-              </Boton>
-            )}
-            <Boton variante="claro" cargando={ocupado} disabled={porDecidir > 0 || enCamino > 0} onClick={() => void hacer(() => servicio.imagenesRevisadas(negocio.id))}>
-              Armar el catálogo
-            </Boton>
-          </div>
-          {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
-        </div>
-      )}
-
       {revisadas && (
         <p role="status" className="rounded-2xl bg-emerald-50 p-4 text-emerald-950 ring-1 ring-emerald-200">
           Aprobaste las imágenes. Con ellas armamos tus descargas: el catálogo en PDF, una imagen por producto y la lista en Excel.
@@ -545,6 +529,30 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
           )}
         </div>
       </ConMarca>
+
+      {espera && (
+        <div className="sticky bottom-3 z-10 flex flex-col gap-3 rounded-2xl bg-stone-900 p-3 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:p-4">
+          <div className="min-w-0">
+            <p className="font-semibold">Las imágenes están listas para que las revises.</p>
+            <p className="text-sm text-stone-300">
+              {porDecidir > 0
+                ? `Falta decidir ${porDecidir} ${porDecidir === 1 ? 'imagen' : 'imágenes'}${enCamino > 0 ? `, y estamos preparando ${enCamino} que pediste cambiar` : ''}.`
+                : 'Ya decidiste todas. Con eso armamos tu catálogo.'}
+            </p>
+            {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {sinDecidir > 0 && (
+              <Boton variante="contorno" disabled={ocupado} onClick={() => void hacer(() => servicio.aprobarTodasLasPiezas(negocio.id))}>
+                Aprobar las {sinDecidir} que faltan
+              </Boton>
+            )}
+            <Boton variante="claro" cargando={ocupado} disabled={porDecidir > 0 || enCamino > 0} onClick={() => void hacer(() => servicio.imagenesRevisadas(negocio.id))}>
+              Armar el catálogo
+            </Boton>
+          </div>
+        </div>
+      )}
 
       {paraEditar.length > 0 && (
         <EditorDeFlyer
