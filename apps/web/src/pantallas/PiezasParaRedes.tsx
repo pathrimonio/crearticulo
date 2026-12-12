@@ -99,13 +99,15 @@ function valores(redes: RedesSociales | null | undefined): Record<RedSocial, str
  * ve la pieza al instante con su logo y sus contactos, y la descarga con el
  * texto para acompañarla.
  */
-export function PiezasDeUnProducto({ productos, contacto, armar, ocupado, alDescargar, Pie }: {
+export function PiezasDeUnProducto({ productos, contacto, armar, ocupado, alDescargar, Pie, logoUrl }: {
   productos: ProductoExportable[];
   contacto: LineaDeContacto[];
   armar: (id: string, formato: FormatoDePieza) => Promise<Blob>;
   ocupado: string | null;
   alDescargar: (producto: ProductoExportable, formato: FormatoDePieza) => void;
   Pie: ComponentType<{ titulo: string; texto: string }>;
+  /** Al subir o cambiar el logo, la vista previa se vuelve a dibujar. */
+  logoUrl?: string | null;
 }) {
   const [productoId, setProductoId] = useState(productos[0]?.id ?? '');
   const [formato, setFormato] = useState<FormatoDePieza>('post');
@@ -130,8 +132,8 @@ export function PiezasDeUnProducto({ productos, contacto, armar, ocupado, alDesc
       vigente = false;
       if (url) URL.revokeObjectURL(url);
     };
-    // armar cambia en cada render del padre; la vista depende del producto, el formato y los contactos.
-  }, [producto?.id, formato, contacto.map((l) => l.texto).join('|')]);
+    // armar cambia en cada render del padre; la vista depende del producto, el formato, los contactos y el logo.
+  }, [producto?.id, formato, contacto.map((l) => l.texto).join('|'), logoUrl]);
 
   if (!producto) return null;
   const { ancho, alto } = FORMATO[formato];

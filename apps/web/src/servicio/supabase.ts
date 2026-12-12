@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, RedesSociales, resultadosDeBusqueda, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
+import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -66,7 +67,56 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       ...(await imagenesEncontradas(negocioId)),
       busquedas: resultadosDeBusqueda(pasos ?? []),
       escenas: await escenas(negocioId),
+      ...(await fotosAgregadas(negocioId)),
     };
+  }
+
+  /**
+   * Productos guardados sin imagen: la última foto que subió el dueño de cada
+   * producto, y cuántas veces buscó fotos en internet (cada búsqueda queda en costos_api).
+   */
+  async function fotosAgregadas(negocioId: string): Promise<Pick<Situacion, 'fotos_subidas' | 'fotos_con_ia' | 'busquedas_de_fotos'>> {
+    const [{ data: fotos }, { data: busquedas }] = await Promise.all([
+      db.from('fotos').select('producto_id, ruta, tipo, procedencia, aprobada, created_at, productos!inner(negocio_id)')
+        .eq('productos.negocio_id', negocioId).in('tipo', ['original', 'ilustrativa']).order('created_at'),
+      db.from('costos_api').select('producto_id').eq('negocio_id', negocioId).eq('agente', 'fotos').eq('servicio', 'tavily'),
+    ]);
+    const ultima = new Map<string, string>();
+    const conIa = new Map<string, string>();
+    for (const foto of fotos ?? []) {
+      if (foto.tipo === 'original') ultima.set(foto.producto_id as string, foto.ruta as string);
+      else if (foto.procedencia === 'ia' && foto.aprobada === true) conIa.set(foto.producto_id as string, foto.ruta as string);
+    }
+    const rutas = [...ultima.values(), ...conIa.values()];
+    const { data: firmadas } = rutas.length
+      ? await db.storage.from(BUCKET).createSignedUrls(rutas, 60 * 60)
+      : { data: [] as { path: string | null; signedUrl: string }[] };
+    const urlDe = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
+    const fotos_subidas: Record<string, string> = {};
+    for (const [productoId, ruta] of ultima) {
+      const url = urlDe.get(ruta);
+      if (url) fotos_subidas[productoId] = url;
+    }
+    const fotos_con_ia: Record<string, string> = {};
+    for (const [productoId, ruta] of conIa) {
+      const url = urlDe.get(ruta);
+      if (url) fotos_con_ia[productoId] = url;
+    }
+    const busquedas_de_fotos: Record<string, number> = {};
+    for (const fila of busquedas ?? []) {
+      if (fila.producto_id) busquedas_de_fotos[fila.producto_id] = (busquedas_de_fotos[fila.producto_id] ?? 0) + 1;
+    }
+    return { fotos_subidas, fotos_con_ia, busquedas_de_fotos };
+  }
+
+  async function fotosFn<T = unknown>(cuerpo: Record<string, unknown>): Promise<T> {
+    const { data, error } = await db.functions.invoke('crearticulo-fotos', { body: cuerpo });
+    if (error) {
+      const contexto = (error as { context?: Response }).context;
+      const detalle = contexto ? await contexto.json().catch(() => null) as { error?: string } | null : null;
+      throw new Error(detalle?.error ?? 'No pudimos hablar con el servicio de fotos. Intenta de nuevo.');
+    }
+    return data as T;
   }
 
   /** Las escenas con IA de cada producto, con direcciones firmadas. Sin la tabla, ninguna. */
@@ -427,6 +477,28 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     async imagenesRevisadas(negocioId) {
       await coordinador({ accion: 'imagenes_revisadas', negocio_id: negocioId });
     },
+    async calificaciones(negocioId) {
+      // RLS: el dueño solo lee las notas de su negocio.
+      const { data, error } = await db.from('calificaciones_de_pieza')
+        .select('producto_id, formato, estructura, puntaje')
+        .eq('negocio_id', negocioId)
+        .limit(5000);
+      if (error) throw new Error('No pudimos leer tus calificaciones.');
+      return (data ?? []) as CalificacionDePieza[];
+    },
+    async calificarPieza(negocioId, c) {
+      const { error } = await db.from('calificaciones_de_pieza').upsert(
+        { negocio_id: negocioId, producto_id: c.producto_id, formato: c.formato, estructura: c.estructura, puntaje: c.puntaje },
+        { onConflict: 'negocio_id,pieza,formato,estructura' },
+      );
+      if (error) throw new Error('No pudimos guardar tu calificación. Intenta de nuevo.');
+    },
+    async estructurasDelRubro(negocioId) {
+      // Solo promedios: la función deja fuera las notas propias y los grupos con menos de 3 negocios.
+      const { data, error } = await db.rpc('estructuras_del_rubro', { p_negocio: negocioId });
+      if (error) return [];
+      return ((data ?? []) as EstructuraDelRubro[]).map((r) => ({ ...r, promedio: Number(r.promedio), votos: Number(r.votos) }));
+    },
     async registrarExportacion(negocioId, tipo, archivo) {
       return coordinador<{ marca_version: number }>({ accion: 'registrar_exportacion', negocio_id: negocioId, tipo, archivo });
     },
@@ -471,6 +543,35 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { error: e2 } = await db.from('piezas').update({ composicion }).eq('id', piezaId);
       if (e2) throw new Error('No pudimos guardar la imagen elegida. Intenta de nuevo.');
       for (const refrescar of refrescos) refrescar();
+    },
+    async buscarFotos(negocioId, productoId, consulta) {
+      const respuesta = await fotosFn<{ encontradas: number; restantes: number }>({
+        accion: 'buscar', negocio_id: negocioId, producto_id: productoId, ...(consulta?.trim() ? { consulta: consulta.trim() } : {}),
+      });
+      for (const refrescar of refrescos) refrescar();
+      return respuesta;
+    },
+    async usarEscenaComoFoto(negocioId, escenaId) {
+      const { resultado } = await fotosFn<{ resultado: ResultadoDeFoto }>({ accion: 'usar_escena', negocio_id: negocioId, escena_id: escenaId });
+      for (const refrescar of refrescos) refrescar();
+      return resultado;
+    },
+    async usarFotoEncontrada(negocioId, imagenId) {
+      const { resultado } = await fotosFn<{ resultado: ResultadoDeFoto }>({ accion: 'usar', negocio_id: negocioId, imagen_id: imagenId });
+      for (const refrescar of refrescos) refrescar();
+      return resultado;
+    },
+    async subirFotoDeProducto(negocioId, productoId, archivo) {
+      const problema = problemaDeFotoSubida(archivo);
+      if (problema) throw new Error(problema);
+      const ruta = `${negocioId}/${productoId}/${crypto.randomUUID()}.${extension(archivo.name)}`;
+      const subida = await db.storage.from(BUCKET).upload(ruta, archivo, { contentType: archivo.type || undefined });
+      if (subida.error) throw new Error('No pudimos subir la foto. Intenta de nuevo.');
+      const { error } = await db.from('fotos').insert({ producto_id: productoId, tipo: 'original', ruta });
+      if (error) throw new Error('No pudimos guardar la foto. Intenta de nuevo.');
+      const { resultado } = await fotosFn<{ resultado: ResultadoDeFoto }>({ accion: 'foto_lista', negocio_id: negocioId, producto_id: productoId });
+      for (const refrescar of refrescos) refrescar();
+      return resultado;
     },
   };
 }

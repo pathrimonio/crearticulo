@@ -140,10 +140,11 @@ function avisoDeIlustrativa(ctx: CanvasRenderingContext2D, lado: number, marca: 
 }
 
 /** La escena con IA a sangre, con una sombra abajo para que el nombre y el precio se lean. Igual que en PiezaProducto. */
-function pintarEscena(ctx: CanvasRenderingContext2D, lado: number, imagen: HTMLImageElement) {
+function pintarEscena(ctx: CanvasRenderingContext2D, lado: number, imagen: HTMLImageElement, conSombra = true) {
   const escala = Math.max(lado / imagen.naturalWidth, lado / imagen.naturalHeight);
   const [ancho, alto] = [imagen.naturalWidth * escala, imagen.naturalHeight * escala];
   ctx.drawImage(imagen, (lado - ancho) / 2, (lado - alto) / 2, ancho, alto);
+  if (!conSombra) return;
   const sombra = ctx.createLinearGradient(0, lado * (1 - SOMBRA_DE_ESCENA), 0, lado);
   sombra.addColorStop(0, 'rgba(0,0,0,0)');
   sombra.addColorStop(1, 'rgba(0,0,0,0.6)');
@@ -161,11 +162,13 @@ function dibujar(
   foto: HTMLImageElement | null,
   recortado: HTMLImageElement | null = null,
   escena: HTMLImageElement | null = null,
+  soloImagen = false,
 ) {
   const v = variablesDeMarca(marca);
   const color = (nombre: string, respaldo: string) => v[`--${nombre}`] ?? respaldo;
   if (escena && composicion.escena) {
-    pintarEscena(ctx, lado, escena);
+    pintarEscena(ctx, lado, escena, !soloImagen);
+    if (soloImagen) return;
     dibujarTextos(ctx, lado, producto, marca, moneda, {
       texto: '#FFFFFF',
       etiqueta: color('color-acento', '#000000'),
@@ -177,6 +180,10 @@ function dibujar(
   if (recorte) {
     pintarFondoDeRecorte(ctx, lado, recorte.fondo, marca);
     pintarRecorte(ctx, lado, recorte.imagen, recorte.diseno.sombra, estiloDeFoto(composicion).filter, composicion.recorte?.posicion);
+    if (soloImagen) {
+      if (producto.foto_ilustrativa) avisoDeIlustrativa(ctx, lado, marca);
+      return;
+    }
     dibujarTextos(ctx, lado, producto, marca, moneda, {
       texto: recorte.diseno.textoDeAbajo,
       etiqueta: recorte.fondo === 'color' ? color('color-primario', '#000000') : color('color-acento', '#000000'),
@@ -189,10 +196,13 @@ function dibujar(
   ctx.fillRect(0, 0, lado, lado);
 
   // La caja de la foto: igual que en la pantalla (7% a los lados y arriba, 24% abajo).
-  const caja = { x: lado * 0.07, y: lado * 0.07, ancho: lado * 0.86, alto: lado * 0.69 };
+  // Solo la imagen: la foto ocupa todo el cuadro.
+  const caja = soloImagen
+    ? { x: 0, y: 0, ancho: lado, alto: lado }
+    : { x: lado * 0.07, y: lado * 0.07, ancho: lado * 0.86, alto: lado * 0.69 };
   ctx.save();
   ctx.beginPath();
-  ctx.roundRect(caja.x, caja.y, caja.ancho, caja.alto, lado * 0.01);
+  ctx.roundRect(caja.x, caja.y, caja.ancho, caja.alto, soloImagen ? 0 : lado * 0.01);
   ctx.clip();
   if (foto) {
     const r = recorteDeFoto({ ancho: foto.naturalWidth, alto: foto.naturalHeight }, caja, composicion.encuadre);
@@ -210,6 +220,7 @@ function dibujar(
     ctx.fillText(producto.nombre.trim().charAt(0).toUpperCase(), caja.x + caja.ancho / 2, caja.y + caja.alto / 2);
   }
   ctx.restore();
+  if (soloImagen) return;
 
   dibujarTextos(ctx, lado, producto, marca, moneda, {
     texto: color(`color-sobre-${composicion.fondo}`, color('color-texto', '#000000')),
@@ -264,6 +275,8 @@ export async function dibujarPieza(
   lado = LADO_DEL_JPG,
   recorteUrl: string | null = null,
   escenaUrl: string | null = null,
+  /** US-CRE-22: solo el producto, sin nombre ni precio, para las piezas por plataforma. */
+  soloImagen = false,
 ): Promise<ImagenDibujada> {
   await cargarTipografias(marca);
   // Si el dueño eligió una escena con IA, esa es la imagen.
@@ -276,7 +289,7 @@ export async function dibujarPieza(
     lienzo.height = lado;
     const ctx = lienzo.getContext('2d');
     if (!ctx) throw new Error('Tu navegador no permite crear imágenes');
-    dibujar(ctx, lado, producto, composicion, marca, moneda, foto, foto ? recortado : null, foto ? escena : null);
+    dibujar(ctx, lado, producto, composicion, marca, moneda, foto, foto ? recortado : null, foto ? escena : null, soloImagen);
     return aBlob(lienzo);
   };
 

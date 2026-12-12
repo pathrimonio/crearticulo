@@ -134,6 +134,39 @@ test('HU08 y US-CRE-15: una pieza de un producto, en tres medidas, con los conta
   await expect(pieza).toContainText('Texto para Pie de manzana');
 });
 
+test('US-CRE-22: piezas y textos para cada plataforma, con la calificación del dueño y todo junto en un .zip', async ({ page }) => {
+  const descargas = await hastaLasDescargas(page);
+  const redes = descargas.getByRole('region', { name: 'Exporta para tus redes' });
+  await expect(redes.getByRole('img', { name: 'Post vertical para Instagram de Torta de chocolate con fudge' })).toBeVisible();
+  await expect(redes).toContainText('Texto para publicar en Instagram');
+
+  await redes.getByRole('tab', { name: 'WhatsApp Business' }).click();
+  await redes.getByLabel('Producto o servicio').selectOption({ label: 'Pie de manzana' });
+  await expect(redes.getByRole('img', { name: 'Imagen del catálogo para WhatsApp Business de Pie de manzana' })).toBeVisible();
+  await redes.getByLabel('Dirección del local (opcional)').fill('Calle Mercaderes 120');
+  await expect(redes).toContainText('Estamos en Calle Mercaderes 120');
+  await expect(redes.getByRole('button', { name: 'Copiar Código' })).toBeVisible();
+
+  // El dueño califica la pieza y queda anotado.
+  await redes.getByRole('button', { name: '5 · Mucho' }).click();
+  await expect(redes.getByRole('status')).toContainText('Anotado');
+  await expect(redes.getByRole('button', { name: '5 · Mucho' })).toHaveAttribute('aria-pressed', 'true');
+
+  const una = await bajar(page, redes.getByRole('button', { name: /^Descargar esta pieza/ }));
+  expect(una.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-pie-de-manzana-wa-catalogo.jpg');
+  expect(await medidas(page, new Uint8Array(una.bytes))).toEqual([1080, 1080]);
+
+  const todo = await bajar(page, redes.getByRole('button', { name: 'Descargar todo para WhatsApp Business (.zip)' }));
+  expect(todo.descarga.suggestedFilename()).toBe('catalogo-dulce-pacha-whatsapp-business.zip');
+  const archivos = Object.keys(unzipSync(new Uint8Array(todo.bytes)));
+  expect(archivos.filter((n) => n.startsWith('whatsapp-catalogo/') && n.endsWith('.jpg'))).toHaveLength(3);
+  expect(archivos).toContain('textos-whatsapp-business.txt');
+
+  await redes.getByRole('tab', { name: 'Facebook' }).click();
+  await redes.getByText('Portada de la página', { exact: true }).click();
+  await expect(redes.getByRole('img', { name: 'Portada de la página para Facebook' })).toBeVisible();
+});
+
 test('US-CRE-14: el plan de difusión trae de 10 a 14 publicaciones y se descarga en Excel, imágenes y calendario', async ({ page }) => {
   const descargas = await hastaLasDescargas(page);
   const plan = descargas.getByRole('region', { name: 'Plan de difusión' });

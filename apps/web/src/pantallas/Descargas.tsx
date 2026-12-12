@@ -27,6 +27,7 @@ import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
 import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/formatos.ts';
 import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
+import { ExportarParaRedes } from './ExportarParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
 import { RevisionDelCatalogo } from './Revision.tsx';
 
@@ -147,6 +148,14 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
     if (!producto) throw new Error('No encontré ese producto');
     const pieza = piezas.find((p) => p.producto_id === producto.id);
     return dibujarPieza(producto, composicionDe(producto), aprobada!, negocio.moneda, lado, pieza?.recorte_url ?? null, pieza?.escena_url ?? null);
+  }
+
+  /** US-CRE-22: la imagen del producto sola, sin nombre ni precio, para las piezas por plataforma. */
+  async function imagenLimpia(id: string) {
+    const producto = productoDe(id);
+    if (!producto) throw new Error('No encontré ese producto');
+    const pieza = piezas.find((p) => p.producto_id === producto.id);
+    return dibujarPieza(producto, composicionDe(producto), aprobada!, negocio.moneda, undefined, pieza?.recorte_url ?? null, pieza?.escena_url ?? null, true);
   }
 
   /** Una pieza para redes (HU08): la imagen del producto con el logo y los contactos del negocio. */
@@ -322,6 +331,21 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         armar={async (id, formato) => (await piezaDe(id, formato)).blob}
         ocupado={ocupado}
         alDescargar={(p, formato) => void jpg(p.id, p.nombre, formato, `pieza-${p.id}-${formato}`)}
+        Pie={PieDePublicacion}
+        logoUrl={negocio.logo_url}
+      />
+
+      <ExportarParaRedes
+        servicio={servicio}
+        negocioId={negocio.id}
+        negocio={exportable.negocio}
+        marca={aprobada}
+        estilo={exportable.marca.presentacion.estilo}
+        logoUrl={negocio.logo_url}
+        productos={productos}
+        imagenLimpia={imagenLimpia}
+        ocupado={ocupado}
+        descargar={descargar}
         Pie={PieDePublicacion}
       />
 

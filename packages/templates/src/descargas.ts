@@ -4,3 +4,4 @@ export * from './pdf.ts';
 export * from './xlsx.ts';
 export * from './difusion.ts';
 export * from './revision.ts';
+export * from './plataformas.ts';

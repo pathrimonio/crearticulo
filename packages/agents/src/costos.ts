@@ -156,6 +156,7 @@ export const NOMBRES_DE_AGENTE: Record<string, string> = {
   disenador: 'Diseño de imágenes',
   maquetador: 'Textos para redes',
   escenas: 'Escenas con IA',
+  fotos: 'Fotos de productos sin imagen',
 };
 
 function agrupar(costos: CostoDeLlamada[], clave: (c: CostoDeLlamada) => string, nombres: Record<string, string>) {

@@ -121,7 +121,8 @@ interface ParteDeImagen {
  */
 export async function generarImagenGemini(opciones: OpcionesGemini & {
   instrucciones: string;
-  referencia: { mime: string; base64: string };
+  /** Sin referencia, la imagen sale solo de las instrucciones (producto sin foto). */
+  referencia?: { mime: string; base64: string } | null;
 }): Promise<ImagenGenerada> {
   const pedir = opciones.fetch ?? fetch;
   const respuesta = await pedir(urlGemini(opciones.modelo), {
@@ -131,7 +132,7 @@ export async function generarImagenGemini(opciones: OpcionesGemini & {
       contents: [{
         role: 'user',
         parts: [
-          { inline_data: { mime_type: opciones.referencia.mime, data: opciones.referencia.base64 } },
+          ...(opciones.referencia ? [{ inline_data: { mime_type: opciones.referencia.mime, data: opciones.referencia.base64 } }] : []),
           { text: opciones.instrucciones },
         ],
       }],
