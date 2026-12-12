@@ -192,7 +192,7 @@ test('FIA-8: las fichas con la presentación de cada rubro y la marca en el pane
     await page.getByRole('button', { name: 'Pedir cambios' }).click();
     await page.getByLabel('¿Qué te gustaría cambiar?').fill(comentario);
     await page.getByRole('button', { name: 'Enviar comentario' }).click();
-    await expect(page.getByLabel('Cabecera de tu marca')).toContainText(/versión [23]/);
+    await expect(page.getByRole('tablist', { name: 'Versiones de tu marca' })).toContainText(/Versión [23]/);
     await page.waitForTimeout(500);
     await capturar(page, nombre);
   }

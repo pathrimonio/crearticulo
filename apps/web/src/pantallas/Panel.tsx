@@ -195,9 +195,6 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   useTipografias(marca);
   const variables = (marca ? variablesDeMarca(marca) : VARIABLES_NEUTRAS) as CSSProperties;
   const fondo = marca ? fondoDePanel(marca) : null;
-  const detalle = marca
-    ? `${marca.estado === 'aprobada' ? 'Marca' : 'Propuesta de marca'} versión ${marca.version} · ${marca.estilo}`
-    : undefined;
 
   return (
     <div className="marca-panel min-h-screen pb-12" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
@@ -208,7 +205,6 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         rubro={negocio.rubro}
         frase={negocio.frase}
         marca={marca}
-        detalle={detalle}
         estilo={marca ? presentacionDe(marca, negocio.rubro).estilo : undefined}
       />
 
