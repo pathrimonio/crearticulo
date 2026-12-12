@@ -115,6 +115,32 @@ test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en do
   await expect(otraVez.getByLabel('Texto', { exact: true })).toHaveValue('OFERTA PLACA A88');
 });
 
+test('el dueño elige una referencia de su rubro o sube un flyer que le gusta, y sale con su marca', async ({ page }) => {
+  const editor = await hastaElEditor(page);
+  const referencias = editor.getByRole('group', { name: 'Referencias de tu rubro' });
+  await expect(editor).toContainText('Referencias para tecnología');
+  await expect(referencias.getByRole('button')).toHaveCount(4);
+
+  // Una referencia propia del rubro: el precio va en una estrella de oferta.
+  await referencias.getByRole('button', { name: /^Usar el diseño Oferta oscura/ }).click();
+  await expect(editor.getByRole('status')).toContainText('Usaste la referencia Oferta oscura');
+  const capas = editor.getByRole('list', { name: 'Capas del flyer' });
+  await expect(capas.getByRole('button', { name: 'Estrella del precio', exact: true })).toBeVisible();
+  await expect(capas.getByRole('button', { name: 'Nombre del producto', exact: true })).toBeVisible();
+
+  // Una referencia subida: se lee su estilo y el flyer se arma con la marca.
+  const referencia = await fotoDeProductoAncho(page);
+  await editor.getByLabel('Imagen de referencia').setInputFiles({ name: 'referencia.png', mimeType: 'image/png', buffer: referencia });
+  await expect(editor.getByRole('status')).toContainText('Tomé el fondo');
+  await expect(editor.getByRole('status')).toContainText('con los colores, el logo y los datos de tu negocio');
+  await expect(editor.getByRole('img', { name: 'Tu imagen de referencia' })).toBeVisible();
+  await expect(editor.getByText('Subir otra referencia')).toBeVisible();
+
+  // Deshacer vuelve al diseño de antes.
+  await editor.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(capas.getByRole('button', { name: 'Estrella del precio', exact: true })).toBeVisible();
+});
+
 test('en el celular el editor entra en la pantalla sin moverse de lado', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const editor = await hastaElEditor(page);

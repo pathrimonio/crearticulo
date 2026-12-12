@@ -1,6 +1,6 @@
 import type { Acceso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RedesSociales, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, RecetaDeFlyer, RedesSociales, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
 
 export interface ProductoGuardado {
   id: string;
@@ -179,6 +179,12 @@ export interface Servicio extends Acceso {
   modelosDisponibles(): Promise<DisponibilidadDeNiveles | null>;
   /** Genera una escena con IA del producto (se cobra; tope de 3 por producto). */
   generarEscena(negocioId: string, productoId: string, idea?: string): Promise<void>;
+  /**
+   * Lee el estilo de un flyer de referencia (Gemini con la clave gratuita) y
+   * devuelve su receta: plantilla, fondo, posiciones, adornos y letras. La
+   * imagen no se guarda y no se copia nada de ella.
+   */
+  leerReferencia(negocioId: string, imagen: { mime: 'image/jpeg' | 'image/png' | 'image/webp'; base64: string }): Promise<RecetaDeFlyer>;
   /** Usa una escena como imagen del producto en el catálogo, o vuelve a la imagen de antes (null). */
   usarEscena(negocioId: string, piezaId: string, escenaId: string | null): Promise<void>;
   /** Producto guardado sin imagen: busca fotos en internet (se cobra; tope de 3 por producto). */

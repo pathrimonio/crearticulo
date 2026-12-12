@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
@@ -516,6 +516,15 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       } catch {
         return null;
       }
+    },
+    async leerReferencia(negocioId, imagen) {
+      const { data, error } = await db.functions.invoke('crearticulo-referencia', { body: { negocio_id: negocioId, imagen } });
+      if (error) {
+        const contexto = (error as { context?: Response }).context;
+        const detalle = contexto ? await contexto.json().catch(() => null) as { error?: string } | null : null;
+        throw new Error(detalle?.error ?? 'No pudimos leer la imagen de referencia. Intenta de nuevo.');
+      }
+      return RecetaDeFlyer.parse((data as { receta: unknown }).receta);
     },
     async generarEscena(negocioId, productoId, idea) {
       try {
