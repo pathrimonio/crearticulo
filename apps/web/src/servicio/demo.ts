@@ -1,4 +1,5 @@
 import {
+  COSTO_DE_INSPIRACION_USD,
   posicionAGuardar,
   type RecetaDeFlyer,
   NIVEL_POR_DEFECTO,
@@ -70,6 +71,7 @@ import taxonomoGrabado from '../../../../fixtures/demo/respuestas/taxonomo.json'
 import redactorGrabado from '../../../../fixtures/demo/respuestas/redactor.json';
 import disenadorGrabado from '../../../../fixtures/demo/respuestas/disenador.json';
 import maquetadorGrabado from '../../../../fixtures/demo/respuestas/maquetador.json';
+import { LARGO_DE_INSIGNIA, type EtiquetaDeProducto } from './tipos.ts';
 import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -128,6 +130,14 @@ interface EstadoDemo {
   busquedas_de_fotos?: Record<string, number>;
   /** US-CRE-22: las notas del dueño a sus piezas por plataforma. */
   calificaciones?: CalificacionDePieza[];
+  /** El orden del catálogo que puso el dueño (ids). La lista interna no cambia. */
+  orden?: string[];
+  /** Precio e insignia que el dueño cambió en la etiqueta de cada producto. */
+  etiquetas?: Record<string, EtiquetaDeProducto>;
+  /** Las maquetas de flyer que el dueño descargó (solo estructura). */
+  maquetas?: unknown[];
+  /** Ya se buscaron las estructuras de internet de ejemplo. */
+  inspiracion_buscada?: boolean;
 }
 
 const vacio = (): EstadoDemo => ({
@@ -742,10 +752,16 @@ export function crearServicioDemo(
       if (!estado.negocio) return null;
       // US-CRE-17: la lista interna no cambia (los pasos de la demo van por posición); solo se reparte al leerla.
       const fuera = new Set(estado.retirados);
+      const etiquetas = estado.etiquetas ?? {};
+      const posicion = new Map((estado.orden ?? []).map((id, i) => [id, i]));
+      const todos = estado.negocio.productos
+        .map((p, i) => ({ p: { ...p, ...(etiquetas[p.id] ?? {}) }, i }))
+        .sort((a, b) => (posicion.get(a.p.id) ?? 1000 + a.i) - (posicion.get(b.p.id) ?? 1000 + b.i))
+        .map(({ p }) => p);
       return {
         ...estado.negocio,
-        productos: estado.negocio.productos.filter((p) => !fuera.has(p.id)),
-        retirados: estado.negocio.productos.filter((p) => fuera.has(p.id)),
+        productos: todos.filter((p) => !fuera.has(p.id)),
+        retirados: todos.filter((p) => fuera.has(p.id)),
       };
     },
     async calificaciones() {
@@ -811,6 +827,17 @@ export function crearServicioDemo(
       estado.retirados = nuevo === 'retirado'
         ? [...new Set([...estado.retirados, productoId])]
         : estado.retirados.filter((id) => id !== productoId);
+      emitir();
+    },
+    async ordenarProductos(_negocioId, productoIds) {
+      if (!estado.negocio) throw new Error('Todavía no hay negocio');
+      estado.orden = [...productoIds];
+      emitir();
+    },
+    async editarEtiqueta(_negocioId, productoId, etiqueta) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('No encontré ese producto');
+      const insignia = etiqueta.insignia?.trim().slice(0, LARGO_DE_INSIGNIA) || null;
+      estado.etiquetas = { ...(estado.etiquetas ?? {}), [productoId]: { precio: etiqueta.precio, insignia } };
       emitir();
     },
     async guardarRedes(_negocioId, redes) {
@@ -954,6 +981,28 @@ export function crearServicioDemo(
       let suma = 0;
       for (let i = 0; i < imagen.base64.length; i += 97) suma = (suma + imagen.base64.charCodeAt(i)) % 9973;
       return RECETAS_DE_DEMO[suma % RECETAS_DE_DEMO.length]!;
+    },
+    async guardarMaqueta(_negocioId, receta) {
+      const firma = JSON.stringify(receta);
+      estado.maquetas = [...(estado.maquetas ?? []).filter((m) => JSON.stringify(m) !== firma), receta].slice(-20);
+      emitir();
+    },
+    async maquetasDelRubro() {
+      // En la demo no hay otros negocios.
+      return [];
+    },
+    async inspiracionDeInternet(_negocioId, buscar) {
+      // Sin internet en la demo: las estructuras de ejemplo, sin costo.
+      if (!buscar && !estado.inspiracion_buscada) return { inspiraciones: [], guardadas: false, costo_usd: COSTO_DE_INSPIRACION_USD, restantes: 3 };
+      await new Promise((r) => setTimeout(r, pausa));
+      estado.inspiracion_buscada = true;
+      emitir();
+      return {
+        inspiraciones: RECETAS_DE_DEMO.map(({ descripcion: _d, ...receta }, i) => ({ receta, dominio: 'ejemplo de la demo', posicion: i + 1 })),
+        guardadas: !buscar,
+        costo_usd: 0,
+        restantes: 3,
+      };
     },
     async generarEscena(_negocioId, productoId, idea) {
       if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');

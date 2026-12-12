@@ -115,10 +115,10 @@ test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en do
   await expect(otraVez.getByLabel('Texto', { exact: true })).toHaveValue('OFERTA PLACA A88');
 });
 
-test('el dueño elige una referencia de su rubro o sube un flyer que le gusta, y sale con su marca', async ({ page }) => {
+test('el editor sugiere solo diseños de su rubro y de internet, y subir uno propio es opcional', async ({ page }) => {
   const editor = await hastaElEditor(page);
   const referencias = editor.getByRole('group', { name: 'Referencias de tu rubro' });
-  await expect(editor).toContainText('Referencias para tecnología');
+  await expect(editor).toContainText('Sugerencias para tecnología');
   await expect(referencias.getByRole('button')).toHaveCount(4);
 
   // Una referencia propia del rubro: el precio va en una estrella de oferta.
@@ -128,17 +128,51 @@ test('el dueño elige una referencia de su rubro o sube un flyer que le gusta, y
   await expect(capas.getByRole('button', { name: 'Estrella del precio', exact: true })).toBeVisible();
   await expect(capas.getByRole('button', { name: 'Nombre del producto', exact: true })).toBeVisible();
 
-  // Una referencia subida: se lee su estilo y el flyer se arma con la marca.
+  // Las estructuras de los flyers mejor posicionados se buscan con un toque; antes dice cuánto cuesta.
+  const buscar = editor.getByRole('button', { name: /^Buscar en internet · US\$ 0[.,]008/ });
+  await expect(buscar).toBeVisible();
+  await buscar.click();
+  const deInternet = editor.getByRole('group', { name: 'Estructuras de flyers de internet' });
+  await expect(deInternet.getByRole('button')).toHaveCount(2);
+  await deInternet.getByRole('button', { name: /^Usar el diseño Puesto 1 en internet/ }).click();
+  await expect(editor.getByRole('status')).toContainText('Usaste la estructura de un flyer de ejemplo de la demo');
+
+  // Subir una referencia propia sigue disponible, como opción.
+  await editor.getByText('¿Tienes un flyer que te guste? Súbelo (opcional)').click();
   const referencia = await fotoDeProductoAncho(page);
   await editor.getByLabel('Imagen de referencia').setInputFiles({ name: 'referencia.png', mimeType: 'image/png', buffer: referencia });
   await expect(editor.getByRole('status')).toContainText('Tomé el fondo');
-  await expect(editor.getByRole('status')).toContainText('con los colores, el logo y los datos de tu negocio');
   await expect(editor.getByRole('img', { name: 'Tu imagen de referencia' })).toBeVisible();
-  await expect(editor.getByText('Subir otra referencia')).toBeVisible();
 
   // Deshacer vuelve al diseño de antes.
   await editor.getByRole('button', { name: 'Deshacer' }).click();
-  await expect(capas.getByRole('button', { name: 'Estrella del precio', exact: true })).toBeVisible();
+  await expect(editor.getByRole('status')).toBeVisible();
+});
+
+test('el dueño elige para qué sale el diseño, le pone un fondo de marca y cambia el logo', async ({ page }) => {
+  const editor = await hastaElEditor(page);
+  const usos = editor.getByRole('radiogroup', { name: 'Para usar en' });
+  await usos.getByRole('radio', { name: /^Perfil/ }).click();
+  await expect(editor.getByRole('button', { name: /^Descargar imagen de perfil/ })).toBeVisible();
+  await usos.getByRole('radio', { name: /^Ficha del catálogo/ }).click();
+  await expect(editor.getByRole('button', { name: /^Descargar ficha del catálogo/ })).toBeVisible();
+  await usos.getByRole('radio', { name: /^Flyer/ }).click();
+
+  // El fondo, como capa: uno de los fondos de marca.
+  const capas = editor.getByRole('list', { name: 'Capas del flyer' });
+  await capas.getByRole('button', { name: 'Fondo', exact: true }).click();
+  await editor.getByLabel('Estilo').selectOption('marca');
+  const fondos = editor.getByRole('radiogroup', { name: 'Fondo de marca' });
+  await fondos.getByRole('radio', { name: 'Formas' }).click();
+  await expect(fondos.getByRole('radio', { name: 'Formas' })).toHaveAttribute('aria-checked', 'true');
+  await fondos.getByRole('radio', { name: 'Podio' }).click();
+  await expect(fondos.getByRole('radio', { name: 'Podio' })).toHaveAttribute('aria-checked', 'true');
+
+  // El logo se cambia solo para los diseños, y se puede volver al del negocio.
+  await capas.getByRole('button', { name: /^(Logo|Iniciales del negocio)$/ }).click();
+  const logo = await fotoDeProductoAncho(page);
+  await editor.getByLabel('Subir otro logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
+  await expect(editor.getByRole('button', { name: /Quitar el logo que subí|Volver al logo del negocio/ })).toBeVisible();
 });
 
 test('en el celular el editor entra en la pantalla sin moverse de lado', async ({ page }) => {

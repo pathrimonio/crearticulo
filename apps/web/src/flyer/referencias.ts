@@ -1,4 +1,4 @@
-import { textoLegibleSobre, type RecetaDeFlyer } from '@crearticulo/agents';
+import { luminancia, PLANTILLAS_DE_REFERENCIA, RecetaDeFlyer, textoLegibleSobre } from '@crearticulo/agents';
 import { mezclar } from '@crearticulo/templates';
 import {
   armarDiseno,
@@ -346,4 +346,92 @@ function legibles(capas: Capa[], W: number, H: number): Capa[] {
     }
     return capa;
   });
+}
+
+// ---------------------------------------------------------------------------
+// La maqueta de un flyer: su estructura, sin fotos, textos, logos ni colores
+// ---------------------------------------------------------------------------
+
+const RecetaSinDescripcion = RecetaDeFlyer.omit({ descripcion: true });
+
+const dos = (n: number) => Math.round(n * 100) / 100;
+const entre = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
+
+/** El tipo de letra de una fuente, para la receta. */
+function tipoDeLetra(fuente: string): Receta['letras']['titulo'] {
+  for (const [tipo, fuentes] of Object.entries(FUENTES_PARECIDAS) as [Receta['letras']['titulo'], string[]][]) {
+    if (fuentes.some((f) => fuente.includes(f))) return tipo;
+  }
+  return 'gruesa';
+}
+
+function tonoDe(color: string): Receta['fondo']['tono'] {
+  const hex = /^#[0-9a-f]{6}$/i.test(color) ? color : '#FFFFFF';
+  if (luminancia(hex) < 0.18) return 'oscuro';
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+  return Math.max(r, g, b) - Math.min(r, g, b) > 0.35 ? 'color' : 'claro';
+}
+
+/**
+ * La maqueta de un diseño, como receta: la plantilla, el tono y el estilo del
+ * fondo, dónde va cada parte, los adornos, cómo resalta el precio y el tipo de
+ * letra. Es lo único que se comparte con otros negocios del rubro: nunca sus
+ * fotos, textos, logos ni colores. null si el diseño no se puede describir.
+ */
+export function recetaDesdeDiseno(diseno: DisenoDeFlyer): Receta | null {
+  const { ancho: W, alto: H } = MEDIDA_DE_FLYER[diseno.formato];
+  const [arriba, abajo] = diseno.formato === 'historia' ? [H * 0.14, H * 0.8] : [0, H];
+  const fx = (v: number) => dos(entre(v / W, 0, 1));
+  const fy = (v: number) => dos(entre((v - arriba) / (abajo - arriba), 0, 1));
+  const fAlto = (v: number) => dos(entre(v / (abajo - arriba), 0.02, 1));
+  const fAncho = (v: number) => dos(entre(v / W, 0.02, 1));
+  const visibles = diseno.capas.filter((c) => c.visible);
+  const texto = (rol: CapaTexto['rol']) => visibles.find((c): c is CapaTexto => c.tipo === 'texto' && c.rol === rol);
+  const cajaDeTexto = (c: CapaTexto | undefined) => c && { x: fx(c.x), y: fy(c.y), ancho: fAncho(c.ancho), alto: fAlto(c.tamano * 2.4) };
+
+  const fondo = visibles.find((c) => c.tipo === 'fondo');
+  const estilo: Receta['fondo']['estilo'] = !fondo ? 'solido' : fondo.estilo === 'marca' ? 'radial' : fondo.estilo === 'foto' ? 'solido' : fondo.estilo;
+  const titulo = texto('titulo');
+  const precio = texto('precio');
+  const producto = visibles.find((c) => c.tipo === 'producto');
+  const logo = visibles.find((c) => c.tipo === 'logo');
+  const estrella = visibles.find((c) => c.tipo === 'forma' && c.figura === 'estallido' && c.nombre === 'Estrella del precio');
+
+  const candidata = {
+    plantilla: (PLANTILLAS_DE_REFERENCIA as readonly string[]).includes(diseno.plantilla) ? diseno.plantilla : 'vitrina',
+    fondo: { tono: tonoDe(fondo?.colores[0] ?? '#FFFFFF'), estilo },
+    posiciones: Object.fromEntries(Object.entries({
+      titulo: cajaDeTexto(titulo),
+      precio: cajaDeTexto(precio),
+      producto: producto && { x: fx(producto.x), y: fy(producto.y), ancho: fAncho(producto.ancho), alto: fAlto(producto.alto) },
+      logo: logo && { x: fx(logo.x), y: fy(logo.y), ancho: fAncho(logo.lado), alto: fAlto(logo.lado) },
+      contacto: cajaDeTexto(texto('contacto')),
+    }).filter(([, caja]) => caja)),
+    decoraciones: visibles
+      .filter((c): c is CapaForma => c.tipo === 'forma' && !ESTRUCTURA.has(c.nombre) && c.nombre !== 'Estrella del precio')
+      .slice(0, 6)
+      .map((c) => ({
+        figura: c.figura,
+        x: dos(entre(c.x / W, -0.5, 1)),
+        y: dos(entre((c.y - arriba) / (abajo - arriba), -0.5, 1)),
+        ancho: fAncho(c.ancho),
+        alto: fAlto(c.alto),
+      })),
+    precio: estrella ? 'estallido' : precio?.pastilla ? 'pastilla' : 'texto',
+    letras: { titulo: tipoDeLetra(titulo?.fuente ?? ''), mayusculas: titulo?.mayusculas ?? true },
+  };
+  const lectura = RecetaSinDescripcion.safeParse(candidata);
+  return lectura.success ? lectura.data : null;
+}
+
+/** Una receta que llegó de afuera (otro negocio o internet), validada; null si no sirve. */
+export function leerReceta(dato: unknown): Receta | null {
+  const lectura = RecetaSinDescripcion.safeParse(dato);
+  return lectura.success ? lectura.data : null;
+}
+
+/** Una firma de la maqueta, para no sugerir dos veces la misma. */
+export function firmaDeReceta(receta: Receta): string {
+  const { descripcion: _d, ...resto } = receta;
+  return JSON.stringify(resto);
 }

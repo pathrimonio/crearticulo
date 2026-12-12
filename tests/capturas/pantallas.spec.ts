@@ -398,6 +398,27 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await referencias.getByRole('button').first().click();
     await page.waitForTimeout(500);
     await editor.screenshot({ path: `capturas/FIA-9-13-referencias-${dispositivo}.png` });
+
+    // Sugerencias de internet: el botón dice el costo antes de buscar.
+    await editor.getByRole('button', { name: /^Buscar en internet/ }).click();
+    const deInternet = editor.getByRole('group', { name: 'Estructuras de flyers de internet' });
+    await expect(deInternet.getByRole('button').first()).toBeVisible();
+    await deInternet.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-14-sugerencias-internet-${dispositivo}.png` });
+
+    // Para qué sale: la imagen de perfil con un fondo de marca.
+    await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Perfil/ }).click();
+    const capas = editor.getByRole('list', { name: 'Capas del flyer' });
+    await capas.getByRole('button', { name: /^Fondo/ }).first().click();
+    await editor.getByLabel('Estilo').selectOption('marca');
+    await editor.getByRole('radiogroup', { name: 'Fondo de marca' }).getByRole('radio', { name: 'Formas' }).click();
+    await editor.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-15-perfil-fondo-formas-${dispositivo}.png` });
+    await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Ficha del catálogo/ }).click();
+    await page.waitForTimeout(500);
+    await editor.screenshot({ path: `capturas/FIA-9-16-ficha-del-catalogo-${dispositivo}.png` });
   });
 }
 
@@ -418,6 +439,10 @@ for (const ancho of [360, 430]) {
     await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
     await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');
     await capturar(page, `CEL-${ancho}-02-catalogo-en-mosaico`);
+    await page.getByRole('region', { name: 'Catálogo' }).getByRole('button', { name: 'Ordenar y editar etiquetas' }).click();
+    await page.getByRole('region', { name: 'Sección Productos' }).getByRole('button', { name: /^Editar la etiqueta de / }).first().click();
+    await capturar(page, `CEL-${ancho}-02b-ordenar-y-etiquetas`);
+    await page.getByRole('region', { name: 'Catálogo' }).getByRole('button', { name: 'Listo, ver el catálogo' }).click();
     await abrirFicha(page, 'Torta de chocolate con fudge');
     await page.waitForTimeout(300);
     await page.screenshot({ path: `capturas/CEL-${ancho}-03-ficha-completa.png` });

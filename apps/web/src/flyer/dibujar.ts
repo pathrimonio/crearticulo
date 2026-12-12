@@ -1,4 +1,5 @@
-import { monograma } from '@crearticulo/templates';
+import { disenoDeRecorte, monograma } from '@crearticulo/templates';
+import { pintarFondoDeMarca } from '../plantillas/fondoDeMarca.ts';
 import { MEDIDA_DE_FLYER, urlDeFuente, type Capa, type CapaTexto, type ColoresDelFlyer, type DisenoDeFlyer } from './diseno.ts';
 
 /**
@@ -10,6 +11,8 @@ import { MEDIDA_DE_FLYER, urlDeFuente, type Capa, type CapaTexto, type ColoresDe
 export type Imagen = HTMLImageElement | HTMLCanvasElement | ImageBitmap;
 
 export interface RecursosDelFlyer {
+  /** La paleta, para los fondos de marca. Sin ella, un fondo de marca sale de sus dos colores. */
+  marca?: Parameters<typeof disenoDeRecorte>[1];
   /** El producto: recortado (PNG con transparencia) o la foto con su fondo. */
   producto: Imagen | null;
   /** El producto ya no tiene fondo: en un marco va entero, sin cortarse. */
@@ -156,6 +159,12 @@ function pintarCapa(ctx: CanvasRenderingContext2D, capa: Capa, W: number, H: num
           ctx.fillRect(0, 0, W, H);
           ctx.globalAlpha = 1;
         }
+        return { x: 0, y: 0, ancho: W, alto: H };
+      }
+      if (capa.estilo === 'marca' && capa.fondoDeMarca && r.marca) {
+        // El fondo de marca es cuadrado: cubre el flyer y se corta lo que sobra.
+        const lado = Math.max(W, H);
+        pintarFondoDeMarca(ctx, disenoDeRecorte(capa.fondoDeMarca, r.marca), (W - lado) / 2, (H - lado) / 2, lado);
         return { x: 0, y: 0, ancho: W, alto: H };
       }
       if (capa.estilo === 'solido') ctx.fillStyle = a;

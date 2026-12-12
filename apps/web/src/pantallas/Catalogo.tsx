@@ -1,6 +1,6 @@
 import { Boton, Girando } from '../componentes/ui.tsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { formaDeTarjeta, type FormaDeTarjeta } from './mosaico.ts';
+import { formaDeTarjeta, INSIGNIAS_SUGERIDAS, moverEnGrupo, type FormaDeTarjeta } from './mosaico.ts';
 import {
   CARACTERISTICAS_MAXIMAS,
   CARACTERISTICAS_MINIMAS,
@@ -20,7 +20,7 @@ import {
 } from '@crearticulo/agents';
 import { formatearPrecio, numeroDeRevista } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
-import type { CategoriaGuardada, NegocioGuardado, PiezaGuardada, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
+import { LARGO_DE_INSIGNIA, type CategoriaGuardada, type EtiquetaDeProducto, type NegocioGuardado, type PiezaGuardada, type ProductoGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
 
 const ETIQUETA_DE_CAMPO: Record<string, string> = {
   nombre: 'Nombre',
@@ -388,9 +388,10 @@ const ESQUINAS_DE_LA_ETIQUETA: Record<Presentacion['esquinas'], string> = { rect
 const CLASES_DE_FORMA: Record<FormaDeTarjeta, string> = { alta: 'row-span-2', baja: '', ancha: 'col-span-2 row-span-2' };
 
 /** Un producto o servicio en el mosaico: su foto de lado a lado y el nombre sobre un vidrio esmerilado con los colores de la marca. */
-function TarjetaDelMosaico({ nombre, precio, imagen, forma, esquinas, porConfirmar, alAbrir }: {
+function TarjetaDelMosaico({ nombre, precio, insignia, imagen, forma, esquinas, porConfirmar, alAbrir }: {
   nombre: string;
   precio: string;
+  insignia?: string | null;
   imagen: ReactNode;
   forma: FormaDeTarjeta;
   esquinas: Presentacion['esquinas'];
@@ -411,6 +412,12 @@ function TarjetaDelMosaico({ nombre, precio, imagen, forma, esquinas, porConfirm
         {porConfirmar > 0 && (
           <span className="absolute left-2 top-2 rounded-full bg-amber-300 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-950 shadow-sm">
             {porConfirmar} por confirmar
+          </span>
+        )}
+        {insignia && (
+          <span className="absolute right-2 top-2 max-w-[70%] truncate rounded-full px-2.5 py-0.5 text-[0.7rem] font-bold uppercase tracking-wide shadow-sm"
+            style={{ background: 'var(--color-acento, var(--color-primario))', color: 'var(--color-sobre-acento, #fff)' }}>
+            {insignia}
           </span>
         )}
         <span
@@ -467,12 +474,16 @@ function HojaDeFicha({ nombre, alCerrar, children }: { nombre: string; alCerrar:
  * El dueño puede editar una ficha, confirmar lo que el Redactor marcó como no
  * confirmado y mover un producto de sección.
  */
-export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
+export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrdenar, alEditarEtiqueta }: {
   servicio: Servicio;
   negocio: NegocioGuardado;
   situacion: Situacion;
   /** US-CRE-17: quitar un producto del catálogo o volver a agregarlo. */
   alCambiarEstado?: (productoId: string, estado: 'activo' | 'retirado') => Promise<void>;
+  /** Guarda el orden nuevo de todos los productos. */
+  alOrdenar?: (productoIds: string[]) => Promise<void>;
+  /** Guarda el precio y la insignia de un producto. */
+  alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
 }) {
   const { ejecucion } = situacion;
   // Las fichas de los productos que el dueño quitó no se muestran: se guardan para cuando los vuelva a agregar.
@@ -483,6 +494,10 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
   const [error, setError] = useState<string | null>(null);
   // El producto cuya ficha completa está abierta.
   const [abierta, setAbierta] = useState<string | null>(null);
+  // Ordenar los productos y editar sus etiquetas (nombre, precio e insignia).
+  const [ordenando, setOrdenando] = useState(false);
+  const [avisoDeOrden, setAvisoDeOrden] = useState<string | null>(null);
+  const sePuedeOrdenar = Boolean(alOrdenar && alEditarEtiqueta) && catalogo.fichas.length > 0;
   const editable = fichasEditables(ejecucion);
   const esperaRevision = motivoDeEspera(ejecucion) === 'revisar_fichas';
   const porConfirmar = datosPorConfirmar(catalogo.fichas).reduce((total, f) => total + f.datos.length, 0);
@@ -539,7 +554,35 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
       alQuitar={sePuedeQuitar ? () => alCambiarEstado!(ficha.producto_id, 'retirado') : undefined}
     />
   );
-  const mosaico = (fichas: Ficha[]) => (
+  async function mover(grupo: Ficha[], desde: number, hasta: number) {
+    if (!alOrdenar) return;
+    const nombre = grupo[desde]?.nombre ?? '';
+    setError(null);
+    try {
+      await alOrdenar(moverEnGrupo(negocio.productos.map((p) => p.id), grupo.map((f) => f.producto_id), desde, hasta));
+      setAvisoDeOrden(`Moviste ${nombre} al lugar ${hasta + 1}. El orden se usa en el catálogo, el PDF y las descargas.`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  async function guardarEtiqueta(ficha: Ficha, cambio: { nombre: string; precio: number | null; insignia: string | null }) {
+    const nombre = cambio.nombre.trim();
+    if (editable && nombre && nombre !== ficha.nombre) {
+      const { descripcion, caracteristicas, no_confirmados } = ficha;
+      await servicio.editarFicha(negocio.id, ficha.producto_id, { nombre, descripcion, caracteristicas, no_confirmados });
+    }
+    await alEditarEtiqueta!(ficha.producto_id, { precio: cambio.precio, insignia: cambio.insignia?.trim().slice(0, LARGO_DE_INSIGNIA) || null });
+  }
+  const mosaico = (fichas: Ficha[]) => ordenando ? (
+    <ListaParaOrdenar
+      fichas={fichas}
+      productoDe={productoDe}
+      moneda={negocio.moneda}
+      nombreEditable={editable}
+      alMover={(desde, hasta) => void mover(fichas, desde, hasta)}
+      alGuardar={guardarEtiqueta}
+    />
+  ) : (
     <ul className="grid grid-flow-row-dense auto-rows-[9.5rem] grid-cols-2 gap-2 min-[400px]:auto-rows-[10.5rem] sm:auto-rows-[12rem] sm:gap-3 md:grid-cols-3 xl:auto-rows-[14rem] xl:grid-cols-4">
       {fichas.map((ficha, i) => {
         const producto = productoDe(ficha.producto_id);
@@ -549,6 +592,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
             key={ficha.producto_id}
             nombre={ficha.nombre}
             precio={producto?.precio != null ? formatearPrecio(producto.precio, negocio.moneda) : 'Precio a consultar'}
+            insignia={producto?.insignia}
             forma={formaDeTarjeta(i, fichas.length)}
             esquinas={presentacion.esquinas}
             porConfirmar={ficha.no_confirmados.length}
@@ -608,6 +652,17 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
         <p className="text-sm text-stone-600">
           <span className="font-semibold text-stone-800">Presentación {ESTILO_DE_PRESENTACION[presentacion.estilo].nombre.toLowerCase()}.</span> {presentacion.motivo}
         </p>
+        {sePuedeOrdenar && (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Boton tamano="sm" variante={ordenando ? 'principal' : 'secundario'} aria-pressed={ordenando}
+              onClick={() => { setOrdenando(!ordenando); setAvisoDeOrden(null); }}>
+              {ordenando ? 'Listo, ver el catálogo' : 'Ordenar y editar etiquetas'}
+            </Boton>
+            {ordenando && <span className="text-xs text-stone-500">Arrastra para ordenar o usa las flechas. Cada cambio se guarda al momento.</span>}
+          </div>
+        )}
+        {ordenando && avisoDeOrden && <p role="status" className="text-sm text-emerald-800">{avisoDeOrden}</p>}
+        {ordenando && error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       </header>
 
       {esperaRevision && (
@@ -685,5 +740,153 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado }: {
         </section>
       )}
     </section>
+  );
+}
+
+/**
+ * El modo de ordenar del catálogo: una fila por producto, con una manija para
+ * arrastrar en pantallas grandes y flechas para subir y bajar en el celular.
+ * Cada fila abre su etiqueta para cambiar el nombre, el precio y la insignia.
+ */
+function ListaParaOrdenar({ fichas, productoDe, moneda, nombreEditable, alMover, alGuardar }: {
+  fichas: Ficha[];
+  productoDe: (id: string) => ProductoGuardado | undefined;
+  moneda: string;
+  nombreEditable: boolean;
+  alMover: (desde: number, hasta: number) => void;
+  alGuardar: (ficha: Ficha, cambio: { nombre: string; precio: number | null; insignia: string | null }) => Promise<void>;
+}) {
+  const [arrastrado, setArrastrado] = useState<number | null>(null);
+  const [encima, setEncima] = useState<number | null>(null);
+  const [abierta, setAbierta] = useState<string | null>(null);
+  return (
+    <ol className="space-y-2" aria-label="Productos en orden">
+      {fichas.map((ficha, i) => {
+        const producto = productoDe(ficha.producto_id);
+        return (
+          <li
+            key={ficha.producto_id}
+            onDragOver={(e) => { if (arrastrado !== null) { e.preventDefault(); setEncima(i); } }}
+            onDragLeave={() => setEncima((antes) => (antes === i ? null : antes))}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (arrastrado !== null) alMover(arrastrado, i);
+              setArrastrado(null);
+              setEncima(null);
+            }}
+            className={`rounded-xl bg-white text-stone-900 ring-1 transition-shadow ${encima === i && arrastrado !== i ? 'ring-2 ring-sky-500' : 'ring-stone-200'} ${arrastrado === i ? 'opacity-50' : ''}`}
+          >
+            <div className="flex items-center gap-2 p-2 sm:gap-3">
+              <span
+                draggable
+                onDragStart={(e) => { setArrastrado(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ficha.producto_id); }}
+                onDragEnd={() => { setArrastrado(null); setEncima(null); }}
+                title="Arrastra para cambiar el orden"
+                aria-hidden="true"
+                className="hidden cursor-grab select-none px-1 text-lg text-stone-400 active:cursor-grabbing sm:block"
+              >
+                ⋮⋮
+              </span>
+              <span className="w-6 text-center text-sm font-semibold tabular-nums text-stone-500">{i + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-semibold">{ficha.nombre}</span>
+                <span className="block truncate text-xs text-stone-500">
+                  {producto?.precio != null ? formatearPrecio(producto.precio, moneda) : 'Precio a consultar'}
+                  {producto?.insignia ? ` · ${producto.insignia}` : ''}
+                </span>
+              </span>
+              <button type="button" disabled={i === 0} onClick={() => alMover(i, i - 1)} aria-label={`Subir ${ficha.nombre}`}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-stone-300 hover:bg-stone-100 disabled:opacity-30">↑</button>
+              <button type="button" disabled={i === fichas.length - 1} onClick={() => alMover(i, i + 1)} aria-label={`Bajar ${ficha.nombre}`}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full ring-1 ring-stone-300 hover:bg-stone-100 disabled:opacity-30">↓</button>
+              <button type="button" onClick={() => setAbierta(abierta === ficha.producto_id ? null : ficha.producto_id)}
+                aria-expanded={abierta === ficha.producto_id} aria-label={`Editar la etiqueta de ${ficha.nombre}`}
+                className="rounded-full px-3 py-2 text-sm font-medium ring-1 ring-stone-300 hover:bg-stone-100">
+                Etiqueta
+              </button>
+            </div>
+            {abierta === ficha.producto_id && (
+              <EditorDeEtiqueta
+                ficha={ficha}
+                producto={producto}
+                nombreEditable={nombreEditable}
+                alCancelar={() => setAbierta(null)}
+                alGuardar={async (cambio) => { await alGuardar(ficha, cambio); setAbierta(null); }}
+              />
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function EditorDeEtiqueta({ ficha, producto, nombreEditable, alGuardar, alCancelar }: {
+  ficha: Ficha;
+  producto: ProductoGuardado | undefined;
+  nombreEditable: boolean;
+  alGuardar: (cambio: { nombre: string; precio: number | null; insignia: string | null }) => Promise<void>;
+  alCancelar: () => void;
+}) {
+  const [nombre, setNombre] = useState(ficha.nombre);
+  const [precio, setPrecio] = useState(producto?.precio != null ? String(producto.precio) : '');
+  const [insignia, setInsignia] = useState(producto?.insignia ?? '');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function guardar() {
+    const texto = precio.trim().replace(',', '.');
+    const numero = texto === '' ? null : Number(texto);
+    if (numero !== null && (!Number.isFinite(numero) || numero < 0)) {
+      setError('Escribe el precio con números, por ejemplo 45.90, o déjalo vacío para "Precio a consultar".');
+      return;
+    }
+    if (nombreEditable && nombre.trim().length < 2) {
+      setError('El nombre necesita al menos 2 letras.');
+      return;
+    }
+    setGuardando(true);
+    setError(null);
+    try {
+      await alGuardar({ nombre, precio: numero, insignia: insignia.trim() || null });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setGuardando(false);
+    }
+  }
+  return (
+    <form className="space-y-3 border-t border-stone-100 p-3" onSubmit={(e) => { e.preventDefault(); void guardar(); }}>
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">Nombre</span>
+        <input value={nombre} onChange={(e) => setNombre(e.target.value)} disabled={!nombreEditable} maxLength={80}
+          className="w-full rounded-lg border border-stone-300 px-3 py-2 disabled:bg-stone-100 disabled:text-stone-500" />
+        {!nombreEditable && <span className="block text-xs text-stone-500">El nombre se puede cambiar cuando las fichas están listas.</span>}
+      </label>
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">Precio</span>
+        <input value={precio} onChange={(e) => setPrecio(e.target.value)} inputMode="decimal" placeholder="Vacío: Precio a consultar"
+          className="w-full rounded-lg border border-stone-300 px-3 py-2" />
+      </label>
+      <div className="space-y-1 text-sm">
+        <label className="block space-y-1">
+          <span className="font-medium">Insignia</span>
+          <input value={insignia} onChange={(e) => setInsignia(e.target.value.slice(0, LARGO_DE_INSIGNIA))} maxLength={LARGO_DE_INSIGNIA} placeholder="Por ejemplo: Nuevo"
+            className="w-full rounded-lg border border-stone-300 px-3 py-2" />
+        </label>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Insignias sugeridas">
+          {INSIGNIAS_SUGERIDAS.map((s) => (
+            <button key={s} type="button" aria-pressed={insignia === s} onClick={() => setInsignia(insignia === s ? '' : s)}
+              className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${insignia === s ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-300 hover:bg-stone-100'}`}>
+              {s}
+            </button>
+          ))}
+        </div>
+      </div>
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <Boton tamano="sm" type="submit" cargando={guardando}>Guardar etiqueta</Boton>
+        <Boton tamano="sm" variante="fantasma" onClick={alCancelar}>Cancelar</Boton>
+      </div>
+    </form>
   );
 }

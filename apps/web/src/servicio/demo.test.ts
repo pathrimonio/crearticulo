@@ -118,6 +118,34 @@ describe('Iteración 1 de punta a punta en modo demo (coordinador real, Estrateg
     await expect(servicio.cambiarEstadoDeProducto(negocio.id, 'no-existe', 'retirado')).rejects.toThrow(/producto/);
   });
 
+  it('el dueño ordena el catálogo y cambia el precio y la insignia de un producto', async () => {
+    const { servicio, negocio } = await preparar();
+    const ids = negocio.productos.map((p) => p.id);
+    const nuevo = [ids[2]!, ids[0]!, ids[1]!, ...ids.slice(3)];
+    await servicio.ordenarProductos(negocio.id, nuevo);
+    await servicio.editarEtiqueta(negocio.id, ids[0]!, { precio: 49.9, insignia: '  Nuevo  ' });
+    const leido = (await servicio.negocioActual())!;
+    expect(leido.productos.map((p) => p.id)).toEqual(nuevo);
+    const editado = leido.productos.find((p) => p.id === ids[0])!;
+    expect([editado.precio, editado.insignia]).toEqual([49.9, 'Nuevo']);
+    await servicio.editarEtiqueta(negocio.id, ids[0]!, { precio: null, insignia: 'x'.repeat(40) });
+    const corta = (await servicio.negocioActual())!.productos.find((p) => p.id === ids[0])!;
+    expect([corta.precio, corta.insignia]).toEqual([null, 'x'.repeat(24)]);
+  });
+
+  it('las estructuras de internet se buscan solo cuando el dueño lo pide, y en la demo no cuestan', async () => {
+    const { servicio, negocio } = await preparar();
+    const antes = await servicio.inspiracionDeInternet(negocio.id, false);
+    expect(antes.inspiraciones).toEqual([]);
+    expect(antes.costo_usd).toBe(0.008);
+    const despues = await servicio.inspiracionDeInternet(negocio.id, true);
+    expect(despues.inspiraciones.length).toBeGreaterThan(0);
+    expect(despues.costo_usd).toBe(0);
+    expect(despues.inspiraciones.every((i) => !('descripcion' in i.receta))).toBe(true);
+    expect((await servicio.inspiracionDeInternet(negocio.id, false)).guardadas).toBe(true);
+    expect(await servicio.maquetasDelRubro(negocio.id)).toEqual([]);
+  });
+
   it('no deja aprobar dos veces la misma versión ni rechazar sin comentario', async () => {
     const { servicio, negocio, esperarA } = await preparar();
     const s = await esperarA(esperaMarca);

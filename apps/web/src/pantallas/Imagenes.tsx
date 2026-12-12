@@ -11,6 +11,21 @@ import { AdjuntarImagen } from '../componentes/AdjuntarImagen.tsx';
 import { ElegirNivel, useModelosDisponibles } from '../componentes/NivelDeDetalle.tsx';
 import { Aviso, Boton, Insignia } from '../componentes/ui.tsx';
 import type { MetodoDeRecorte } from '../recorte/recortar.ts';
+import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
+import { MEDIDA_DE_FLYER, NOMBRE_DE_USO } from '../flyer/diseno.ts';
+import { nombreDeArchivo } from '@crearticulo/templates/descargas';
+
+/** Baja el archivo en este navegador. */
+function bajar(blob: Blob, archivo: string) {
+  const url = URL.createObjectURL(blob);
+  const enlace = document.createElement('a');
+  enlace.href = url;
+  enlace.download = archivo;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 const ORIGEN: Record<string, string> = {
   agente: 'Propuesta del Diseñador',
@@ -190,6 +205,8 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   const [nivel, setNivel] = useState<NivelDeDetalle>(negocio.nivel_detalle ?? NIVEL_POR_DEFECTO);
   const [eligiendoNivel, setEligiendoNivel] = useState(false);
   const [errorDeNivel, setErrorDeNivel] = useState<string | null>(null);
+  const [armando, setArmando] = useState<string | null>(null);
+  const [errorDeDescarga, setErrorDeDescarga] = useState<string | null>(null);
   const disponibles = useModelosDisponibles(() => servicio.modelosDisponibles());
   const aprobada = situacion.marcas.find((m) => m.estado === 'aprobada');
   if (!aprobada || !ejecucion) return null;
@@ -216,6 +233,24 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   const enCamino = negocio.productos.filter((p) => rehaciendo(p.id)).length;
   const porDecidir = piezasPorDecidir(piezas);
   const sinDecidir = piezas.filter((p) => p.aprobada === null).length;
+
+  /** La sección del catálogo de cada producto, para la ficha. */
+  const seccionDe = (productoId: string) => {
+    const ficha = situacion.catalogo.fichas.find((f) => f.producto_id === productoId);
+    return situacion.catalogo.categorias.find((c) => c.id === ficha?.categoria_id)?.nombre ?? null;
+  };
+  const paraEditar = negocio.productos.map((p): ProductoDelFlyer => {
+    const pieza = piezaDe(p.id);
+    return {
+      id: p.id, nombre: p.nombre, precio: p.precio,
+      caracteristicas: situacion.catalogo.fichas.find((f) => f.producto_id === p.id)?.caracteristicas ?? [],
+      fotoUrl: p.foto_url, ilustrativa: p.foto_ilustrativa,
+      recorteUrl: pieza?.composicion.recorte ? pieza.recorte_url ?? null : null,
+      escenaUrl: pieza?.escena_url ?? null,
+      fondoDeMarca: pieza?.composicion.recorte?.fondo ?? null,
+      categoria: seccionDe(p.id),
+    };
+  });
 
   async function hacer(accion: () => Promise<void>) {
     setOcupado(true);
@@ -324,6 +359,33 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
           ))}
         </div>
       </ConMarca>
+
+      {paraEditar.length > 0 && (
+        <EditorDeFlyer
+          titulo="Edición por capas"
+          etiqueta="Edición por capas"
+          usoInicial="perfil"
+          negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
+          marca={aprobada}
+          productos={paraEditar}
+          metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
+          ocupado={armando}
+          alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
+          alPedirMaquetas={() => servicio.maquetasDelRubro(negocio.id)}
+          alPedirInspiracion={(buscar) => servicio.inspiracionDeInternet(negocio.id, buscar)}
+          alGuardarMaqueta={(receta) => void servicio.guardarMaqueta(negocio.id, receta).catch(() => undefined)}
+          alDescargar={(p, formato, armar, uso) => {
+            const clave = `${uso}-${p.id}-${formato}`;
+            setArmando(clave);
+            setErrorDeDescarga(null);
+            void armar()
+              .then((blob) => bajar(blob, nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} ${NOMBRE_DE_USO[uso]} ${MEDIDA_DE_FLYER[formato].nombre}`)))
+              .catch((e: Error) => setErrorDeDescarga(`No se pudo armar la imagen: ${e.message}`))
+              .finally(() => setArmando(null));
+          }}
+        />
+      )}
+      {errorDeDescarga && <Aviso tono="error" role="alert">{errorDeDescarga}</Aviso>}
     </section>
   );
 }

@@ -1,7 +1,8 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
+import { LARGO_DE_INSIGNIA } from './tipos.ts';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -290,7 +291,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { branding_previo: branding, redes_sociales: redes, ...datosDelNegocio } = negocio;
       const logoRuta = (branding as { logo_ruta?: string } | null)?.logo_ruta;
       const { data: productos } = await db.from('productos')
-        .select('id, tipo, nombre, precio, estado, es_comercial, marca_modelo, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
+        .select('id, tipo, nombre, precio, estado, es_comercial, marca_modelo, insignia, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
         .eq('negocio_id', negocio.id).in('estado', ['activo', 'retirado']).order('orden');
       const conFotos = await Promise.all((productos ?? []).map(async (p) => {
         // La foto de la marca que aprobó el dueño, o la primera que subió él (US-CRE-21).
@@ -299,6 +300,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
           id: p.id, tipo: p.tipo === 'servicio' ? 'servicio' : 'producto', nombre: p.nombre,
           precio: p.precio === null ? null : Number(p.precio), foto_url: foto ? await firmar(foto.ruta) : null,
           es_comercial: Boolean(p.es_comercial), marca_modelo: p.marca_modelo ?? null,
+          insignia: p.insignia ?? null,
           retirado: p.estado === 'retirado',
         };
       }));
@@ -383,6 +385,16 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     async cambiarEstadoDeProducto(negocioId, productoId, estado) {
       const { error } = await db.from('productos').update({ estado }).eq('id', productoId).eq('negocio_id', negocioId);
       if (error) throw new Error(estado === 'retirado' ? 'No pudimos quitar el producto. Intenta de nuevo.' : 'No pudimos volver a agregar el producto. Intenta de nuevo.');
+    },
+    async ordenarProductos(negocioId, productoIds) {
+      const resultados = await Promise.all(productoIds.map((id, orden) =>
+        db.from('productos').update({ orden }).eq('id', id).eq('negocio_id', negocioId)));
+      if (resultados.some((r) => r.error)) throw new Error('No pudimos guardar el orden. Intenta de nuevo.');
+    },
+    async editarEtiqueta(negocioId, productoId, etiqueta) {
+      const insignia = etiqueta.insignia?.trim().slice(0, LARGO_DE_INSIGNIA) || null;
+      const { error } = await db.from('productos').update({ precio: etiqueta.precio, insignia }).eq('id', productoId).eq('negocio_id', negocioId);
+      if (error) throw new Error('No pudimos guardar la etiqueta. Intenta de nuevo.');
     },
     async guardarRedes(negocioId, redes) {
       const limpias = RedesSociales.parse(redes);
@@ -525,6 +537,28 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         throw new Error(detalle?.error ?? 'No pudimos leer la imagen de referencia. Intenta de nuevo.');
       }
       return RecetaDeFlyer.parse((data as { receta: unknown }).receta);
+    },
+    async guardarMaqueta(negocioId, receta) {
+      const { error } = await db.from('maquetas_de_flyer').upsert({ negocio_id: negocioId, receta }, { onConflict: 'negocio_id,firma', ignoreDuplicates: false });
+      if (error) throw new Error('No pudimos guardar la maqueta.');
+    },
+    async maquetasDelRubro(negocioId) {
+      const { data, error } = await db.rpc('maquetas_del_rubro', { p_negocio: negocioId });
+      if (error) return [];
+      return ((data ?? []) as { receta: unknown; negocios: number }[]).flatMap((m) => {
+        const receta = InspiracionWeb.shape.receta.safeParse(m.receta);
+        return receta.success ? [{ receta: receta.data, negocios: Number(m.negocios) }] : [];
+      });
+    },
+    async inspiracionDeInternet(negocioId, buscar) {
+      const { data, error } = await db.functions.invoke('crearticulo-inspiracion', { body: { negocio_id: negocioId, buscar } });
+      if (error) {
+        const contexto = (error as { context?: Response }).context;
+        const detalle = contexto ? await contexto.json().catch(() => null) as { error?: string } | null : null;
+        throw new Error(detalle?.error ?? 'No pudimos buscar flyers en internet. Intenta de nuevo.');
+      }
+      const r = data as Partial<RespuestaDeInspiracion>;
+      return { inspiraciones: leerInspiraciones(r.inspiraciones), guardadas: Boolean(r.guardadas), costo_usd: Number(r.costo_usd ?? 0), restantes: Number(r.restantes ?? 0) };
     },
     async generarEscena(negocioId, productoId, idea) {
       try {

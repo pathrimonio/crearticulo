@@ -35,3 +35,19 @@ describe('Producto recortado sobre un fondo de la marca', () => {
     expect([x0, y0, x1, y1].map((n) => Math.round(n) + 0)).toEqual([50, 0, 50, 100]);
   });
 });
+
+describe('Fondos de marca nuevos', () => {
+  it('formas, podio, foco, geométrico y textura tienen fondo, adornos y CSS', () => {
+    for (const fondo of ['formas', 'podio', 'foco', 'geometrico', 'textura'] as const) {
+      expect(FONDOS_DE_RECORTE).toContain(fondo);
+      const diseno = disenoDeRecorte(fondo, marca);
+      expect(diseno.capa).toBeTruthy();
+      expect(diseno.adornos.length).toBeGreaterThan(0);
+      expect(diseno.css).toContain('data:image/svg+xml');
+    }
+    // El de formas lleva círculos, puntos y ondas, como el de la referencia.
+    const figuras = disenoDeRecorte('formas', marca).adornos.map((a) => a.tipo);
+    expect(figuras).toEqual(expect.arrayContaining(['circulo', 'puntos', 'ondas']));
+    expect(disenoDeRecorte('formas', marca).css).toContain('data:image/svg+xml');
+  });
+});
