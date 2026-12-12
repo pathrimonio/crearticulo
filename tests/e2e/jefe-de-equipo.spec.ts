@@ -50,7 +50,7 @@ test('con una sola frase el equipo arma todo solo y después acepta cambios en p
   await conversacion.getByRole('button', { name: /Toca para verlo y descargarlo/ }).click();
   const vista = page.getByRole('dialog', { name: 'Tu catálogo en PDF' });
   await expect(vista.getByRole('heading', { name: 'Tu catálogo en PDF' })).toBeVisible();
-  await expect(vista.locator('object[aria-label="Vista previa de catalogo-dulce-nube.pdf"]')).toBeAttached({ timeout: 20_000 });
+  await expect(vista.locator('[aria-label="Vista previa de catalogo-dulce-nube.pdf"]')).toBeAttached({ timeout: 20_000 });
   const [pdf] = await Promise.all([page.waitForEvent('download'), vista.getByRole('button', { name: 'Descargar catálogo', exact: true }).click()]);
   expect(pdf.suggestedFilename()).toBe('catalogo-dulce-nube.pdf');
   await vista.getByRole('button', { name: 'Cerrar' }).click();

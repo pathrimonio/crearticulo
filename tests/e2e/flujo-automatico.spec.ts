@@ -73,7 +73,7 @@ test('el equipo trabaja solo, se ve quién hace qué y entrega todo sin paradas'
   const vista = page.getByRole('dialog', { name: 'Tu catálogo en PDF' });
   await expect(vista.getByRole('heading', { name: '¿Cómo quieres tu catálogo en PDF?' })).toBeVisible();
   await vista.getByRole('button', { name: 'Ver mi catálogo' }).click();
-  await expect(vista.locator('object[aria-label="Vista previa de catalogo-panaderia-rosa.pdf"]')).toBeAttached({ timeout: 20_000 });
+  await expect(vista.locator('[aria-label="Vista previa de catalogo-panaderia-rosa.pdf"]')).toBeAttached({ timeout: 20_000 });
   const [pdf] = await Promise.all([page.waitForEvent('download'), vista.getByRole('button', { name: 'Descargar catálogo', exact: true }).click()]);
   expect(pdf.suggestedFilename()).toBe('catalogo-panaderia-rosa.pdf');
   expect((await readFile((await pdf.path())!)).subarray(0, 5).toString()).toBe('%PDF-');
