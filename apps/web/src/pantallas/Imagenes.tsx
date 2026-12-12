@@ -14,7 +14,7 @@ import { BarraDeHistorial } from '../componentes/BarraDeHistorial.tsx';
 import { anotar, deshacer, historialVacio, rehacer, useAtajosDeHistorial, type Historial } from '../componentes/historial.ts';
 import type { MetodoDeRecorte } from '../recorte/recortar.ts';
 import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
-import { MEDIDA_DE_FLYER, NOMBRE_DE_USO } from '../flyer/diseno.ts';
+import { DETALLE_DE_USO, MEDIDA_DE_FLYER, NOMBRE_DE_USO, USOS, type Uso } from '../flyer/diseno.ts';
 import { nombreDeArchivo } from '@crearticulo/templates/descargas';
 
 /** Baja el archivo en este navegador. */
@@ -117,6 +117,27 @@ function TiraDeProductos({ productos, elegido, alElegir, piezaDe, rehaciendo }: 
         })}
       </ul>
     </nav>
+  );
+}
+
+/**
+ * Para qué sale lo que se edita: el perfil (la imagen del producto de siempre),
+ * un flyer o la ficha del catálogo. Va arriba de todo y cambia lo que muestra el editor.
+ */
+function SelectorDeUso({ valor, alElegir }: { valor: Uso; alElegir: (uso: Uso) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-sm font-semibold" id="para-usar-en">Para usar en</p>
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="para-usar-en">
+        {USOS.map((u) => (
+          <button key={u} type="button" role="radio" data-uso={u} aria-checked={valor === u} onClick={() => alElegir(u)}
+            className={`min-h-11 rounded-xl px-2 py-2 text-left ring-1 transition ${valor === u ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-300 hover:bg-stone-100'}`}>
+            <span className="block text-sm font-semibold leading-tight">{NOMBRE_DE_USO[u]}</span>
+            <span className={`hidden text-xs leading-snug sm:block ${valor === u ? 'text-stone-200' : 'text-stone-500'}`}>{DETALLE_DE_USO[u]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -469,6 +490,13 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   const disponibles = useModelosDisponibles(() => servicio.modelosDisponibles());
   // El producto abierto en el editor. Sin elegir, se abre el primero que falta revisar.
   const [elegido, setElegido] = useState<string | null>(null);
+  // Lo que muestra el editor: el perfil (la imagen de siempre) o un diseño por capas (flyer o ficha).
+  const [vista, setVista] = useState<Uso>('perfil');
+  const [usoDelDiseno, setUsoDelDiseno] = useState<Uso>('flyer');
+  function elegirVista(uso: Uso) {
+    setVista(uso);
+    if (uso !== 'perfil') setUsoDelDiseno(uso);
+  }
   const primeroPorRevisar = negocio.productos.find((p) => piezas.find((x) => x.producto_id === p.id)?.aprobada === null)?.id ?? null;
   // Al empezar la revisión queda fijo, para que no salte a otro al aprobar.
   useEffect(() => {
@@ -561,45 +589,78 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       <ConMarca marca={aprobada}>
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[13rem_minmax(0,1fr)]">
           <TiraDeProductos productos={negocio.productos} elegido={producto?.id ?? ''} alElegir={setElegido} piezaDe={piezaDe} rehaciendo={rehaciendo} />
-          {producto && (
-            <EditorDePieza
-              key={producto.id}
-              pieza={piezaDe(producto.id)}
-              producto={producto}
-              moneda={negocio.moneda}
-              rubro={negocio.rubro}
-              marca={aprobada}
-              metodo={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
-              rehaciendo={rehaciendo(producto.id)}
-              decidible={enRevision}
-              alDecidir={(decision, comentario) => servicio.decidirPieza(negocio.id, piezaDe(producto.id)!.id, decision, comentario)}
-              alGuardarRecorte={(cambio) => servicio.guardarRecorte(negocio.id, piezaDe(producto.id)!.id, cambio)}
-              escenas={situacion.escenas?.[producto.id] ?? []}
-              nivel={nivel}
-              alCrearEscena={(idea, nivelElegido, estilo) => generar(producto.id, idea, nivelElegido, estilo)}
-              disponibles={disponibles}
-              alUsarEscena={(escenaId) => servicio.usarEscena(negocio.id, piezaDe(producto.id)!.id, escenaId)}
-              fotoParaProducto={(enRevision || revisadas) && ejecucion.estado !== 'cancelada' ? ({ abierto, alCambiarAbierto }) => (
-                <AdjuntarImagen
-                  productoId={producto.id}
-                  nombre={producto.nombre}
-                  consultaInicial={consultaDeFotos(producto, negocio.rubro)}
-                  encontradas={situacion.imagenes_encontradas.filter((i) => i.producto_id === producto.id && i.estado === 'propuesta')}
-                  busquedasHechas={situacion.busquedas_de_fotos?.[producto.id] ?? 0}
+          {/* Arriba, para qué sale; debajo, el editor de eso. Los dos editores quedan montados para no perder lo hecho al cambiar. */}
+          <div id="edicion-por-capas" tabIndex={-1} className="min-w-0 scroll-mt-4 space-y-3 outline-none">
+            <SelectorDeUso valor={vista} alElegir={elegirVista} />
+            <div hidden={vista !== 'perfil'}>
+              {producto && (
+                <EditorDePieza
+                  key={producto.id}
+                  pieza={piezaDe(producto.id)}
+                  producto={producto}
+                  moneda={negocio.moneda}
+                  rubro={negocio.rubro}
+                  marca={aprobada}
+                  metodo={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
+                  rehaciendo={rehaciendo(producto.id)}
+                  decidible={enRevision}
+                  alDecidir={(decision, comentario) => servicio.decidirPieza(negocio.id, piezaDe(producto.id)!.id, decision, comentario)}
+                  alGuardarRecorte={(cambio) => servicio.guardarRecorte(negocio.id, piezaDe(producto.id)!.id, cambio)}
                   escenas={situacion.escenas?.[producto.id] ?? []}
                   nivel={nivel}
+                  alCrearEscena={(idea, nivelElegido, estilo) => generar(producto.id, idea, nivelElegido, estilo)}
                   disponibles={disponibles}
-                  abierto={abierto}
-                  alCambiarAbierto={alCambiarAbierto}
-                  alBuscar={(consulta) => servicio.buscarFotos(negocio.id, producto.id, consulta)}
-                  alUsar={(imagenId) => servicio.usarFotoEncontrada(negocio.id, imagenId)}
-                  alSubir={(archivo) => servicio.subirFotoDeProducto(negocio.id, producto.id, archivo)}
-                  alCrearConIa={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}
-                  alUsarConIa={(escenaId) => servicio.usarEscenaComoFoto(negocio.id, escenaId)}
+                  alUsarEscena={(escenaId) => servicio.usarEscena(negocio.id, piezaDe(producto.id)!.id, escenaId)}
+                  fotoParaProducto={(enRevision || revisadas) && ejecucion.estado !== 'cancelada' ? ({ abierto, alCambiarAbierto }) => (
+                    <AdjuntarImagen
+                      productoId={producto.id}
+                      nombre={producto.nombre}
+                      consultaInicial={consultaDeFotos(producto, negocio.rubro)}
+                      encontradas={situacion.imagenes_encontradas.filter((i) => i.producto_id === producto.id && i.estado === 'propuesta')}
+                      busquedasHechas={situacion.busquedas_de_fotos?.[producto.id] ?? 0}
+                      escenas={situacion.escenas?.[producto.id] ?? []}
+                      nivel={nivel}
+                      disponibles={disponibles}
+                      abierto={abierto}
+                      alCambiarAbierto={alCambiarAbierto}
+                      alBuscar={(consulta) => servicio.buscarFotos(negocio.id, producto.id, consulta)}
+                      alUsar={(imagenId) => servicio.usarFotoEncontrada(negocio.id, imagenId)}
+                      alSubir={(archivo) => servicio.subirFotoDeProducto(negocio.id, producto.id, archivo)}
+                      alCrearConIa={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}
+                      alUsarConIa={(escenaId) => servicio.usarEscenaComoFoto(negocio.id, escenaId)}
+                    />
+                  ) : undefined}
                 />
-              ) : undefined}
-            />
-          )}
+              )}
+            </div>
+            {paraEditar.length > 0 && (
+              <div hidden={vista === 'perfil'}>
+              <EditorDeFlyer
+                etiqueta="Edición por capas"
+                uso={usoDelDiseno}
+                productoElegido={producto?.id}
+                negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
+                marca={aprobada}
+                productos={paraEditar}
+                metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
+                ocupado={armando}
+                alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
+                alPedirMaquetas={() => servicio.maquetasDelRubro(negocio.id)}
+                alPedirInspiracion={(buscar) => servicio.inspiracionDeInternet(negocio.id, buscar)}
+                alGuardarMaqueta={(receta) => void servicio.guardarMaqueta(negocio.id, receta).catch(() => undefined)}
+                alDescargar={(p, formato, armar, uso) => {
+                  const clave = `${uso}-${p.id}-${formato}`;
+                  setArmando(clave);
+                  setErrorDeDescarga(null);
+                  void armar()
+                    .then((blob) => bajar(blob, nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} ${NOMBRE_DE_USO[uso]} ${MEDIDA_DE_FLYER[formato].nombre}`)))
+                    .catch((e: Error) => setErrorDeDescarga(`No se pudo armar la imagen: ${e.message}`))
+                    .finally(() => setArmando(null));
+                }}
+              />
+              </div>
+            )}
+          </div>
         </div>
       </ConMarca>
 
@@ -628,44 +689,6 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
         </div>
       )}
 
-      {paraEditar.length > 0 && (
-        // Un segundo editor, más completo: queda plegado para no mostrar dos vistas de lo mismo.
-        <details id="edicion-por-capas" tabIndex={-1} className="group scroll-mt-4 outline-none">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/10 sm:px-5">
-          <span>
-            <span className="block font-semibold">Diseña flyers, perfiles y fichas a tu gusto</span>
-            <span className="block text-sm text-stone-600">Mueve el texto, el logo y la foto como quieras, y descárgalos.</span>
-          </span>
-          <span aria-hidden="true" className="text-xl text-stone-500 transition group-open:rotate-180">⌄</span>
-        </summary>
-        <div className="mt-3">
-        <EditorDeFlyer
-          titulo="Edición por capas"
-          etiqueta="Edición por capas"
-          usoInicial="perfil"
-          productoElegido={producto?.id}
-          negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
-          marca={aprobada}
-          productos={paraEditar}
-          metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
-          ocupado={armando}
-          alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
-          alPedirMaquetas={() => servicio.maquetasDelRubro(negocio.id)}
-          alPedirInspiracion={(buscar) => servicio.inspiracionDeInternet(negocio.id, buscar)}
-          alGuardarMaqueta={(receta) => void servicio.guardarMaqueta(negocio.id, receta).catch(() => undefined)}
-          alDescargar={(p, formato, armar, uso) => {
-            const clave = `${uso}-${p.id}-${formato}`;
-            setArmando(clave);
-            setErrorDeDescarga(null);
-            void armar()
-              .then((blob) => bajar(blob, nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} ${NOMBRE_DE_USO[uso]} ${MEDIDA_DE_FLYER[formato].nombre}`)))
-              .catch((e: Error) => setErrorDeDescarga(`No se pudo armar la imagen: ${e.message}`))
-              .finally(() => setArmando(null));
-          }}
-        />
-        </div>
-        </details>
-      )}
       {errorDeDescarga && <Aviso tono="error" role="alert">{errorDeDescarga}</Aviso>}
     </section>
   );

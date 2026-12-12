@@ -44,13 +44,19 @@ async function hastaLasDescargas(page: Page): Promise<void> {
   await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Todas tus descargas');
 }
 
-/** El editor por capas está en Imágenes; Descargas lleva a él. Arranca en Flyer. */
+/** El editor por capas está en Imágenes, debajo del selector de arriba; Descargas lleva a él, en Flyer. */
 async function abrirEdicionPorCapas(page: Page): Promise<Locator> {
   await page.getByRole('link', { name: 'Ir a la edición por capas' }).click();
+  const flyer = page.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Flyer/ });
+  await expect(flyer).toHaveAttribute('aria-checked', 'true');
   const editor = page.getByRole('region', { name: 'Edición por capas' });
   await expect(editor).toBeVisible();
-  await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Flyer/ }).click();
   return editor;
+}
+
+/** Las referencias de diseño son una tarjeta plegada del panel de herramientas. */
+async function abrirReferencias(editor: Locator): Promise<void> {
+  await editor.locator('summary', { hasText: 'Referencias de diseño' }).click();
 }
 
 async function medidasDelJpg(page: Page, ruta: string): Promise<number[]> {
@@ -136,6 +142,7 @@ test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en do
 
 test('el editor sugiere solo diseños de su rubro y de internet, y subir uno propio es opcional', async ({ page }) => {
   const editor = await hastaElEditor(page);
+  await abrirReferencias(editor);
   const referencias = editor.getByRole('group', { name: 'Referencias de tu rubro' });
   await expect(editor).toContainText('Sugerencias para tecnología');
   await expect(referencias.getByRole('button')).toHaveCount(4);
@@ -168,14 +175,20 @@ test('el editor sugiere solo diseños de su rubro y de internet, y subir uno pro
   await expect(editor.getByRole('status')).toBeVisible();
 });
 
-test('el dueño elige para qué sale el diseño, le pone un fondo de marca y cambia el logo', async ({ page }) => {
+test('el selector de arriba cambia entre perfil, flyer y ficha; el flyer lleva un fondo de marca y otro logo', async ({ page }) => {
   const editor = await hastaElEditor(page);
-  const usos = editor.getByRole('radiogroup', { name: 'Para usar en' });
-  await usos.getByRole('radio', { name: /^Perfil/ }).click();
-  await expect(editor.getByRole('button', { name: /^Descargar imagen de perfil/ })).toBeVisible();
+  const usos = page.getByRole('radiogroup', { name: 'Para usar en' });
+  // El selector va arriba de Deshacer y Rehacer.
+  const arribaDelSelector = (await usos.boundingBox())!.y;
+  expect(arribaDelSelector).toBeLessThan((await editor.getByRole('button', { name: 'Deshacer' }).boundingBox())!.y);
   await usos.getByRole('radio', { name: /^Ficha del catálogo/ }).click();
   await expect(editor.getByRole('button', { name: /^Descargar ficha del catálogo/ })).toBeVisible();
+  // Perfil muestra la imagen del producto de siempre, con sus herramientas, en el mismo lugar.
+  await usos.getByRole('radio', { name: /^Perfil/ }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('tablist', { name: 'Herramientas de Placa madre A88' })).toBeVisible();
   await usos.getByRole('radio', { name: /^Flyer/ }).click();
+  await expect(editor).toBeVisible();
 
   // El fondo, como capa: uno de los fondos de marca.
   const capas = editor.getByRole('list', { name: 'Capas del flyer' });
