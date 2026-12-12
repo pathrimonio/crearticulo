@@ -260,7 +260,9 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         history.replaceState(null, '', window.location.pathname + window.location.search);
         requestAnimationFrame(() => requestAnimationFrame(() => {
           const editor = document.getElementById('edicion-por-capas');
-          if (editor instanceof HTMLDetailsElement) editor.open = true;
+          // Si el editor muestra el perfil, pasa al flyer, que es el que se edita por capas.
+          const flyer = editor?.querySelector<HTMLButtonElement>('[role="radio"][data-uso="flyer"]');
+          if (flyer && editor?.querySelector('[role="radio"][data-uso="perfil"][aria-checked="true"]')) flyer.click();
           editor?.scrollIntoView({ block: 'start' });
           editor?.focus({ preventScroll: true });
         }));
