@@ -1,0 +1,55 @@
+# Publica Crearticulo en GitHub Pages (pathrimonio.github.io/crearticulo/).
+# Solo corre a mano, desde Actions > "Publicar en GitHub Pages" > Run workflow:
+# ningún push lo dispara. Los pasos para activarlo están en docs/despliegue.md.
+name: Publicar en GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  armar:
+    name: Armar la web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_BASE: /${{ github.event.repository.name }}/
+          # Variables públicas del repo (Settings > Secrets and variables > Actions > Variables).
+          # Sin ellas la web abre en modo demo.
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      # Una dirección que no existe muestra la app en vez del 404 de GitHub,
+      # y .nojekyll evita que GitHub ignore archivos que empiezan con guion bajo.
+      - run: |
+          cp apps/web/dist/index.html apps/web/dist/404.html
+          touch apps/web/dist/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  publicar:
+    name: Publicar
+    needs: armar
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacion.outputs.page_url }}
+    steps:
+      - id: publicacion
+        uses: actions/deploy-pages@v4

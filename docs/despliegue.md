@@ -245,3 +245,40 @@ Estado (11 de diciembre de 2026): el proyecto ya existe en Vercel con el nombre
 `crearticulo`, con la rama de producción `main` y las dos variables puestas.
 Mientras el PR #1 no se una, `main` no tiene la web y su build falla con
 "No workspaces found"; cada push a la rama del PR construye una vista previa.
+
+## Publicar en GitHub Pages (preparado, sin activar)
+
+El flujo `.github/workflows/pages.yml` publica la web en
+`https://pathrimonio.github.io/crearticulo/`. Solo corre cuando alguien lo lanza
+a mano: ningún push lo dispara, y Vercel sigue igual que antes.
+
+Qué hace: arma la web con la dirección `/crearticulo/` (`VITE_BASE`), copia
+`index.html` como `404.html` para que una dirección que no existe muestre la
+app, y la publica con `actions/upload-pages-artifact` y `actions/deploy-pages`.
+El modo demo funciona igual: `https://pathrimonio.github.io/crearticulo/?demo`.
+
+### Pasos para activarlo (los hace el dueño del repositorio)
+
+1. En GitHub, abrir el repositorio y entrar a **Settings → Pages**. En
+   **Build and deployment → Source**, elegir **GitHub Actions**.
+2. En **Settings → Secrets and variables → Actions → Variables**, crear dos
+   variables (no secretos, porque las dos son públicas y viajan en la web):
+   `VITE_SUPABASE_URL` (la URL del proyecto) y `VITE_SUPABASE_ANON_KEY` (la
+   clave anónima o publicable). Sin ellas la web abre siempre en modo demo.
+3. En **Actions → Publicar en GitHub Pages**, tocar **Run workflow** sobre
+   `main`. Al terminar, la dirección queda en el resumen del flujo.
+
+### Qué hay que cambiar fuera del repositorio
+
+- **Supabase → Authentication → URL Configuration → Redirect URLs**: agregar
+  `https://pathrimonio.github.io/crearticulo/**`. Sin esto, el enlace para
+  confirmar la cuenta, el de recuperar la contraseña y la vuelta desde Google
+  llevan a la dirección principal (Site URL) en vez de a GitHub Pages. El
+  ingreso con usuario y contraseña funciona sin este cambio. El proyecto es
+  el mismo del portal, así que conviene no tocar la Site URL.
+- **Funciones de Supabase (CORS)**: no hace falta cambiar nada. Responden con
+  `Access-Control-Allow-Origin: *` (`supabase/functions/_shared/http.ts`).
+- **Google (consola de OAuth)**: no hace falta cambiar nada. Google vuelve a
+  Supabase, no a la web.
+- **Claves de las funciones** (Gemini, Tavily y las demás): siguen en los
+  Secrets de Supabase. No cambian con la dirección de la web.
