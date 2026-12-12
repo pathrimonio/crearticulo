@@ -35,6 +35,14 @@ import { ErrorDeTransicion } from './errores.ts';
  *   y la ejecución sigue esperando al dueño.
  * - El catálogo solo se arma cuando el dueño decidió todas las piezas y no
  *   queda ninguna rehaciéndose.
+ *
+ * Productos agregados después:
+ * - Desde las fichas, el dueño puede registrar un producto nuevo. Sigue el
+ *   mismo camino que los demás: el Redactor escribe su ficha y, si la etapa de
+ *   imágenes ya empezó, el Diseñador prepara su pieza.
+ * - Si el catálogo ya estaba armado, vuelve a la revisión de imágenes para
+ *   que el dueño apruebe la pieza nueva; al terminar, se arma otra vez.
+ * - Mientras se arma el catálogo no se agregan productos.
  */
 
 export const ETAPAS = [
@@ -93,6 +101,8 @@ export type Evento =
        * terminar. Para el Taxónomo y el Buscador: cuántos pasos de los dos.
        */
       pendientes?: number;
+      /** El producto del paso, para los agentes que trabajan por producto. */
+      producto_id?: string | null;
     }
   | { tipo: 'paso_fallo'; agente: Agente; producto_id?: string | null; intentos: number; max_intentos: number; error?: string }
   | { tipo: 'marca_aprobada' }
@@ -106,6 +116,8 @@ export type Evento =
   | { tipo: 'imagenes_revisadas'; por_decidir: number; rehaciendo: number }
   /** El dueño pide intentar de nuevo lo que falló, sin empezar desde cero. */
   | { tipo: 'reintentar_fallidos' }
+  /** El dueño registró un producto nuevo; categoria_id es la sección que eligió, si eligió una. */
+  | { tipo: 'producto_agregado'; producto_id: string; categoria_id?: string | null }
   | { tipo: 'cancelar' };
 
 export type Accion =
@@ -115,8 +127,8 @@ export type Accion =
    * para los productos de marca comercial; si no hay ninguno, no se encola nada.
    */
   | { tipo: 'encolar_por_producto'; agente: Agente; solo_comerciales?: boolean }
-  /** Un paso para un solo producto, con lo que pidió el dueño. */
-  | { tipo: 'encolar_producto'; agente: Agente; producto_id: string; feedback?: string }
+  /** Un paso para un solo producto, con lo que pidió el dueño o la sección que eligió. */
+  | { tipo: 'encolar_producto'; agente: Agente; producto_id: string; feedback?: string; categoria_id?: string }
   | { tipo: 'reintentar'; agente: Agente; producto_id?: string | null }
   /** Vuelve a poner en cola, con los intentos en cero, todos los pasos fallidos de la ejecución. */
   | { tipo: 'reintentar_fallidos' }
@@ -147,6 +159,7 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
     exigir(actual.estado === 'fallida', 'No hay nada que reintentar');
     return { estado: { ...actual, estado: 'activa' }, acciones: [{ tipo: 'reintentar_fallidos' }] };
   }
+  if (evento.tipo === 'producto_agregado') return agregarProducto(actual, evento);
   exigir(actual.estado === 'activa' || actual.estado === 'espera_dueno',
     `La ejecución está ${actual.estado} y no admite cambios`);
 
@@ -174,6 +187,10 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
         };
       }
       if (evento.agente === 'redactor') {
+        // La ficha de un producto agregado con las imágenes ya empezadas: sigue su pieza.
+        if ((actual.etapa === 'imagenes' || actual.etapa === 'revision_imagenes') && evento.producto_id) {
+          return { estado: actual, acciones: [{ tipo: 'encolar_producto', agente: 'disenador', producto_id: evento.producto_id }] };
+        }
         exigir(actual.etapa === 'fichas', 'El Redactor terminó fuera de la etapa de fichas');
         // Dos fichas pueden terminar a la vez: la segunda ya no cambia nada.
         if (actual.estado === 'espera_dueno' || (evento.pendientes ?? 0) > 0) return { estado: actual, acciones: [] };
@@ -200,13 +217,14 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
       throw new ErrorDeTransicion(`Todavía no se coordina al agente ${evento.agente}`);
 
     case 'paso_fallo':
-      if (actual.etapa === 'revision_imagenes' && evento.agente === 'disenador') {
-        // Falló una pieza que el dueño pidió rehacer: se reintenta, y si se
-        // agotan los intentos se queda la pieza anterior sin detener nada.
+      if (actual.etapa === 'revision_imagenes' && (evento.agente === 'disenador' || evento.agente === 'redactor')) {
+        // Falló una pieza que el dueño pidió rehacer, o la ficha o la pieza de
+        // un producto agregado: se reintenta, y si se agotan los intentos se
+        // queda como estaba sin detener la revisión.
         if (evento.intentos < evento.max_intentos && evento.producto_id) {
           return {
             estado: actual,
-            acciones: [{ tipo: 'reintentar', agente: 'disenador', producto_id: evento.producto_id }],
+            acciones: [{ tipo: 'reintentar', agente: evento.agente, producto_id: evento.producto_id }],
           };
         }
         return { estado: actual, acciones: [] };
@@ -294,6 +312,39 @@ export function transicion(actual: EstadoCoordinador | null, evento: Evento): Tr
         acciones: [{ tipo: 'esperar_dueno', motivo: 'aprobar_marca' }],
       };
   }
+}
+
+/** Lo que pasa al registrar un producto nuevo, según la etapa del catálogo. */
+function agregarProducto(actual: EstadoCoordinador, evento: Extract<Evento, { tipo: 'producto_agregado' }>): Transicion {
+  exigir(puedeAgregarProductos(actual),
+    actual.etapa === 'exportacion' && actual.estado === 'activa'
+      ? 'Tu catálogo se está armando. Agrega el producto cuando termine.'
+      : 'Todavía no se pueden agregar productos al catálogo');
+  const redactor: Accion = {
+    tipo: 'encolar_producto',
+    agente: 'redactor',
+    producto_id: evento.producto_id,
+    ...(evento.categoria_id ? { categoria_id: evento.categoria_id } : {}),
+  };
+  // Con el catálogo armado, la pieza nueva se revisa antes de armarlo otra vez.
+  if (actual.etapa === 'terminada') {
+    return { estado: { ...actual, etapa: 'revision_imagenes', estado: 'espera_dueno' }, acciones: [redactor] };
+  }
+  // En la revisión de fichas, la ejecución vuelve a trabajar hasta que esté la ficha nueva.
+  if (actual.etapa === 'fichas') return { estado: { ...actual, estado: 'activa' }, acciones: [redactor] };
+  return { estado: actual, acciones: [redactor] };
+}
+
+/**
+ * Desde que el Redactor empieza las fichas, el dueño puede registrar productos
+ * nuevos, también con el catálogo ya armado. No mientras se arma ni si algo
+ * falló o se canceló.
+ */
+export function puedeAgregarProductos(estado: EstadoCoordinador | null): boolean {
+  if (!estado) return false;
+  if (estado.etapa === 'terminada') return estado.estado === 'completada';
+  return ['fichas', 'imagenes', 'revision_imagenes'].includes(estado.etapa)
+    && (estado.estado === 'activa' || estado.estado === 'espera_dueno');
 }
 
 /** Qué espera del dueño la ejecución, si espera algo. */

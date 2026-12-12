@@ -485,18 +485,18 @@ describe('US-CRE-21: descripción, productos de marca y fotos encontradas (demo)
 });
 
 describe('Nivel de detalle y escenas con IA en modo demo', () => {
-  it('el dueño cambia el nivel, crea hasta 3 escenas de un producto y usa una en el catálogo', async () => {
+  it('el dueño elige el nivel al generar, crea hasta 3 escenas de un producto y usa una en el catálogo', async () => {
     const { servicio, negocio, esperarA } = await hastaLasImagenes();
     let s = await esperarA(imagenesListas);
     const producto = negocio.productos[0]!;
     const piezaDe = (x: Situacion) => x.piezas.find((p) => p.producto_id === producto.id)!;
 
     expect(negocio.nivel_detalle).toBe('detallado');
-    await servicio.cambiarNivel(negocio.id, 'maximo');
-    expect((await servicio.negocioActual())?.nivel_detalle).toBe('maximo');
-    expect((await servicio.modelosDisponibles())?.maximo).toEqual({ fichas: true, escenas: true });
+    expect((await servicio.modelosDisponibles())?.maximo).toEqual({ escenas: true });
 
-    await servicio.generarEscena(negocio.id, producto.id, 'sobre una mesa de madera');
+    await servicio.generarEscena(negocio.id, producto.id, 'sobre una mesa de madera', 'maximo');
+    // El nivel elegido al generar queda como el último usado.
+    expect((await servicio.negocioActual())?.nivel_detalle).toBe('maximo');
     s = await esperarA((x) => (x.escenas?.[producto.id]?.length ?? 0) === 1);
     const primera = s.escenas![producto.id]![0]!;
     expect(primera).toMatchObject({ estado: 'lista', nivel: 'maximo', modelo: 'gemini-3-pro-image', idea: 'sobre una mesa de madera', costo_usd: 0 });
@@ -573,5 +573,42 @@ describe('Productos guardados sin imagen en modo demo: buscar o subir una foto',
     expect(piezaDe(s).aprobada).toBe(true);
     expect(s.fotos_subidas?.[producto.id]).toBeTruthy();
     expect(s.ejecucion).toMatchObject({ etapa: 'terminada', estado: 'completada' });
+  });
+});
+
+describe('El dueño agrega productos desde el catálogo (demo)', () => {
+  it('en la revisión de fichas, el producto nuevo recibe su ficha en la sección elegida y la revisión vuelve a esperar', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasFichas();
+    let s = await esperarA(fichasListas);
+    const seccion = s.catalogo.categorias[0]!;
+    const nuevo = await servicio.agregarProducto(negocio.id, { tipo: 'producto', nombre: 'Funda de silicona', precio: 25, categoria_id: seccion.id });
+    expect(nuevo).toMatchObject({ nombre: 'Funda de silicona', precio: 25 });
+    expect((await servicio.negocioActual())!.productos.at(-1)!.id).toBe(nuevo.id);
+    s = await esperarA((x) => x.catalogo.fichas.some((f) => f.producto_id === nuevo.id) && x.ejecucion?.estado === 'espera_dueno');
+    expect(s.catalogo.fichas.find((f) => f.producto_id === nuevo.id)).toMatchObject({ nombre: 'Funda de silicona', categoria_id: seccion.id });
+    expect(s.ejecucion?.etapa).toBe('fichas');
+  });
+
+  it('con el catálogo armado, la ficha y la imagen nuevas vuelven a la revisión, y al aprobarlas se arma otra vez', async () => {
+    const { servicio, negocio, esperarA } = await hastaElCatalogo();
+    await esperarA(terminado);
+    const nuevo = await servicio.agregarProducto(negocio.id, { tipo: 'servicio', nombre: 'Instalación a domicilio', precio: null });
+    let s = await esperarA((x) => x.piezas.some((p) => p.producto_id === nuevo.id));
+    expect(s.ejecucion).toMatchObject({ etapa: 'revision_imagenes', estado: 'espera_dueno' });
+    expect(s.catalogo.fichas.some((f) => f.producto_id === nuevo.id)).toBe(true);
+    await servicio.aprobarTodasLasPiezas(negocio.id);
+    await servicio.imagenesRevisadas(negocio.id);
+    s = await esperarA(terminado);
+    expect(s.ejecucion?.etapa).toBe('terminada');
+  });
+
+  it('pide un nombre, revisa el precio y no deja agregar mientras se arma el catálogo', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasFichas();
+    await esperarA(fichasListas);
+    await expect(servicio.agregarProducto(negocio.id, { tipo: 'producto', nombre: '  ', precio: null })).rejects.toThrow('Falta el nombre');
+    await expect(servicio.agregarProducto(negocio.id, { tipo: 'producto', nombre: 'Cable', precio: -1 })).rejects.toThrow('negativo');
+    const otro = await preparar();
+    await otro.esperarA(esperaMarca);
+    await expect(otro.servicio.agregarProducto(otro.negocio.id, { tipo: 'producto', nombre: 'Cable', precio: 5 })).rejects.toThrow('Todavía no');
   });
 });

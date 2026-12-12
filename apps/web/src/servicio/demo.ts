@@ -45,6 +45,8 @@ import {
   piezasPorDecidir,
   piezasVigentes,
   proponerMarca,
+  puedeAgregarProductos,
+  PRODUCTOS_MAXIMOS,
   puedeExportar,
   transicion,
   versionSiguiente,
@@ -72,6 +74,7 @@ import redactorGrabado from '../../../../fixtures/demo/respuestas/redactor.json'
 import disenadorGrabado from '../../../../fixtures/demo/respuestas/disenador.json';
 import maquetadorGrabado from '../../../../fixtures/demo/respuestas/maquetador.json';
 import { LARGO_DE_INSIGNIA, type EtiquetaDeProducto } from './tipos.ts';
+import { leerProductoNuevo } from './productoNuevo.ts';
 import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -146,10 +149,14 @@ const vacio = (): EstadoDemo => ({
   imagenes_encontradas: [], salidas: {}, retirados: [], escenas: [],
 });
 
-/** ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas del Taxónomo y el Redactor. */
+/**
+ * ¿El dueño cargó el negocio de ejemplo? Entonces valen las respuestas grabadas
+ * del Taxónomo y el Redactor. Los productos que agregue después van al final y
+ * usan las respuestas de respaldo.
+ */
 function esElNegocioDeEjemplo(alta: AltaNegocio): boolean {
   const nombres = negocioDeEjemplo.productos.map((p) => p.nombre);
-  return alta.productos.length === nombres.length && alta.productos.every((p, i) => p.nombre === nombres[i]);
+  return alta.productos.length >= nombres.length && nombres.every((nombre, i) => alta.productos[i]?.nombre === nombre);
 }
 
 /** Clasificación sencilla para un negocio cualquiera: una sección por tipo. */
@@ -573,7 +580,8 @@ export function crearServicioDemo(
     const padre = categoria?.padre_id ? estado.categorias.find((c) => c.id === categoria.padre_id) : null;
     const seccion = categoria ? (padre ? `${padre.nombre} > ${categoria.nombre}` : categoria.nombre) : null;
     const investigacion = investigacionDe(paso.producto_id!);
-    const respuesta = esElNegocioDeEjemplo(alta) ? redactorGrabado[indice] : fichaDeRespaldo(alta, indice, seccion, investigacion);
+    const grabada = esElNegocioDeEjemplo(alta) ? redactorGrabado[indice] : undefined;
+    const respuesta = grabada ?? fichaDeRespaldo(alta, indice, seccion, investigacion);
     const aprobada = estado.marcas.find((m) => m.estado === 'aprobada')!;
     const { ficha } = await escribirFicha(
       construirEntradaRedactor({
@@ -589,7 +597,7 @@ export function crearServicioDemo(
     });
     actualizarPaso(paso.id, { estado: 'listo', error: null });
     const pendientes = estado.pasos.filter((p) => p.agente === 'redactor' && p.estado !== 'listo').length;
-    aplicarSinChoque({ tipo: 'paso_listo', agente: 'redactor', pendientes });
+    aplicarSinChoque({ tipo: 'paso_listo', agente: 'redactor', pendientes, producto_id: paso.producto_id });
   }
 
   async function pasoDelDisenador(paso: PasoAgente) {
@@ -604,7 +612,7 @@ export function crearServicioDemo(
     });
     const respuesta = feedback
       ? (esElNegocioDeEjemplo(alta) ? disenadorGrabado.rehecha : composicionDeRespaldo(feedback))
-      : (esElNegocioDeEjemplo(alta) ? disenadorGrabado.piezas[indice] : composicionDeRespaldo(undefined));
+      : ((esElNegocioDeEjemplo(alta) ? disenadorGrabado.piezas[indice] : undefined) ?? composicionDeRespaldo(undefined));
     // En la demo la foto no viaja al modelo: la respuesta ya está grabada.
     const tieneFoto = Boolean(producto.foto_url) || fotosSubidas.has(producto.id) || fotosConIa.has(producto.id) || estado.imagenes_encontradas.some((i) => i.producto_id === producto.id && i.estado === 'aprobada') || piezasVigentes(estado.piezas).some((p) => p.producto_id === producto.id && p.composicion.origen !== 'sin_foto');
     const falla = simularFallo === 'imagen' && indice === 0 && !feedback;
@@ -829,6 +837,36 @@ export function crearServicioDemo(
         : estado.retirados.filter((id) => id !== productoId);
       emitir();
     },
+    async agregarProducto(_negocioId, nuevo) {
+      if (!estado.negocio || !estado.alta) throw new Error('Todavía no hay negocio');
+      if (!puedeAgregarProductos(estado.ejecucion)) {
+        throw new Error(estado.ejecucion?.etapa === 'exportacion'
+          ? 'Tu catálogo se está armando. Agrega el producto cuando termine.'
+          : 'Todavía no se pueden agregar productos al catálogo');
+      }
+      if (estado.negocio.productos.length - estado.retirados.length >= PRODUCTOS_MAXIMOS) {
+        throw new Error(`Por ahora el catálogo admite hasta ${PRODUCTOS_MAXIMOS} productos o servicios`);
+      }
+      const datos = leerProductoNuevo(nuevo);
+      const categoria = nuevo.categoria_id ? estado.categorias.find((c) => c.id === nuevo.categoria_id) : null;
+      if (nuevo.categoria_id && !categoria) throw new Error('No encontré esa sección');
+      const producto = {
+        id: nuevoId(),
+        tipo: datos.tipo,
+        nombre: datos.nombre,
+        precio: datos.precio ?? null,
+        foto_url: nuevo.foto && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(nuevo.foto) : null,
+        es_comercial: false,
+        marca_modelo: null,
+      };
+      // Al final de las dos listas: los pasos de la demo van por posición.
+      estado.alta.productos.push(datos);
+      estado.negocio.productos.push(producto);
+      // Como en el servidor, la sección que eligió el dueño la usa el Redactor.
+      if (categoria) estado.asignaciones[producto.id] = categoria.id;
+      aplicar({ tipo: 'producto_agregado', producto_id: producto.id, categoria_id: categoria?.id ?? null });
+      return { ...producto };
+    },
     async ordenarProductos(_negocioId, productoIds) {
       if (!estado.negocio) throw new Error('Todavía no hay negocio');
       estado.orden = [...productoIds];
@@ -924,6 +962,11 @@ export function crearServicioDemo(
       if (!pieza) throw new Error('No encontramos esa imagen. Recarga la página e intenta de nuevo.');
       if (!cambio) {
         delete pieza.composicion.recorte;
+      } else if (cambio.restaurar) {
+        if (!recortes.has(cambio.restaurar.ruta) || !cambio.restaurar.ruta.startsWith(`demo/${pieza.producto_id}/`)) {
+          throw new Error('No pudimos volver a ese recorte. Recarga la página e intenta de nuevo.');
+        }
+        pieza.composicion.recorte = { ...cambio.restaurar };
       } else {
         let ruta = pieza.composicion.recorte?.ruta;
         let metodo = pieza.composicion.recorte?.metodo ?? 'rapido';
@@ -951,7 +994,8 @@ export function crearServicioDemo(
       aplicar({
         tipo: 'imagenes_revisadas',
         por_decidir: piezasPorDecidir(piezasVigentes(estado.piezas)),
-        rehaciendo: estado.pasos.filter((p) => p.agente === 'disenador' && (p.estado === 'en_cola' || p.estado === 'trabajando')).length,
+        // Una pieza que el dueño pidió rehacer, o la ficha y la pieza de un producto que agregó.
+        rehaciendo: estado.pasos.filter((p) => (p.agente === 'disenador' || p.agente === 'redactor') && (p.estado === 'en_cola' || p.estado === 'trabajando')).length,
       });
     },
     async registrarExportacion(_negocioId, tipo, archivo) {
@@ -965,15 +1009,9 @@ export function crearServicioDemo(
     async reanudar() {
       for (const paso of estado.pasos) if (paso.estado === 'en_cola') void correr(paso.id);
     },
-    async cambiarNivel(_negocioId, nivel) {
-      if (!estado.negocio) throw new Error('Todavía no hay negocio');
-      estado.negocio.nivel_detalle = nivel;
-      if (estado.alta) estado.alta.nivel_detalle = nivel;
-      emitir();
-    },
     async modelosDisponibles() {
       // En la demo no hay clave de Gemini: se muestran los niveles como disponibles.
-      return { rapido: { fichas: true, escenas: true }, detallado: { fichas: true, escenas: true }, maximo: { fichas: true, escenas: true } };
+      return { rapido: { escenas: true }, detallado: { escenas: true }, maximo: { escenas: true } };
     },
     async leerReferencia(_negocioId, imagen) {
       // Sin modelo en la demo: una de dos recetas grabadas, siempre la misma para la misma imagen.
@@ -1004,14 +1042,16 @@ export function crearServicioDemo(
         restantes: 3,
       };
     },
-    async generarEscena(_negocioId, productoId, idea) {
+    async generarEscena(_negocioId, productoId, idea, nivelElegido) {
       if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');
       if (!estado.marcas.some((m) => m.estado === 'aprobada')) throw new Error('Primero aprueba tu marca: la escena usa sus colores y su estilo.');
       if (quedanEscenas(estado.escenas.filter((e) => e.producto_id === productoId)) === 0) {
         throw new Error('Este producto ya tiene 3 escenas, el máximo.');
       }
       await new Promise((r) => setTimeout(r, pausa));
-      const nivel = estado.negocio.nivel_detalle ?? NIVEL_POR_DEFECTO;
+      const nivel = nivelElegido ?? estado.negocio.nivel_detalle ?? NIVEL_POR_DEFECTO;
+      estado.negocio.nivel_detalle = nivel;
+      if (estado.alta) estado.alta.nivel_detalle = nivel;
       const id = nuevoId();
       estado.escenas.push({
         id, producto_id: productoId, estado: 'lista', ruta: `demo/${productoId}/escena-${id}.png`, idea: idea?.trim() || null,

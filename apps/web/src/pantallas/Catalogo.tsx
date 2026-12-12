@@ -11,6 +11,7 @@ import {
   motivoDeEspera,
   ESTILO_DE_PRESENTACION,
   presentacionDe,
+  puedeAgregarProductos,
   puedeExportar,
   type Ficha,
   type Marca,
@@ -20,7 +21,8 @@ import {
 } from '@crearticulo/agents';
 import { formatearPrecio, numeroDeRevista } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
-import { LARGO_DE_INSIGNIA, type CategoriaGuardada, type EtiquetaDeProducto, type NegocioGuardado, type PiezaGuardada, type ProductoGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
+import { AgregarProducto } from './AgregarProducto.tsx';
+import { LARGO_DE_INSIGNIA, type CategoriaGuardada, type EtiquetaDeProducto, type NegocioGuardado, type PiezaGuardada, type ProductoGuardado, type ProductoNuevo, type Servicio, type Situacion } from '../servicio/tipos.ts';
 
 const ETIQUETA_DE_CAMPO: Record<string, string> = {
   nombre: 'Nombre',
@@ -474,7 +476,7 @@ function HojaDeFicha({ nombre, alCerrar, children }: { nombre: string; alCerrar:
  * El dueño puede editar una ficha, confirmar lo que el Redactor marcó como no
  * confirmado y mover un producto de sección.
  */
-export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrdenar, alEditarEtiqueta }: {
+export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrdenar, alEditarEtiqueta, alAgregarProducto }: {
   servicio: Servicio;
   negocio: NegocioGuardado;
   situacion: Situacion;
@@ -484,6 +486,8 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
   alOrdenar?: (productoIds: string[]) => Promise<void>;
   /** Guarda el precio y la insignia de un producto. */
   alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
+  /** Registra un producto o servicio nuevo, que sigue el camino de los demás. */
+  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<void>;
 }) {
   const { ejecucion } = situacion;
   // Las fichas de los productos que el dueño quitó no se muestran: se guardan para cuando los vuelva a agregar.
@@ -498,6 +502,16 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
   const [ordenando, setOrdenando] = useState(false);
   const [avisoDeOrden, setAvisoDeOrden] = useState<string | null>(null);
   const sePuedeOrdenar = Boolean(alOrdenar && alEditarEtiqueta) && catalogo.fichas.length > 0;
+  // Registrar productos nuevos: desde las fichas, también con el catálogo armado.
+  const [agregando, setAgregando] = useState(false);
+  const [avisoDeAgregado, setAvisoDeAgregado] = useState<string | null>(null);
+  const sePuedeAgregar = Boolean(alAgregarProducto) && puedeAgregarProductos(ejecucion);
+  async function agregar(nuevo: ProductoNuevo) {
+    await alAgregarProducto!(nuevo);
+    setAgregando(false);
+    setOrdenando(false);
+    setAvisoDeAgregado(`Agregaste ${nuevo.nombre}. Estamos escribiendo su ficha y luego preparamos su imagen.`);
+  }
   const editable = fichasEditables(ejecucion);
   const esperaRevision = motivoDeEspera(ejecucion) === 'revisar_fichas';
   const porConfirmar = datosPorConfirmar(catalogo.fichas).reduce((total, f) => total + f.datos.length, 0);
@@ -652,20 +666,42 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
         <p className="text-sm text-stone-600">
           <span className="font-semibold text-stone-800">Presentación {ESTILO_DE_PRESENTACION[presentacion.estilo].nombre.toLowerCase()}.</span> {presentacion.motivo}
         </p>
-        {sePuedeOrdenar && (
+        {(sePuedeOrdenar || sePuedeAgregar) && (
           <div className="flex flex-wrap items-center gap-2 pt-1">
-            <Boton tamano="sm" variante={ordenando ? 'principal' : 'secundario'} aria-pressed={ordenando}
-              onClick={() => { setOrdenando(!ordenando); setAvisoDeOrden(null); }}>
-              {ordenando ? 'Listo, ver el catálogo' : 'Ordenar y editar etiquetas'}
-            </Boton>
+            {sePuedeAgregar && (
+              <Boton tamano="sm" variante={agregando ? 'principal' : 'secundario'} aria-expanded={agregando} aria-controls="agregar-producto"
+                icono={<span aria-hidden="true" className="text-base leading-none">+</span>}
+                onClick={() => { setAgregando(!agregando); setAvisoDeAgregado(null); }}>
+                Agregar producto
+              </Boton>
+            )}
+            {sePuedeOrdenar && (
+              <Boton tamano="sm" variante={ordenando ? 'principal' : 'secundario'} aria-pressed={ordenando}
+                onClick={() => { setOrdenando(!ordenando); setAvisoDeOrden(null); }}>
+                {ordenando ? 'Listo, ver el catálogo' : 'Ordenar y editar etiquetas'}
+              </Boton>
+            )}
             {ordenando && <span className="text-xs text-stone-500">Arrastra para ordenar o usa las flechas. Cada cambio se guarda al momento.</span>}
           </div>
         )}
+        {avisoDeAgregado && <p role="status" className="text-sm text-emerald-800">{avisoDeAgregado}</p>}
         {ordenando && avisoDeOrden && <p role="status" className="text-sm text-emerald-800">{avisoDeOrden}</p>}
         {ordenando && error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       </header>
 
-      {esperaRevision && (
+      {agregando && sePuedeAgregar && (
+        <div id="agregar-producto">
+          <AgregarProducto
+            secciones={opcionesDeSeccion(catalogo.categorias)}
+            nombreDeSeccion={(c) => nombreCompleto(c, catalogo.categorias)}
+            vuelveARevision={puedeExportar(ejecucion)}
+            alGuardar={agregar}
+            alCerrar={() => setAgregando(false)}
+          />
+        </div>
+      )}
+
+      {esperaRevision && !agregando && (
         <div className="sticky bottom-3 z-10 space-y-3 rounded-2xl bg-stone-900 p-4 text-white shadow-xl sm:p-5">
           <p className="font-semibold">Las fichas están listas para que las revises.</p>
           <p className="text-sm text-stone-200">

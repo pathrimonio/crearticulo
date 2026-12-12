@@ -23,6 +23,11 @@ async function fotoDeProductoAncho(page: Page): Promise<Buffer> {
 }
 
 async function hastaElEditor(page: Page): Promise<Locator> {
+  await hastaLasDescargas(page);
+  return abrirEdicionPorCapas(page);
+}
+
+async function hastaLasDescargas(page: Page): Promise<void> {
   await page.goto('/?velocidad=rapida');
   const foto = await fotoDeProductoAncho(page);
   await page.getByLabel('Nombre del negocio').fill('Grupo Tecno');
@@ -37,7 +42,15 @@ async function hastaElEditor(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: /Aprobar las \d+ que faltan/ }).click();
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
   await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
-  return page.getByRole('region', { name: 'Editor de flyers' });
+}
+
+/** El editor por capas está en Imágenes; Descargas lleva a él. Arranca en Flyer. */
+async function abrirEdicionPorCapas(page: Page): Promise<Locator> {
+  await page.getByRole('link', { name: 'Ir a la edición por capas' }).click();
+  const editor = page.getByRole('region', { name: 'Edición por capas' });
+  await expect(editor).toBeVisible();
+  await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Flyer/ }).click();
+  return editor;
 }
 
 async function medidasDelJpg(page: Page, ruta: string): Promise<number[]> {
@@ -49,7 +62,7 @@ async function medidasDelJpg(page: Page, ruta: string): Promise<number[]> {
 }
 
 test('el flyer lleva la dirección del negocio, quita el fondo y la varita sugiere según la forma', async ({ page }) => {
-  const editor = await hastaElEditor(page);
+  await hastaLasDescargas(page);
 
   // La dirección se agrega con los contactos y llega al flyer.
   await page.getByRole('button', { name: /Agregar contactos|Cambiar contactos/ }).click();
@@ -57,6 +70,7 @@ test('el flyer lleva la dirección del negocio, quita el fondo y la varita sugie
   await page.getByLabel('Dirección del local', { exact: true }).fill('Jr. Alfonso Ugarte 493');
   await page.getByRole('button', { name: 'Guardar contactos' }).click();
   await expect(page.getByRole('list', { name: 'Contactos que salen en las piezas' })).toContainText('Jr. Alfonso Ugarte 493');
+  const editor = await abrirEdicionPorCapas(page);
 
   await expect(editor.getByRole('img', { name: 'Flyer de Placa madre A88. Toca una parte para elegirla.' })).toBeVisible();
   const capas = editor.getByRole('list', { name: 'Capas del flyer' });
@@ -99,6 +113,11 @@ test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en do
   // Deshacer vuelve al color de antes.
   await editor.getByRole('button', { name: 'Deshacer' }).click();
   await expect(panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' })).toHaveAttribute('aria-checked', 'false');
+  // Rehacer lo vuelve a poner, y Ctrl+Z lo deshace otra vez.
+  await editor.getByRole('button', { name: 'Rehacer' }).click();
+  await expect(panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' })).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('Control+z');
+  await expect(panel.getByRole('radiogroup', { name: 'Color del texto' }).getByRole('radio', { name: 'Negro' })).toHaveAttribute('aria-checked', 'false');
 
   const [post] = await Promise.all([page.waitForEvent('download'), editor.getByRole('button', { name: /^Descargar flyer \(post cuadrado/ }).click()]);
   expect(post.suggestedFilename()).toBe('catalogo-grupo-tecno-placa-madre-a88-flyer-post-cuadrado.jpg');
@@ -110,7 +129,7 @@ test('el dueño cambia el texto, la fuente y el color, y descarga el flyer en do
 
   // El diseño queda guardado en el navegador: al volver, sigue el texto cambiado.
   await page.reload();
-  const otraVez = page.getByRole('region', { name: 'Editor de flyers' });
+  const otraVez = await abrirEdicionPorCapas(page);
   await otraVez.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Nombre del producto', exact: true }).click();
   await expect(otraVez.getByLabel('Texto', { exact: true })).toHaveValue('OFERTA PLACA A88');
 });
@@ -186,4 +205,25 @@ test('en el celular el editor entra en la pantalla sin moverse de lado', async (
   // Con la foto completa, la varita arranca con el diseño Foto con marca; elegir una capa abre su panel.
   await editor.getByRole('list', { name: 'Capas del flyer' }).getByRole('button', { name: 'Nombre del producto', exact: true }).click();
   await expect(editor.getByRole('group', { name: 'Cambiar Nombre del producto' })).toBeVisible();
+});
+
+test('al elegir o mover una capa aparece una papelera, y eliminarla se puede deshacer', async ({ page }) => {
+  const editor = await hastaElEditor(page);
+  const capas = editor.getByRole('list', { name: 'Capas del flyer' });
+  await capas.getByRole('button', { name: 'Nombre del producto', exact: true }).click();
+  const papelera = editor.getByRole('button', { name: 'Eliminar Nombre del producto' });
+  await expect(papelera).toBeVisible();
+  await papelera.click();
+  await expect(capas.getByRole('button', { name: 'Nombre del producto', exact: true })).toHaveCount(0);
+  await editor.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(capas.getByRole('button', { name: 'Nombre del producto', exact: true })).toBeVisible();
+
+  // También con la tecla Suprimir, y en el celular la papelera se toca sin errar.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await capas.getByRole('button', { name: 'Nombre del producto', exact: true }).click();
+  expect((await papelera.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press('Delete');
+  await expect(capas.getByRole('button', { name: 'Nombre del producto', exact: true })).toHaveCount(0);
+  await page.keyboard.press('Control+z');
+  await expect(capas.getByRole('button', { name: 'Nombre del producto', exact: true })).toBeVisible();
 });

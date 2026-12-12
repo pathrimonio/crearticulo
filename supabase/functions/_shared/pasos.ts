@@ -87,6 +87,7 @@ export async function terminarPaso(
       tipo: 'paso_listo',
       agente,
       ...(cuentaPendientes ? { pendientes: await pendientesDe(db, paso.ejecucion_id, agente) } : {}),
+      ...(porProducto ? { producto_id: paso.producto_id } : {}),
     });
   } catch (err) {
     // Si dos pasos terminan a la vez, el segundo puede encontrar el estado ya

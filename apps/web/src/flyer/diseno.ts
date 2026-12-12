@@ -80,6 +80,8 @@ export interface CapaProducto extends CapaBase {
   sombra: boolean;
   /** Para una foto con fondo: esquinas redondeadas y un borde de la marca. */
   marco: string | null;
+  /** Una escena con IA: la imagen llena la caja de borde a borde, sin marco ni sombra. */
+  relleno?: boolean;
 }
 
 export interface CapaLogo extends CapaBase {
@@ -650,13 +652,48 @@ export interface Sugerencia {
  * columna, uno ancho a lo largo de una banda, y uno parejo en vitrina. Si la
  * imagen todavía tiene su fondo, primero va el diseño que la usa completa.
  */
-export function sugerirDisenos(forma: FormaDelProducto, formato: FormatoDeFlyer, datos: DatosDelFlyer, opciones: { conFondo: boolean }): Sugerencia[] {
+/** Cuánto tapa como máximo el color de la marca a una escena con IA en la plantilla Foto. */
+const VELOS_SOBRE_LA_ESCENA: Record<string, number> = { 'Velo de la marca': 0.6, 'Franja de arriba': 0.45 };
+
+/**
+ * Una escena con IA es una imagen terminada, con su propio ambiente: va de
+ * borde a borde, sin marco ni sombra, y en la plantilla Foto el color de la
+ * marca la tapa menos para que se luzca.
+ */
+export function conEscena(diseno: DisenoDeFlyer): DisenoDeFlyer {
+  return {
+    ...diseno,
+    capas: diseno.capas.map((capa) => {
+      if (capa.tipo === 'producto') return { ...capa, marco: null, sombra: false, relleno: true };
+      const tope = capa.tipo === 'forma' && diseno.plantilla === 'foto' ? VELOS_SOBRE_LA_ESCENA[capa.nombre] : undefined;
+      return tope === undefined || capa.tipo !== 'forma' ? capa : { ...capa, opacidad: Math.min(capa.opacidad, tope) };
+    }),
+  };
+}
+
+/** De vuelta a una foto: el producto deja de llenar su caja. */
+export function sinEscena(capa: CapaProducto): CapaProducto {
+  const { relleno: _relleno, ...resto } = capa;
+  return resto;
+}
+
+const MOTIVOS_CON_ESCENA: Record<(typeof PLANTILLAS_DE_FLYER)[number], string> = {
+  foto: 'Tu escena con IA va de borde a borde, con tu marca encima.',
+  vitrina: 'Tu escena al centro, grande y sin marco.',
+  columna: 'Tu escena a un lado y los datos al otro, sin marco.',
+  banda: 'Tu escena a lo ancho y el precio en la franja, sin marco.',
+  limpio: 'Una opción sobria, con tu escena sin marco.',
+};
+
+export function sugerirDisenos(forma: FormaDelProducto, formato: FormatoDeFlyer, datos: DatosDelFlyer, opciones: { conFondo: boolean; escena?: boolean }): Sugerencia[] {
   const orden: Record<FormaDelProducto, (typeof PLANTILLAS_DE_FLYER)[number][]> = {
     vertical: ['columna', 'vitrina', 'limpio'],
     horizontal: ['banda', 'vitrina', 'limpio'],
     cuadrado: ['vitrina', 'limpio', 'columna'],
   };
-  const lista = opciones.conFondo ? ['foto' as const, ...orden[forma].filter((p) => p !== 'limpio').slice(0, 1), 'limpio' as const] : orden[forma];
+  const lista = opciones.escena
+    ? ['foto' as const, ...orden[forma].filter((p) => p !== 'limpio').slice(0, 2)]
+    : opciones.conFondo ? ['foto' as const, ...orden[forma].filter((p) => p !== 'limpio').slice(0, 1), 'limpio' as const] : orden[forma];
   const motivos: Record<(typeof PLANTILLAS_DE_FLYER)[number], string> = {
     columna: 'Tu producto es alto: a un lado luce entero y deja espacio para los datos.',
     banda: 'Tu producto es ancho: a lo largo se ve grande y el precio va en la franja.',
@@ -665,7 +702,12 @@ export function sugerirDisenos(forma: FormaDelProducto, formato: FormatoDeFlyer,
     limpio: 'Una opción sobria, con el producto enmarcado.',
   };
   return lista.map((plantilla) => ({
-    plantilla, nombre: PLANTILLA[plantilla].nombre, motivo: motivos[plantilla], diseno: armarDiseno(plantilla, formato, datos, { conFondo: opciones.conFondo }),
+    plantilla,
+    nombre: PLANTILLA[plantilla].nombre,
+    motivo: opciones.escena ? MOTIVOS_CON_ESCENA[plantilla] : motivos[plantilla],
+    diseno: opciones.escena
+      ? conEscena(armarDiseno(plantilla, formato, datos, { conFondo: true }))
+      : armarDiseno(plantilla, formato, datos, { conFondo: opciones.conFondo }),
   }));
 }
 

@@ -7,7 +7,7 @@ import { idDePanel, idDePestana, Pestanas, type Pestana } from '../componentes/P
 import { Girando } from '../componentes/ui.tsx';
 import { useTipografias } from '../plantillas/Marca.tsx';
 import { CabeceraDeMarca, FranjaDePaleta } from '../plantillas/Fichas.tsx';
-import { conFotosDeLaMarca, SITUACION_VACIA, type EtiquetaDeProducto, type NegocioGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
+import { conFotosDeLaMarca, SITUACION_VACIA, type EtiquetaDeProducto, type NegocioGuardado, type ProductoGuardado, type ProductoNuevo, type Servicio, type Situacion } from '../servicio/tipos.ts';
 import { Catalogo } from './Catalogo.tsx';
 import { Imagenes } from './Imagenes.tsx';
 import { VistaMarca } from './VistaMarca.tsx';
@@ -88,15 +88,18 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   // El orden y las etiquetas (precio e insignia) que el dueño cambia en el catálogo.
   const [orden, setOrden] = useState<string[] | null>(null);
   const [etiquetas, setEtiquetas] = useState<Record<string, EtiquetaDeProducto>>({});
+  // Los productos que el dueño registró desde el catálogo en esta visita.
+  const [agregados, setAgregados] = useState<ProductoGuardado[]>([]);
   const negocio = useMemo(() => {
     const posicion = new Map((orden ?? []).map((id, i) => [id, i]));
-    const todos = [...guardado.productos, ...(guardado.retirados ?? [])]
+    const conocidos = [...guardado.productos, ...(guardado.retirados ?? [])];
+    const todos = [...conocidos, ...agregados.filter((a) => !conocidos.some((p) => p.id === a.id))]
       .map((p, i) => ({ p: etiquetas[p.id] ? { ...p, ...etiquetas[p.id] } : p, i }))
       .sort((x, y) => (posicion.get(x.p.id) ?? 1000 + x.i) - (posicion.get(y.p.id) ?? 1000 + y.i))
       .map(({ p }) => p);
     const activos = { ...guardado, productos: todos.filter((p) => !retirados.has(p.id)) };
     return { ...conFotosDeLaMarca(activos, situacion), retirados: todos.filter((p) => retirados.has(p.id)), logo_url: logoUrl, redes };
-  }, [guardado, situacion, logoUrl, redes, retirados, orden, etiquetas]);
+  }, [guardado, situacion, logoUrl, redes, retirados, orden, etiquetas, agregados]);
   async function cambiarEstadoDeProducto(productoId: string, estado: 'activo' | 'retirado') {
     await servicio.cambiarEstadoDeProducto(negocio.id, productoId, estado);
     setRetirados((antes) => {
@@ -105,6 +108,12 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       else despues.delete(productoId);
       return despues;
     });
+  }
+  async function agregarProducto(nuevo: ProductoNuevo) {
+    const producto = await servicio.agregarProducto(negocio.id, nuevo);
+    setAgregados((antes) => [...antes, producto]);
+    // Un orden guardado antes no lo conoce: va al final.
+    setOrden((antes) => (antes ? [...antes, producto.id] : antes));
   }
   async function ordenarProductos(ids: string[]) {
     await servicio.ordenarProductos(negocio.id, ids);
@@ -150,6 +159,16 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       const destino = window.location.hash;
       if (destino === '#catalogo' || destino.startsWith('#ficha-')) setElegida('catalogo');
       if (destino === '#catalogo') history.replaceState(null, '', window.location.pathname + window.location.search);
+      // Descargas lleva a la edición por capas, que está en Imágenes.
+      if (destino === '#edicion-por-capas') {
+        setElegida('imagenes');
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const editor = document.getElementById('edicion-por-capas');
+          editor?.scrollIntoView({ block: 'start' });
+          editor?.focus({ preventScroll: true });
+        }));
+      }
     };
     window.addEventListener('hashchange', alCambiarDireccion);
     return () => window.removeEventListener('hashchange', alCambiarDireccion);
@@ -225,14 +244,14 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
 
         {conCatalogo && (
           <div {...panel('catalogo')} className="space-y-4 outline-none">
-            {aprobada && (etapa === 'estructura' || etapa === 'fichas') && (
+            {aprobada && (etapa === 'estructura' || etapa === 'fichas') && situacion.ejecucion?.estado === 'activa' && agregados.length === 0 && (
               <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-2xl bg-emerald-50 px-4 py-3 text-sm text-emerald-950 ring-1 ring-emerald-200">
                 <span aria-hidden="true" className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[0.7rem] text-white">✓</span>
                 <span className="font-semibold">Tu marca quedó aprobada.</span>
                 <span>Ahora ordenamos tus productos en secciones y escribimos sus fichas.</span>
               </p>
             )}
-            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} />
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} />
           </div>
         )}
 

@@ -12,6 +12,7 @@ import {
   quedanEscenas,
   TOPE_DE_BUSQUEDAS_DE_FOTOS,
   TOPE_DE_ESCENAS,
+  type DisponibilidadDeNiveles,
   type ImagenEncontrada,
   type NivelDeDetalle,
   type ResultadoDeFoto,
@@ -19,6 +20,7 @@ import {
 import type { EscenaConUrl } from '../servicio/tipos.ts';
 import { guardarIdea, leerIdea } from './ideaGuardada.ts';
 import { Aviso, Boton } from './ui.tsx';
+import { ElegirNivel } from './NivelDeDetalle.tsx';
 
 type Modo = 'buscar' | 'ia';
 
@@ -29,7 +31,7 @@ type Modo = 'buscar' | 'ia';
  * (Tavily) y crear con IA (Gemini) se cobran: cada botón dice cuánto cuesta.
  */
 export function AdjuntarImagen({
-  productoId, nombre, consultaInicial, encontradas, busquedasHechas, escenas, nivel, abierto, alCambiarAbierto,
+  productoId, nombre, consultaInicial, encontradas, busquedasHechas, escenas, nivel, disponibles, abierto, alCambiarAbierto,
   alBuscar, alUsar, alSubir, alCrearConIa, alUsarConIa,
 }: {
   productoId: string;
@@ -40,13 +42,15 @@ export function AdjuntarImagen({
   busquedasHechas: number;
   /** Las imágenes con IA del producto (comparten el tope de las escenas). */
   escenas: EscenaConUrl[];
+  /** El último nivel que usó: viene elegido en el formulario. */
   nivel: NivelDeDetalle;
+  disponibles?: DisponibilidadDeNiveles | null;
   abierto: boolean;
   alCambiarAbierto: (abierto: boolean) => void;
   alBuscar: (consulta: string) => Promise<void>;
   alUsar: (imagenId: string) => Promise<ResultadoDeFoto>;
   alSubir: (archivo: File) => Promise<ResultadoDeFoto>;
-  alCrearConIa: (idea?: string) => Promise<void>;
+  alCrearConIa: (idea: string | undefined, nivel: NivelDeDetalle) => Promise<void>;
   alUsarConIa: (escenaId: string) => Promise<ResultadoDeFoto>;
 }) {
   const id = useId();
@@ -54,13 +58,14 @@ export function AdjuntarImagen({
   const [modo, setModo] = useState<Modo | null>(null);
   const [consulta, setConsulta] = useState(consultaInicial);
   const [idea, setIdeaEnPantalla] = useState(() => leerIdea(productoId, escenas));
+  const [elegido, setElegido] = useState<NivelDeDetalle>(nivel);
   const [ocupado, setOcupado] = useState<'buscar' | 'usar' | 'subir' | 'crear' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [listo, setListo] = useState<string | null>(null);
   const quedan = quedanBusquedas(busquedasHechas);
   const costoDeBusqueda = montoEnDolares(costoDeTavily(CREDITOS_POR_BUSQUEDA));
   const quedanConIa = quedanEscenas(escenas);
-  const costoConIa = montoEnDolares(NIVELES[nivel].escenas.usdPorImagen);
+  const costoConIa = montoEnDolares(NIVELES[elegido].escenas.usdPorImagen);
   const creadas = escenas.filter((e) => e.estado === 'lista' && e.url);
   const fallida = [...escenas].reverse().find((e) => e.estado === 'fallida');
 
@@ -217,7 +222,7 @@ export function AdjuntarImagen({
                 <form
                   className="space-y-2"
                   aria-label={`Crear una imagen de ${nombre} con IA`}
-                  onSubmit={(e) => { e.preventDefault(); void hacer('crear', () => alCrearConIa(idea.trim() || undefined)); }}
+                  onSubmit={(e) => { e.preventDefault(); void hacer('crear', () => alCrearConIa(idea.trim() || undefined, elegido)); }}
                 >
                   <label className="etiqueta" htmlFor={`${id}-idea`}>
                     ¿Cómo la imaginas? <span className="font-normal text-stone-500">(opcional)</span>
@@ -244,8 +249,9 @@ export function AdjuntarImagen({
                       </button>
                     )}
                   </div>
+                  <ElegirNivel valor={elegido} alCambiar={setElegido} disponibles={disponibles} deshabilitado={ocupado !== null} />
                   <p className="text-xs text-stone-500">
-                    Se crea con el nombre del producto y el estilo de tu marca, y se marca como imagen ilustrativa. Cuesta {costoConIa}, que Google cobra a tu cuenta. Quedan {quedanConIa} de {TOPE_DE_ESCENAS}.
+                    Se crea con el nombre del producto y el estilo de tu marca, y se marca como imagen ilustrativa. Quedan {quedanConIa} de {TOPE_DE_ESCENAS}.
                   </p>
                   <Boton type="submit" tamano="sm" disabled={ocupado !== null}>Crear imagen por {costoConIa}</Boton>
                 </form>

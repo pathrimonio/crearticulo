@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA } from './tipos.ts';
+import { leerProductoNuevo } from './productoNuevo.ts';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -386,6 +387,29 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { error } = await db.from('productos').update({ estado }).eq('id', productoId).eq('negocio_id', negocioId);
       if (error) throw new Error(estado === 'retirado' ? 'No pudimos quitar el producto. Intenta de nuevo.' : 'No pudimos volver a agregar el producto. Intenta de nuevo.');
     },
+    async agregarProducto(negocioId, nuevo) {
+      const datos = leerProductoNuevo(nuevo);
+      const { data: ultimo } = await db.from('productos').select('orden').eq('negocio_id', negocioId)
+        .order('orden', { ascending: false }).limit(1).maybeSingle();
+      const { data: producto, error } = await db.from('productos').insert({
+        negocio_id: negocioId, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null,
+        notas_dueno: datos.notas_dueno ?? null, orden: (ultimo?.orden ?? -1) + 1, es_comercial: false,
+      }).select('id').single();
+      if (error) throw new Error('No pudimos guardar el producto. Intenta de nuevo.');
+      let fotoUrl: string | null = null;
+      if (nuevo.foto) {
+        // La foto se guarda antes de avisar al coordinador, para que el Diseñador la use.
+        const ruta = `${negocioId}/${producto.id}/${crypto.randomUUID()}.${extension(nuevo.foto.name)}`;
+        const subida = await db.storage.from(BUCKET).upload(ruta, nuevo.foto, { contentType: nuevo.foto.type || undefined });
+        if (subida.error) throw new Error('Guardamos el producto, pero no pudimos subir la foto. Súbela desde Imágenes.');
+        const { error: e2 } = await db.from('fotos').insert({ producto_id: producto.id, tipo: 'original', ruta });
+        if (e2) throw new Error('Guardamos el producto, pero no pudimos guardar la foto. Súbela desde Imágenes.');
+        fotoUrl = await firmar(ruta);
+      }
+      await coordinador({ accion: 'agregar_producto', negocio_id: negocioId, producto_id: producto.id, categoria_id: nuevo.categoria_id ?? null });
+      for (const refrescar of refrescos) refrescar();
+      return { id: producto.id, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null, foto_url: fotoUrl, es_comercial: false, marca_modelo: null, insignia: null };
+    },
     async ordenarProductos(negocioId, productoIds) {
       const resultados = await Promise.all(productoIds.map((id, orden) =>
         db.from('productos').update({ orden }).eq('id', id).eq('negocio_id', negocioId)));
@@ -465,6 +489,13 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       if (!cambio) {
         const { recorte: _quitado, ...resto } = actual;
         composicion = resto;
+      } else if (cambio.restaurar) {
+        // Solo un recorte de este mismo producto, guardado en la carpeta del negocio.
+        const recorte = Recorte.safeParse(cambio.restaurar);
+        if (!recorte.success || !recorte.data.ruta.startsWith(`${negocioId}/${fila.producto_id}/recorte-`)) {
+          throw new Error('No pudimos volver a ese recorte. Recarga la página e intenta de nuevo.');
+        }
+        composicion = { ...actual, recorte: recorte.data };
       } else {
         let ruta = actual.recorte?.ruta;
         let metodo = actual.recorte?.metodo ?? 'modelo';
@@ -517,10 +548,6 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     async reanudar(negocioId) {
       await coordinador({ accion: 'reanudar', negocio_id: negocioId });
     },
-    async cambiarNivel(negocioId, nivel) {
-      const { error } = await db.from('negocios').update({ nivel_detalle: nivel }).eq('id', negocioId);
-      if (error) throw new Error('No pudimos guardar el nivel de detalle. Intenta de nuevo.');
-    },
     async modelosDisponibles() {
       try {
         const { disponibles } = await escenasFn<{ disponibles: DisponibilidadDeNiveles }>({ accion: 'modelos' });
@@ -560,9 +587,14 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const r = data as Partial<RespuestaDeInspiracion>;
       return { inspiraciones: leerInspiraciones(r.inspiraciones), guardadas: Boolean(r.guardadas), costo_usd: Number(r.costo_usd ?? 0), restantes: Number(r.restantes ?? 0) };
     },
-    async generarEscena(negocioId, productoId, idea) {
+    async generarEscena(negocioId, productoId, idea, nivel) {
       try {
-        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}) });
+        if (nivel) {
+          // Queda como el último usado; la función también lo recibe en el pedido.
+          const { error } = await db.from('negocios').update({ nivel_detalle: nivel }).eq('id', negocioId);
+          if (error) throw new Error('No pudimos guardar el nivel de detalle. Intenta de nuevo.');
+        }
+        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}), ...(nivel ? { nivel } : {}) });
       } finally {
         // La escena lista o fallida se ve al volver a leer.
         for (const refrescar of refrescos) refrescar();

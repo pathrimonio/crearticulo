@@ -5,6 +5,7 @@ import {
   ErrorDeTransicion,
   fichasEditables,
   motivoDeEspera,
+  puedeAgregarProductos,
   puedeArrancarDespuesDeMarca,
   transicion,
   versionSiguiente,
@@ -291,5 +292,66 @@ describe('US-CRE-21: el Buscador trabaja junto al Taxónomo', () => {
     const { estado } = recorrer([...enEstructura, { tipo: 'paso_listo', agente: 'taxonomo' }]);
     const tarde = transicion(estado, { tipo: 'paso_listo', agente: 'buscador', pendientes: 0 });
     expect(tarde).toEqual({ estado, acciones: [] });
+  });
+});
+
+describe('Productos agregados por el dueño', () => {
+  const fichas: EstadoCoordinador = { etapa: 'fichas', estado: 'espera_dueno', rechazos_marca: 0 };
+  const agregado: Evento = { tipo: 'producto_agregado', producto_id: 'p9', categoria_id: 'c1' };
+
+  it('en la revisión de fichas, el Redactor escribe la ficha nueva y la revisión espera', () => {
+    const t = transicion(fichas, agregado);
+    expect(t.estado).toEqual({ ...fichas, estado: 'activa' });
+    expect(t.acciones).toEqual([{ tipo: 'encolar_producto', agente: 'redactor', producto_id: 'p9', categoria_id: 'c1' }]);
+    const lista = transicion(t.estado, { tipo: 'paso_listo', agente: 'redactor', pendientes: 0, producto_id: 'p9' });
+    expect(lista.estado).toEqual(fichas);
+    expect(lista.acciones).toEqual([{ tipo: 'esperar_dueno', motivo: 'revisar_fichas' }]);
+  });
+
+  it('sin sección elegida, el paso no lleva categoría', () => {
+    const t = transicion(fichas, { tipo: 'producto_agregado', producto_id: 'p9' });
+    expect(t.acciones).toEqual([{ tipo: 'encolar_producto', agente: 'redactor', producto_id: 'p9' }]);
+  });
+
+  it('con las imágenes empezadas, después de la ficha viene su pieza', () => {
+    for (const actual of [
+      { etapa: 'imagenes', estado: 'activa', rechazos_marca: 0 },
+      { etapa: 'revision_imagenes', estado: 'espera_dueno', rechazos_marca: 0 },
+    ] as EstadoCoordinador[]) {
+      const t = transicion(actual, agregado);
+      expect(t.estado).toEqual(actual);
+      const lista = transicion(actual, { tipo: 'paso_listo', agente: 'redactor', pendientes: 0, producto_id: 'p9' });
+      expect(lista.estado).toEqual(actual);
+      expect(lista.acciones).toEqual([{ tipo: 'encolar_producto', agente: 'disenador', producto_id: 'p9' }]);
+    }
+  });
+
+  it('con el catálogo armado, vuelve a la revisión de imágenes', () => {
+    const terminada: EstadoCoordinador = { etapa: 'terminada', estado: 'completada', rechazos_marca: 0 };
+    const t = transicion(terminada, agregado);
+    expect(t.estado).toEqual({ etapa: 'revision_imagenes', estado: 'espera_dueno', rechazos_marca: 0 });
+    expect(t.acciones[0]).toMatchObject({ tipo: 'encolar_producto', agente: 'redactor' });
+  });
+
+  it('si la ficha nueva falla en la revisión, se reintenta sin detener nada', () => {
+    const revision: EstadoCoordinador = { etapa: 'revision_imagenes', estado: 'espera_dueno', rechazos_marca: 0 };
+    const t = transicion(revision, { tipo: 'paso_fallo', agente: 'redactor', producto_id: 'p9', intentos: 1, max_intentos: 3 });
+    expect(t).toEqual({ estado: revision, acciones: [{ tipo: 'reintentar', agente: 'redactor', producto_id: 'p9' }] });
+    expect(transicion(revision, { tipo: 'paso_fallo', agente: 'redactor', producto_id: 'p9', intentos: 3, max_intentos: 3 }))
+      .toEqual({ estado: revision, acciones: [] });
+  });
+
+  it('no se agrega antes de las fichas, mientras se arma el catálogo ni si algo falló', () => {
+    for (const actual of [
+      { etapa: 'estructura', estado: 'activa', rechazos_marca: 0 },
+      { etapa: 'exportacion', estado: 'activa', rechazos_marca: 0 },
+      { etapa: 'imagenes', estado: 'fallida', rechazos_marca: 0 },
+      { etapa: 'terminada', estado: 'cancelada', rechazos_marca: 0 },
+    ] as EstadoCoordinador[]) {
+      expect(puedeAgregarProductos(actual)).toBe(false);
+      expect(() => transicion(actual, agregado)).toThrow(ErrorDeTransicion);
+    }
+    expect(() => transicion({ etapa: 'exportacion', estado: 'activa', rechazos_marca: 0 }, agregado)).toThrow(/se está armando/);
+    expect(puedeAgregarProductos(null)).toBe(false);
   });
 });

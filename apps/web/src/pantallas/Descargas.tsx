@@ -1,4 +1,4 @@
-import { Aviso, BarraDeAvance, Boton } from '../componentes/ui.tsx';
+import { Aviso, BarraDeAvance, Boton, clasesDeBoton } from '../componentes/ui.tsx';
 import { useEffect, useMemo, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
 import {
@@ -27,8 +27,6 @@ import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
 import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/formatos.ts';
 import type { NegocioGuardado, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
-import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
-import { MEDIDA_DE_FLYER, NOMBRE_DE_USO } from '../flyer/diseno.ts';
 import { ExportarParaRedes } from './ExportarParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
 import { RevisionDelCatalogo } from './Revision.tsx';
@@ -352,31 +350,14 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         direccionDelNegocio={negocio.redes?.direccion}
       />
 
-      <EditorDeFlyer
-        negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
-        marca={aprobada}
-        productos={productos.map((p): ProductoDelFlyer => {
-          const guardado = productoDe(p.id);
-          const pieza = piezas.find((x) => x.producto_id === p.id);
-          return {
-            id: p.id, nombre: p.nombre, precio: p.precio, caracteristicas: p.caracteristicas,
-            fotoUrl: guardado?.foto_url ?? null, ilustrativa: guardado?.foto_ilustrativa,
-            recorteUrl: pieza?.composicion.recorte ? pieza.recorte_url ?? null : null,
-            escenaUrl: pieza?.escena_url ?? null,
-            fondoDeMarca: pieza?.composicion.recorte?.fondo ?? null,
-            categoria: p.seccion || null,
-          };
-        })}
-        metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
-        ocupado={ocupado}
-        alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
-        alPedirMaquetas={() => servicio.maquetasDelRubro(negocio.id)}
-        alPedirInspiracion={(buscar) => servicio.inspiracionDeInternet(negocio.id, buscar)}
-        alGuardarMaqueta={(receta) => void servicio.guardarMaqueta(negocio.id, receta).catch(() => undefined)}
-        alDescargar={(p, formato, armar, uso) => void descargar(`${uso}-${p.id}-${formato}`, 'jpg',
-          nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} ${NOMBRE_DE_USO[uso]} ${MEDIDA_DE_FLYER[formato].nombre}`),
-          async () => ({ bytes: await armar(), sinFoto: 0 }))}
-      />
+      {/* El editor por capas vive en Imágenes: aquí solo se llega a él, para no tener dos editores iguales. */}
+      <div className="flex flex-col gap-3 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+        <div>
+          <h3 className="text-lg font-semibold">Flyers, perfiles y fichas a tu gusto</h3>
+          <p className="text-sm text-stone-600">Edítalos capa por capa en Imágenes y descárgalos desde ahí.</p>
+        </div>
+        <a href="#edicion-por-capas" className={clasesDeBoton('secundario', 'md', 'shrink-0')}>Ir a la edición por capas</a>
+      </div>
 
       <PlanDeDifusion
         catalogo={exportable}

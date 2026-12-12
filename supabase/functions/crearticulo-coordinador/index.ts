@@ -20,6 +20,8 @@ import {
   piezasPorDecidir,
   piezasVigentes,
   PropuestaMarca,
+  PRODUCTOS_MAXIMOS,
+  puedeAgregarProductos,
   puedeExportar,
   TIPOS_DE_EXPORTACION,
   transicion,
@@ -45,6 +47,13 @@ const Pedido = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('editar_ficha'), negocio_id: z.string().uuid(), producto_id: z.string().uuid(), ficha: FichaContenido }),
   z.object({ accion: z.literal('mover_producto'), negocio_id: z.string().uuid(), producto_id: z.string().uuid(), categoria_id: z.string().uuid() }),
   z.object({ accion: z.literal('fichas_revisadas'), negocio_id: z.string().uuid() }),
+  /** El dueño registró un producto nuevo (ya guardado con sus fotos): sigue el camino de los demás. */
+  z.object({
+    accion: z.literal('agregar_producto'),
+    negocio_id: z.string().uuid(),
+    producto_id: z.string().uuid(),
+    categoria_id: z.string().uuid().nullable().optional(),
+  }),
   // US-CRE-21: el dueño decide si usa una foto de la marca encontrada en internet.
   z.object({
     accion: z.literal('decidir_imagen'),
@@ -112,6 +121,45 @@ async function nuevaVersionDeFicha(
   return json({ ficha: nueva });
 }
 
+/** Un producto que el dueño registró después: el Redactor escribe su ficha y sigue el camino de los demás. */
+async function agregarProducto(
+  db: ReturnType<typeof supabaseServicio>,
+  negocioId: string,
+  productoId: string,
+  categoriaId: string | null,
+): Promise<Response> {
+  const ejecucion = await ultimaEjecucion(db, negocioId);
+  if (!puedeAgregarProductos(ejecucion)) {
+    return error(ejecucion?.etapa === 'exportacion'
+      ? 'Tu catálogo se está armando. Agrega el producto cuando termine.'
+      : 'Todavía no se pueden agregar productos al catálogo', 409);
+  }
+  const { data: producto, error: e1 } = await db.from('productos').select('id, estado')
+    .eq('id', productoId).eq('negocio_id', negocioId).maybeSingle();
+  if (e1) throw e1;
+  if (!producto || producto.estado !== 'activo') return error('No encontré ese producto', 404);
+  const { count: activos, error: e2 } = await db.from('productos').select('id', { count: 'exact', head: true })
+    .eq('negocio_id', negocioId).eq('estado', 'activo');
+  if (e2) throw e2;
+  if ((activos ?? 0) > PRODUCTOS_MAXIMOS) return error(`Por ahora el catálogo admite hasta ${PRODUCTOS_MAXIMOS} productos o servicios`, 409);
+  const { count: fichas, error: e3 } = await db.from('fichas').select('id', { count: 'exact', head: true }).eq('producto_id', productoId);
+  if (e3) throw e3;
+  if ((fichas ?? 0) > 0) return error('Ese producto ya tiene ficha', 409);
+  // Si ya hay un paso del Redactor para este producto, no se encola otro.
+  const { count: enCurso, error: e4 } = await db.from('pasos_agente').select('id', { count: 'exact', head: true })
+    .eq('ejecucion_id', ejecucion!.id).eq('agente', 'redactor').eq('producto_id', productoId).neq('estado', 'listo');
+  if (e4) throw e4;
+  if ((enCurso ?? 0) > 0) return json({ estado: ejecucion, ya_en_curso: true });
+  if (categoriaId) {
+    const { data: categoria } = await db.from('categorias').select('id')
+      .eq('id', categoriaId).eq('negocio_id', negocioId).maybeSingle();
+    if (!categoria) return error('No encontré esa sección', 404);
+  }
+  return json({
+    estado: await aplicarEvento(db, negocioId, { tipo: 'producto_agregado', producto_id: productoId, categoria_id: categoriaId }),
+  });
+}
+
 interface FilaPieza {
   id: string;
   producto_id: string | null;
@@ -132,10 +180,13 @@ async function piezasDelNegocio(db: ReturnType<typeof supabaseServicio>, negocio
   return piezasVigentes((data ?? []) as FilaPieza[]);
 }
 
-/** Pasos del Diseñador que todavía se están haciendo: el dueño pidió rehacer una pieza. */
+/**
+ * Pasos que todavía se están haciendo en la revisión: una pieza que el dueño
+ * pidió rehacer, o la ficha y la pieza de un producto que agregó.
+ */
 async function piezasRehaciendose(db: ReturnType<typeof supabaseServicio>, ejecucionId: string): Promise<number> {
   const { count, error: e } = await db.from('pasos_agente').select('id', { count: 'exact', head: true })
-    .eq('ejecucion_id', ejecucionId).eq('agente', 'disenador').in('estado', ['en_cola', 'trabajando']);
+    .eq('ejecucion_id', ejecucionId).in('agente', ['disenador', 'redactor']).in('estado', ['en_cola', 'trabajando']);
   if (e) throw e;
   return count ?? 0;
 }
@@ -398,6 +449,9 @@ Deno.serve(async (req) => {
 
       case 'fichas_revisadas':
         return json({ estado: await aplicarEvento(db, negocio.id, { tipo: 'fichas_revisadas' }) });
+
+      case 'agregar_producto':
+        return await agregarProducto(db, negocio.id, pedido.producto_id, pedido.categoria_id ?? null);
 
       case 'decidir_pieza':
         return await decidirPieza(db, usuario, negocio.id, pedido);

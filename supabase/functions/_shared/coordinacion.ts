@@ -101,7 +101,10 @@ async function ejecutarAccion(db: SupabaseClient<any, any, any>, ejecucion: Fila
           ejecucion_id: ejecucion.id,
           agente: accion.agente,
           producto_id: accion.producto_id,
-          entrada: accion.feedback ? { feedback: accion.feedback } : {},
+          entrada: {
+            ...(accion.feedback ? { feedback: accion.feedback } : {}),
+            ...(accion.categoria_id ? { categoria_id: accion.categoria_id } : {}),
+          },
         })
         .select('id')
         .single();

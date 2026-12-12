@@ -163,15 +163,18 @@ export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, ma
         </span>
       )}
       <div className="relative flex w-full flex-row items-center gap-4 pb-7 pt-7 sm:items-end sm:gap-8 sm:pb-10 sm:pt-12 px-4 sm:px-6 lg:px-10 2xl:px-14">
-        <Monograma
-          nombre={nombre}
-          logoUrl={logoUrl}
-          alElegirLogo={alSubirLogo ? (logo) => void elegirLogo(logo) : undefined}
-          subiendo={subiendo}
-          tamano={`h-16 w-16 text-2xl sm:h-24 sm:w-24 sm:text-4xl ${estilo === 'tecnico' ? '!rounded-none' : estilo === 'cercano' ? '!rounded-3xl' : ''}`}
-        />
+        {/* El rubro va debajo del logo, centrado; el nombre y la frase, a su derecha. */}
+        <div className="flex shrink-0 flex-col items-center gap-2">
+          <Monograma
+            nombre={nombre}
+            logoUrl={logoUrl}
+            alElegirLogo={alSubirLogo ? (logo) => void elegirLogo(logo) : undefined}
+            subiendo={subiendo}
+            tamano={`h-16 w-16 text-2xl sm:h-24 sm:w-24 sm:text-4xl ${estilo === 'tecnico' ? '!rounded-none' : estilo === 'cercano' ? '!rounded-3xl' : ''}`}
+          />
+          <p className="max-w-[7rem] break-words pl-[0.3em] text-center text-xs font-semibold uppercase tracking-[0.3em] opacity-80 sm:max-w-[9rem]">{rubro}</p>
+        </div>
         <div className="min-w-0 space-y-1 sm:space-y-2">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] opacity-80">{rubro}</p>
           <h1
             className={`break-words font-bold leading-[1.02] ${estilo === 'tecnico' ? 'text-2xl uppercase tracking-wide sm:text-5xl' : 'text-3xl sm:text-6xl'}`}
             style={{ fontFamily: v('fuente-titulos') }}

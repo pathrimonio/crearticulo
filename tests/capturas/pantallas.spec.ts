@@ -378,7 +378,9 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await page.getByLabel('Dirección del local', { exact: true }).fill('Calle Mercaderes 210, Arequipa');
     await page.getByRole('button', { name: 'Guardar contactos' }).click();
 
-    const editor = page.getByRole('region', { name: 'Editor de flyers' });
+    await page.getByRole('link', { name: 'Ir a la edición por capas' }).click();
+    const editor = page.getByRole('region', { name: 'Edición por capas' });
+    await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Flyer/ }).click();
     await editor.getByRole('button', { name: 'Poner otra vez los datos del negocio' }).click();
     await editor.scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);

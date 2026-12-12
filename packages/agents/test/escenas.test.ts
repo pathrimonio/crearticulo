@@ -73,4 +73,11 @@ describe('Instrucciones de la escena', () => {
     expect(texto).not.toMatch(/imagen adjunta/);
     expect(instruccionesDeEscena(transporte)).toMatch(/imagen adjunta como referencia exacta/);
   });
+  it('pide una escena a sangre, integrada en su ambiente y sin marco blanco', () => {
+    const texto = instruccionesDeEscena({ ...transporte, anteriores: 0 });
+    expect(texto).toContain('de borde a borde');
+    expect(texto).toContain('sin marcos');
+    expect(texto).toContain('ni un fondo blanco');
+    expect(texto).not.toContain('deja el fondo limpio');
+  });
 });

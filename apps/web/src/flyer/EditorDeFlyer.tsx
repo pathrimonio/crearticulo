@@ -3,6 +3,8 @@ import { FONDOS_DE_RECORTE, NOMBRE_DE_FONDO, type InspiracionWeb, type Propuesta
 import { disenoDeRecorte } from '@crearticulo/templates';
 import { recortarProducto, type AvanceDelRecorte, type MetodoDeRecorte } from '../recorte/recortar.ts';
 import { Aviso, BarraDeAvance, Boton } from '../componentes/ui.tsx';
+import { BarraDeHistorial } from '../componentes/BarraDeHistorial.tsx';
+import { useAtajosDeHistorial } from '../componentes/historial.ts';
 import {
   FORMATOS_DE_FLYER,
   MEDIDA_DE_FLYER,
@@ -14,6 +16,7 @@ import {
   cambiarCapa,
   cambiarFormato,
   claveDeFlyer,
+  conEscena,
   coloresDelFlyer,
   coloresParaElegir,
   DETALLE_DE_USO,
@@ -27,6 +30,7 @@ import {
   NOMBRE_DE_USO,
   quitarCapa,
   reordenarCapa,
+  sinEscena,
   sugerirDisenos,
   ponerDatos,
   TAMANO_MAXIMO_DE_TEXTO,
@@ -104,7 +108,7 @@ const PASO = 20;
  * sus datos, y deja cambiar textos, tamaños, colores y fuentes. La varita
  * propone diseños según la forma del producto. Todo se dibuja en el navegador.
  */
-export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocupado, alDescargar, alLeerReferencia, alPedirMaquetas, alPedirInspiracion, alGuardarMaqueta, usoInicial = 'flyer', titulo, etiqueta = 'Editor de flyers' }: {
+export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocupado, alDescargar, alLeerReferencia, alPedirMaquetas, alPedirInspiracion, alGuardarMaqueta, usoInicial = 'flyer', titulo, etiqueta = 'Editor de flyers', productoElegido }: {
   negocio: NegocioDelFlyer;
   marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>;
   productos: ProductoDelFlyer[];
@@ -121,6 +125,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   alGuardarMaqueta?: (receta: Receta) => void;
   /** Para qué sale al abrir: la imagen de perfil, un flyer o la ficha del catálogo. */
   usoInicial?: Uso;
+  /** El producto que se eligió fuera del editor (la tira de Imágenes). Con esto, el editor no muestra su propia lista de productos. */
+  productoElegido?: string;
   titulo?: string;
   /** Nombre de la sección para lectores de pantalla (hay un editor en imágenes y otro en descargas). */
   etiqueta?: string;
@@ -136,7 +142,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     }
   });
   const logoUrl = logoPropio ?? negocio.logoUrl ?? null;
-  const [productoId, setProductoId] = useState(productos[0]?.id ?? '');
+  const [productoPropio, setProductoId] = useState(productos[0]?.id ?? '');
+  const productoId = productoElegido ?? productoPropio;
   const producto = productos.find((p) => p.id === productoId) ?? productos[0];
   const [origen, setOrigen] = useState<Origen>('foto');
   const [sinFondo, setSinFondo] = useState(false);
@@ -154,6 +161,9 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     setDisenoGuardado(d);
   }, []);
   const [historial, setHistorial] = useState<DisenoDeFlyer[]>([]);
+  /** Lo que se deshizo, para rehacerlo. Un cambio nuevo lo borra. */
+  const [futuro, setFuturo] = useState<DisenoDeFlyer[]>([]);
+  const contenedor = useRef<HTMLElement | null>(null);
   const [seleccion, setSeleccion] = useState<string | null>(null);
   const [sugerencias, setSugerencias] = useState<{ forma: FormaDelProducto; lista: Sugerencia[] } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -216,6 +226,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (!producto) return;
     setSeleccion(null);
     setHistorial([]);
+    setFuturo([]);
     setSugerencias(null);
     setError(null);
     setSubida(null);
@@ -268,8 +279,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (diseno || disenoActual.current || !datos || (urlDelProducto && !imagenes.producto)) return;
     const conFondo = !(sinFondo && recorteDisponible);
     const inicial = uso === 'flyer'
-      ? sugerirDisenos(formaActual(), 'post', datos, { conFondo })[0]!.diseno
-      : disenoDelUso(uso, datos, { conFondo, fondoDeMarca: fondoInicial });
+      ? sugerirDisenos(formaActual(), 'post', datos, { conFondo, escena: origen === 'escena' })[0]!.diseno
+      : conLaImagen(disenoDelUso(uso, datos, { conFondo, fondoDeMarca: fondoInicial }));
     if (producto) duenoDelDiseno.current.set(inicial, duenoActual);
     setDiseno(inicial);
   }, [diseno, datos, imagenes.producto, urlDelProducto]);
@@ -349,16 +360,56 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (dueno) duenoDelDiseno.current.set(nuevo, dueno);
     disenoActual.current = nuevo;
     setDiseno(nuevo);
-    if (conHistorial) setHistorial((h) => [...h.slice(-29), actual]);
+    if (conHistorial) {
+      setHistorial((h) => [...h.slice(-29), actual]);
+      setFuturo([]);
+    }
   }, []);
 
   function deshacer() {
     const anterior = historial[historial.length - 1];
-    if (!anterior) return;
+    const actual = disenoActual.current;
+    if (!anterior || !actual) return;
     disenoActual.current = anterior;
     setDiseno(anterior);
     setHistorial(historial.slice(0, -1));
+    setFuturo((f) => [...f, actual]);
   }
+
+  function rehacer() {
+    const siguiente = futuro[futuro.length - 1];
+    const actual = disenoActual.current;
+    if (!siguiente || !actual) return;
+    disenoActual.current = siguiente;
+    setDiseno(siguiente);
+    setFuturo(futuro.slice(0, -1));
+    setHistorial((h) => [...h.slice(-29), actual]);
+  }
+
+  useAtajosDeHistorial(contenedor, { deshacer, rehacer });
+  // Suprimir o Retroceso elimina la capa elegida, como en Canva.
+  const eliminarConTecla = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    let activo = false;
+    const marcar = (e: Event) => {
+      activo = Boolean(contenedor.current && e.target instanceof Node && contenedor.current.contains(e.target));
+    };
+    const teclear = (e: KeyboardEvent) => {
+      if (!activo || e.defaultPrevented || (e.key !== 'Delete' && e.key !== 'Backspace')) return;
+      const objetivo = e.target as HTMLElement | null;
+      if (objetivo && (objetivo.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(objetivo.tagName))) return;
+      e.preventDefault();
+      eliminarConTecla.current();
+    };
+    document.addEventListener('pointerdown', marcar, true);
+    document.addEventListener('focusin', marcar, true);
+    window.addEventListener('keydown', teclear);
+    return () => {
+      document.removeEventListener('pointerdown', marcar, true);
+      document.removeEventListener('focusin', marcar, true);
+      window.removeEventListener('keydown', teclear);
+    };
+  }, []);
 
   if (!producto || !datos) return null;
   const { ancho: W, alto: H } = MEDIDA_DE_FLYER[diseno?.formato ?? 'post'];
@@ -377,6 +428,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     const elegida = diseno.capas.find((c) => c.id === id);
     if (!id || !elegida || elegida.tipo === 'fondo') return;
     setHistorial((h) => [...h.slice(-29), disenoActual.current ?? diseno]);
+    setFuturo([]);
     arrastre.current = { id, x: p.x, y: p.y, modo: 'mover', ancho: cajas.current[id]?.ancho ?? 1 };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -386,6 +438,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     if (!diseno || !seleccion) return;
     const p = aFlyer(e);
     setHistorial((h) => [...h.slice(-29), disenoActual.current ?? diseno]);
+    setFuturo([]);
     arrastre.current = { id: seleccion, x: p.x, y: p.y, modo: 'tamano', ancho: Math.max(20, cajas.current[seleccion]?.ancho ?? 100) };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
@@ -420,7 +473,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   /** Arma el flyer con la composición de una referencia y la marca del negocio. */
   function usarReceta(receta: Receta, mensaje: string, conNotas: boolean) {
     const { diseno: nuevo, notas } = disenoDesdeReceta(receta, diseno?.formato ?? 'post', datos!, { conFondo: !(sinFondo && recorteDisponible) });
-    aplicar(() => nuevo);
+    aplicar(() => conLaImagen(nuevo));
     setSugerencias(null);
     setSeleccion(null);
     setAviso([mensaje, ...(conNotas ? notas : [])].join(' '));
@@ -451,7 +504,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
 
   function abrirVarita() {
     const forma = formaActual();
-    setSugerencias({ forma, lista: sugerirDisenos(forma, diseno?.formato ?? 'post', datos!, { conFondo: !(sinFondo && recorteDisponible) }) });
+    setSugerencias({ forma, lista: sugerirDisenos(forma, diseno?.formato ?? 'post', datos!, { conFondo: !(sinFondo && recorteDisponible), escena: origen === 'escena' }) });
   }
 
   async function quitarFondo() {
@@ -476,9 +529,12 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     setSinFondo(valor);
     aplicar((d) => ({
       ...d,
-      capas: d.capas.map((c) => (c.tipo === 'producto' ? { ...c, marco: valor ? null : colores.fondo, sombra: valor } : c)),
+      capas: d.capas.map((c) => (c.tipo === 'producto' ? { ...sinEscena(c), marco: valor ? null : colores.fondo, sombra: valor } : c)),
     }));
   }
+
+  /** Con la escena con IA elegida, la imagen va de borde a borde y sin marco. */
+  const conLaImagen = (d: DisenoDeFlyer, o: Origen = origen) => (o === 'escena' ? conEscena(d) : d);
 
   function subirImagen(e: ChangeEvent<HTMLInputElement>) {
     const archivo = e.target.files?.[0];
@@ -494,7 +550,20 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   }
 
   function elegirOrigen(o: Origen) {
+    if (o === origen) return;
     setOrigen(o);
+    if (o === 'escena') {
+      // La escena ya trae su ambiente: en un flyer va de borde a borde (plantilla
+      // Foto); en el perfil y la ficha llena el espacio de la imagen. Sin marco blanco.
+      setSinFondo(false);
+      const sinAviso = datos ? { ...datos, producto: { ...datos.producto, ilustrativa: false } } : null;
+      aplicar((d) => (uso === 'flyer' && sinAviso
+        ? conEscena(armarDiseno('foto', d.formato, sinAviso, { conFondo: true }))
+        : conEscena(d)));
+      setSeleccion(null);
+      if (uso === 'flyer') setAviso('Pusimos tu escena de borde a borde. Si preferías el diseño anterior, toca Deshacer.');
+      return;
+    }
     const tieneRecorte = o === 'foto' && Boolean(producto?.recorteUrl);
     ponerSinFondo(tieneRecorte);
   }
@@ -502,8 +571,17 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   /** Al rearmar, el perfil y la ficha conservan el fondo de marca que tienen. */
   const opcionesDe = (d: DisenoDeFlyer) => ({ conFondo: !(sinFondo && recorteDisponible), fondoDeMarca: fondoDeMarcaDe(d) ?? fondoInicial });
 
+  /** El diseño elegido tal como venía, sin los cambios del dueño. Se puede deshacer. */
+  function volverAlOriginal() {
+    aplicar((d) => {
+      const original = conLaImagen(armarDiseno(d.plantilla, d.formato, datos!, opcionesDe(d)));
+      return JSON.stringify(original) === JSON.stringify(d) ? d : original;
+    });
+    setSeleccion(null);
+  }
+
   function refrescarDatos() {
-    aplicar((d) => ponerDatos(d, datos!, opcionesDe(d)));
+    aplicar((d) => conLaImagen(ponerDatos(d, datos!, opcionesDe(d))));
     setAviso('Pusimos otra vez el nombre, el precio y los contactos de tu negocio en los textos.');
   }
 
@@ -517,6 +595,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     setSeleccion(null);
     setSugerencias(null);
     setHistorial([]);
+    setFuturo([]);
     setDiseno(null);
     setUso(nuevo);
   }
@@ -556,8 +635,19 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   }
   const marcoSeleccion = capa && capa.tipo !== 'fondo' ? cajasVisibles[capa.id] : null;
 
+  /** Quita la capa elegida (nunca el fondo). Se puede deshacer. */
+  function eliminarSeleccion() {
+    if (!capa || capa.tipo === 'fondo') return;
+    const id = capa.id;
+    arrastre.current = null;
+    aplicar((d) => quitarCapa(d, id));
+    setSeleccion(null);
+  }
+
+  eliminarConTecla.current = eliminarSeleccion;
+
   return (
-    <section aria-label={etiqueta} className="space-y-4 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
+    <section ref={contenedor} aria-label={etiqueta} className="space-y-4 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
       <div>
         <h3 className="text-lg font-semibold">{titulo ?? 'Diseña un flyer'}</h3>
         <p className="text-sm text-stone-600">
@@ -581,9 +671,16 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
         {/* La vista del flyer, arriba en el celular. */}
         <div className="space-y-3 lg:order-2">
+          <BarraDeHistorial
+            nombre={producto.nombre}
+            puedeDeshacer={historial.length > 0}
+            puedeRehacer={futuro.length > 0}
+            alDeshacer={deshacer}
+            alRehacer={rehacer}
+            original={{ disponible: Boolean(diseno), alVolver: volverAlOriginal }}
+          />
           <div className="flex flex-wrap items-center gap-2">
             {uso === 'flyer' && <Boton tamano="sm" onClick={abrirVarita} icono={<span aria-hidden="true">✦</span>}>Varita: sugerir diseños</Boton>}
-            <Boton tamano="sm" variante="secundario" disabled={historial.length === 0} onClick={deshacer} icono={<span aria-hidden="true">↶</span>}>Deshacer</Boton>
             <Boton tamano="sm" variante="secundario" disabled={!diseno} onClick={() => {
               const nuevo = agregarTexto(diseno!, datos);
               aplicar(() => nuevo.diseno);
@@ -638,6 +735,28 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
                   />
                 </div>
               )}
+              {marcoSeleccion && capa && (
+                // La papelera flota sobre la capa elegida, o debajo si la capa está muy arriba.
+                <button
+                  type="button"
+                  aria-label={`Eliminar ${capa.nombre}`}
+                  title="Eliminar (Suprimir)"
+                  aria-keyshortcuts="Delete Backspace"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={eliminarSeleccion}
+                  className="absolute z-10 inline-flex h-11 w-11 -translate-x-full items-center justify-center rounded-full bg-white text-red-700 shadow-md ring-1 ring-black/10 hover:bg-red-50 sm:h-9 sm:w-9"
+                  style={{
+                    left: `${((marcoSeleccion.x + marcoSeleccion.ancho) / W) * 100}%`,
+                    top: marcoSeleccion.y > H * 0.12
+                      ? `calc(${(marcoSeleccion.y / H) * 100}% - 3.25rem)`
+                      : `calc(${((marcoSeleccion.y + marcoSeleccion.alto) / H) * 100}% + 0.75rem)`,
+                  }}
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                  </svg>
+                </button>
+              )}
               {!diseno && <p className="absolute inset-0 flex items-center justify-center text-sm text-stone-500">Armando tu flyer…</p>}
             </div>
           </div>
@@ -657,12 +776,14 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
         </div>
 
         <div className="space-y-4 lg:order-1">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="etiqueta">Producto o servicio
-              <select className="campo" value={producto.id} onChange={(e) => setProductoId(e.target.value)}>
-                {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-              </select>
-            </label>
+          <div className={`grid gap-3 ${productoElegido === undefined ? 'sm:grid-cols-2' : ''}`}>
+            {productoElegido === undefined && (
+              <label className="etiqueta">Producto o servicio
+                <select className="campo" value={producto.id} onChange={(e) => setProductoId(e.target.value)}>
+                  {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+                </select>
+              </label>
+            )}
             <label className="etiqueta">Medida
               <select className="campo" value={formato} onChange={(e) => aplicar((d) => cambiarFormato(d, e.target.value as FormatoDeFlyer))}>
                 {FORMATOS_DE_FLYER.map((f) => <option key={f} value={f}>{MEDIDA_DE_FLYER[f].nombre} ({MEDIDA_DE_FLYER[f].detalle})</option>)}
@@ -672,7 +793,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
 
           <fieldset className="space-y-2 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
             <legend className="sr-only">Imagen del producto</legend>
-            <p className="text-sm font-semibold">Imagen del producto</p>
+            <p aria-hidden="true" className="text-sm font-semibold">Imagen del producto</p>
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="De dónde sale la imagen">
               {origenes.map((o) => (
                 <button key={o} type="button" role="radio" aria-checked={origen === o}
@@ -721,6 +842,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
             formato={formato}
             datos={datos}
             conFondo={!(sinFondo && recorteDisponible)}
+            escena={origen === 'escena'}
             recursos={recursos}
             puedeSubir={Boolean(alLeerReferencia)}
             leyendo={leyendo}
@@ -758,10 +880,6 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
 
           <div className="flex flex-wrap gap-2">
             <Boton tamano="sm" variante="fantasma" onClick={refrescarDatos}>Poner otra vez los datos del negocio</Boton>
-            <Boton tamano="sm" variante="fantasma" disabled={!diseno} onClick={() => {
-              aplicar((d) => armarDiseno(d.plantilla, d.formato, datos, opcionesDe(d)));
-              setSeleccion(null);
-            }}>Volver al diseño {diseno ? PLANTILLA[diseno.plantilla].nombre : ''}</Boton>
           </div>
           {!negocio.contacto.direccion && (
             <p className="text-xs text-stone-500">¿Quieres tu dirección en el flyer? Agrégala en “Tus contactos en las piezas”.</p>
@@ -820,11 +938,13 @@ const formatoDeDolares = (usd: number) => `US$ ${usd.toLocaleString('es-PE', { m
  * letra): el diseño se arma con la marca y los datos de este negocio. Subir un
  * flyer propio queda como opción, al final.
  */
-function ReferenciasDeDiseno({ familia, formato, datos, conFondo, recursos, maquetas, internet, puedeBuscar, puedeSubir, leyendo, referenciaSubida, alElegir, alBuscar, alSubir }: {
+function ReferenciasDeDiseno({ familia, formato, datos, conFondo, escena, recursos, maquetas, internet, puedeBuscar, puedeSubir, leyendo, referenciaSubida, alElegir, alBuscar, alSubir }: {
   familia: ReturnType<typeof familiaDelRubro>;
   formato: FormatoDeFlyer;
   datos: DatosDelFlyer;
   conFondo: boolean;
+  /** La imagen es una escena con IA: va sin marco. */
+  escena: boolean;
   recursos: RecursosDelFlyer;
   maquetas: { receta: Receta; negocios: number }[];
   internet: EstadoDeInternet;
@@ -836,7 +956,10 @@ function ReferenciasDeDiseno({ familia, formato, datos, conFondo, recursos, maqu
   alBuscar: () => void;
   alSubir: (e: ChangeEvent<HTMLInputElement>) => void;
 }) {
-  const vista = useCallback((receta: Receta, nombre: string, motivo: string) => ({ nombre, motivo, diseno: disenoDesdeReceta(receta, formato, datos, { conFondo }).diseno }), [formato, datos, conFondo]);
+  const vista = useCallback((receta: Receta, nombre: string, motivo: string) => {
+    const { diseno } = disenoDesdeReceta(receta, formato, datos, { conFondo });
+    return { nombre, motivo, diseno: escena ? conEscena(diseno) : diseno };
+  }, [formato, datos, conFondo, escena]);
   const propias = useMemo(() => referenciasDelRubro(familia).map((r) => ({ id: r.id, receta: r.receta, alUsar: `la referencia ${r.nombre}`, vista: vista(r.receta, r.nombre, r.detalle) })), [familia, vista]);
   const delRubro = useMemo(() => maquetas.slice(0, 4).map((m, i) => ({
     id: `rubro-${i}`, receta: m.receta, alUsar: 'una maqueta de tu rubro',

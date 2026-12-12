@@ -12,6 +12,7 @@ import {
   armarDiseno,
   cambiarCapa,
   cambiarFormato,
+  conEscena,
   escalarCapa,
   formaDelProducto,
   fuentesParaElegir,
@@ -20,6 +21,7 @@ import {
   ponerDatos,
   quitarCapa,
   reordenarCapa,
+  sinEscena,
   sugerirDisenos,
   tamanoDeTitulo,
   textosDeLosDatos,
@@ -242,5 +244,28 @@ describe('para qué sale el diseño', () => {
     const conLogo = asegurarLogo(sinLogo, datos);
     expect(conLogo.capas.filter((c) => c.tipo === 'logo' && c.visible)).toHaveLength(1);
     expect(asegurarLogo(conLogo, datos).capas.filter((c) => c.tipo === 'logo')).toHaveLength(1);
+  });
+});
+
+describe('Escena con IA como imagen del producto', () => {
+  it('con fondo, la foto va enmarcada; la escena llena su caja sin marco ni sombra', () => {
+    const enmarcado = armarDiseno('vitrina', 'post', datos, { conFondo: true });
+    const producto = enmarcado.capas.find((c) => c.tipo === 'producto')!;
+    expect(producto).toMatchObject({ marco: '#FFFFFF' });
+    const escena = conEscena(enmarcado).capas.find((c) => c.tipo === 'producto')!;
+    expect(escena).toMatchObject({ marco: null, sombra: false, relleno: true });
+    expect(sinEscena(escena as typeof producto & { tipo: 'producto' })).not.toHaveProperty('relleno');
+  });
+
+  it('la varita propone primero la escena de borde a borde, con el color de la marca más suave', () => {
+    const [primera, ...resto] = sugerirDisenos('cuadrado', 'post', datos, { conFondo: true, escena: true });
+    expect(primera!.plantilla).toBe('foto');
+    expect(primera!.motivo).toContain('borde a borde');
+    const velo = primera!.diseno.capas.find((c) => c.tipo === 'forma' && c.nombre === 'Velo de la marca');
+    expect(velo).toMatchObject({ opacidad: 0.6 });
+    expect(resto.map((s) => s.plantilla)).not.toContain('limpio');
+    for (const s of resto) {
+      expect(s.diseno.capas.find((c) => c.tipo === 'producto')).toMatchObject({ marco: null, relleno: true });
+    }
   });
 });

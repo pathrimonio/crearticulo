@@ -1,6 +1,6 @@
 import type { Acceso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
 
 /** La estructura de un flyer, sin la descripción del modelo. */
 export type MaquetaDeFlyer = InspiracionWeb['receta'];
@@ -20,6 +20,18 @@ export interface ProductoGuardado {
   insignia?: string | null;
 }
 
+/** Un producto o servicio que el dueño registra desde el catálogo. */
+export interface ProductoNuevo {
+  tipo: 'producto' | 'servicio';
+  nombre: string;
+  precio: number | null;
+  /** Qué es, cómo es, qué incluye: ayuda al Redactor. */
+  notas_dueno?: string;
+  /** La sección del catálogo donde va; sin ella, queda en "Sin sección". */
+  categoria_id?: string | null;
+  foto?: File | null;
+}
+
 /** Lo que el dueño cambia en la etiqueta de un producto en el catálogo (el nombre va por la ficha). */
 export interface EtiquetaDeProducto {
   precio: number | null;
@@ -37,7 +49,7 @@ export interface NegocioGuardado {
   moneda: string;
   /** El logo que el dueño subió al iniciar, con una dirección para verlo. Sin logo, la marca usa sus iniciales. */
   logo_url?: string | null;
-  /** Qué modelos de Gemini usan sus fichas y escenas. Sin dato: el nivel de siempre. */
+  /** El último nivel de detalle que usó para generar imágenes. Sin dato: el de siempre. */
   nivel_detalle?: NivelDeDetalle;
   /** US-CRE-15: WhatsApp, Instagram, TikTok, Facebook y web, como los dejó el dueño. Van en las piezas y en el PDF. */
   redes?: RedesSociales | null;
@@ -84,9 +96,13 @@ export type EscenaConUrl = EscenaGuardada & { url: string | null };
 /**
  * Recortar el producto de una pieza, cambiarle el fondo de marca, moverlo o
  * cambiarle el tamaño, o quitar el recorte (null). Sin posición se conserva la
- * que tenía; un recorte nuevo empieza centrado.
+ * que tenía; un recorte nuevo empieza centrado. Con restaurar se vuelve a un
+ * recorte que la pieza ya tuvo, al deshacer o rehacer un cambio.
  */
-export type CambioDeRecorte = { png?: Blob; metodo?: 'modelo' | 'rapido'; fondo: FondoDeRecorte; posicion?: PosicionDeRecorte } | null;
+export type CambioDeRecorte =
+  | { png?: Blob; metodo?: 'modelo' | 'rapido'; fondo: FondoDeRecorte; posicion?: PosicionDeRecorte; restaurar?: never }
+  | { restaurar: Recorte }
+  | null;
 
 /** Todo lo que la pantalla del dueño necesita para mostrar el avance, la marca y el catálogo. */
 export interface Situacion {
@@ -159,6 +175,12 @@ export interface Servicio extends Acceso {
   guardarRedes(negocioId: string, redes: RedesSociales): Promise<RedesSociales>;
   /** US-CRE-17: quita un producto del catálogo ('retirado') o lo vuelve a agregar ('activo'). No borra su ficha ni sus imágenes. */
   cambiarEstadoDeProducto(negocioId: string, productoId: string, estado: 'activo' | 'retirado'): Promise<void>;
+  /**
+   * Registra un producto o servicio nuevo desde el catálogo, con su foto si
+   * hay, y lo manda por el mismo camino que los demás: el Redactor escribe su
+   * ficha y el Diseñador prepara su imagen. Devuelve el producto guardado.
+   */
+  agregarProducto(negocioId: string, nuevo: ProductoNuevo): Promise<ProductoGuardado>;
   /** El orden de los productos en el catálogo, en las descargas y en el PDF: todos los ids, en el orden nuevo. */
   ordenarProductos(negocioId: string, productoIds: string[]): Promise<void>;
   /** Cambia el precio y la insignia de un producto. */
@@ -191,12 +213,11 @@ export interface Servicio extends Acceso {
   registrarExportacion(negocioId: string, tipo: TipoDeExportacion, archivo: string): Promise<ExportacionRegistrada>;
   /** Vuelve a lanzar los pasos que quedaron en cola (por ejemplo, tras un corte). */
   reanudar(negocioId: string): Promise<void>;
-  /** Cambia el nivel de detalle: vale para las fichas y escenas que se generen desde ahora. */
-  cambiarNivel(negocioId: string, nivel: NivelDeDetalle): Promise<void>;
-  /** Qué niveles se pueden usar con los modelos de la clave de Gemini. null: no se pudo saber. */
+  /** Qué niveles de imagen se pueden usar con los modelos de la clave de pago. null: no se pudo saber. */
   modelosDisponibles(): Promise<DisponibilidadDeNiveles | null>;
   /** Genera una escena con IA del producto (se cobra; tope de 3 por producto). */
-  generarEscena(negocioId: string, productoId: string, idea?: string): Promise<void>;
+  /** Genera una imagen con el nivel elegido en ese momento; ese nivel queda como el último usado. */
+  generarEscena(negocioId: string, productoId: string, idea?: string, nivel?: NivelDeDetalle): Promise<void>;
   /**
    * Lee el estilo de un flyer de referencia (Gemini con la clave gratuita) y
    * devuelve su receta: plantilla, fondo, posiciones, adornos y letras. La

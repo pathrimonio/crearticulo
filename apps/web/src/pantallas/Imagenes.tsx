@@ -1,6 +1,6 @@
-import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { NIVEL_POR_DEFECTO, NIVELES, type NivelDeDetalle } from '@crearticulo/agents';
-import type { Marca } from '@crearticulo/agents';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { NIVEL_POR_DEFECTO, type DisponibilidadDeNiveles, type NivelDeDetalle } from '@crearticulo/agents';
+import { mismaPosicionDeRecorte, type Marca, type Recorte } from '@crearticulo/agents';
 import { consultaDeFotos, ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
 import { ConMarca } from '../plantillas/Marca.tsx';
 import { PiezaProducto } from '../plantillas/PiezaProducto.tsx';
@@ -8,8 +8,10 @@ import type { CambioDeRecorte, EscenaConUrl, NegocioGuardado, PiezaGuardada, Pro
 import { RecorteDePieza, type VistaDeRecorte } from '../componentes/RecorteDePieza.tsx';
 import { EscenasDePieza } from '../componentes/EscenasDePieza.tsx';
 import { AdjuntarImagen } from '../componentes/AdjuntarImagen.tsx';
-import { ElegirNivel, useModelosDisponibles } from '../componentes/NivelDeDetalle.tsx';
+import { useModelosDisponibles } from '../componentes/NivelDeDetalle.tsx';
 import { Aviso, BarraDeAvance, Boton, Insignia } from '../componentes/ui.tsx';
+import { BarraDeHistorial } from '../componentes/BarraDeHistorial.tsx';
+import { anotar, deshacer, historialVacio, rehacer, useAtajosDeHistorial, type Historial } from '../componentes/historial.ts';
 import type { MetodoDeRecorte } from '../recorte/recortar.ts';
 import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
 import { MEDIDA_DE_FLYER, NOMBRE_DE_USO } from '../flyer/diseno.ts';
@@ -179,7 +181,22 @@ function PanelDeHerramientas({ nombre, herramientas, activa, alElegir, children 
  * estado y las decisiones debajo, y las herramientas (fondo, foto y escenas)
  * en el panel de al lado. En el celular el panel queda debajo del lienzo.
  */
-function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, alCrearEscena, alUsarEscena, fotoParaProducto }: {
+/** Lo que el dueño cambia de una imagen y se puede deshacer: el recorte con su fondo y la escena con IA. */
+interface EstadoDeImagen {
+  recorte: Recorte | null;
+  escenaId: string | null;
+}
+
+function estadoDeImagen(pieza: PiezaGuardada): EstadoDeImagen {
+  return { recorte: pieza.composicion.recorte ?? null, escenaId: pieza.composicion.escena?.id ?? null };
+}
+
+function mismoRecorte(a: Recorte | null, b: Recorte | null): boolean {
+  if (!a || !b) return a === b;
+  return a.ruta === b.ruta && a.fondo === b.fondo && a.metodo === b.metodo && mismaPosicionDeRecorte(a.posicion, b.posicion);
+}
+
+function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, disponibles, alCrearEscena, alUsarEscena, fotoParaProducto }: {
   pieza: PiezaGuardada | null;
   producto: ProductoGuardado;
   moneda: string;
@@ -191,7 +208,8 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
   alGuardarRecorte: (cambio: CambioDeRecorte) => Promise<void>;
   escenas: EscenaConUrl[];
   nivel: NivelDeDetalle;
-  alCrearEscena: (idea?: string) => Promise<void>;
+  disponibles: DisponibilidadDeNiveles | null;
+  alCrearEscena: (idea: string | undefined, nivel: NivelDeDetalle) => Promise<void>;
   alUsarEscena: (escenaId: string | null) => Promise<void>;
   /** Para un producto sin foto: "Adjuntar imagen" (subir, buscar en la web o crear con IA). */
   fotoParaProducto?: (control: { abierto: boolean; alCambiarAbierto: (abierto: boolean) => void }) => ReactNode;
@@ -203,6 +221,63 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [elegida, setElegida] = useState<Herramienta | null>(null);
+  // Los cambios guardados de esta imagen, para deshacerlos. Una imagen nueva (pedir otra) empieza sin historial.
+  const [cambios, setCambios] = useState<{ piezaId: string | null; historial: Historial<EstadoDeImagen> }>({ piezaId: null, historial: historialVacio() });
+  const historial = pieza && cambios.piezaId === pieza.id ? cambios.historial : historialVacio<EstadoDeImagen>();
+  const contenedor = useRef<HTMLElement | null>(null);
+
+  /** Guarda un cambio de la imagen y anota cómo estaba antes, para poder deshacerlo. */
+  async function conHistorial(accion: () => Promise<void>) {
+    if (!pieza) return;
+    const { id } = pieza;
+    const antes = estadoDeImagen(pieza);
+    await accion();
+    setCambios((c) => ({ piezaId: id, historial: anotar(c.piezaId === id ? c.historial : historialVacio<EstadoDeImagen>(), antes) }));
+  }
+
+  /** Lleva la imagen a un estado que ya tuvo: el recorte y la escena de ese momento. */
+  async function irA(destino: EstadoDeImagen) {
+    if (!pieza) return;
+    const actual = estadoDeImagen(pieza);
+    if (!mismoRecorte(actual.recorte, destino.recorte)) await alGuardarRecorte(destino.recorte ? { restaurar: destino.recorte } : null);
+    if (actual.escenaId !== destino.escenaId) await alUsarEscena(destino.escenaId);
+  }
+
+  async function moverEnHistorial(direccion: 'deshacer' | 'rehacer') {
+    if (!pieza || ocupado) return;
+    const paso = (direccion === 'deshacer' ? deshacer : rehacer)(historial, estadoDeImagen(pieza));
+    if (!paso) return;
+    const { id } = pieza;
+    setOcupado(true);
+    setError(null);
+    try {
+      await irA(paso.valor);
+      setCambios({ piezaId: id, historial: paso.historial });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function volverAlOriginal() {
+    if (!pieza || ocupado) return;
+    setOcupado(true);
+    setError(null);
+    try {
+      await conHistorial(() => irA({ recorte: null, escenaId: null }));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  // Mientras se prueba un fondo sin guardar, deshacer actúa sobre esos ajustes.
+  useAtajosDeHistorial(contenedor, {
+    deshacer: () => (vista ? vista.historial.deshacer() : void moverEnHistorial('deshacer')),
+    rehacer: () => (vista ? vista.historial.rehacer() : void moverEnHistorial('rehacer')),
+  });
 
   async function decidir(decision: DecisionDePieza, texto?: string) {
     setOcupado(true);
@@ -253,8 +328,19 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
   const activa: Herramienta | undefined = elegida && herramientas.includes(elegida) ? elegida : herramientas[0];
 
   return (
-    <article aria-label={producto.nombre} className="grid grid-cols-1 gap-4 text-stone-900 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
+    <article ref={contenedor} aria-label={producto.nombre} className="grid grid-cols-1 gap-4 text-stone-900 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
       <div className="min-w-0 space-y-3">
+        {!rehaciendo && (
+          <BarraDeHistorial
+            nombre={producto.nombre}
+            puedeDeshacer={vista ? vista.historial.puedeDeshacer : historial.pasado.length > 0}
+            puedeRehacer={vista ? vista.historial.puedeRehacer : historial.futuro.length > 0}
+            alDeshacer={() => (vista ? vista.historial.deshacer() : void moverEnHistorial('deshacer'))}
+            alRehacer={() => (vista ? vista.historial.rehacer() : void moverEnHistorial('rehacer'))}
+            original={{ disponible: !vista && Boolean(composicion.recorte || composicion.escena), alVolver: () => void volverAlOriginal() }}
+            ocupado={ocupado}
+          />
+        )}
         <div className={`${lienzo} ${pieza.aprobada === null && decidible ? 'ring-2 ring-amber-300' : ''}`} style={puntos}>
           <div className="w-full max-w-[34rem] overflow-hidden rounded-lg bg-white shadow-lg shadow-black/10 lg:max-w-[min(34rem,calc(100dvh-17rem))]">
             <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} alMoverRecorte={vista?.alMover} escenaUrl={vista ? null : pieza.escena_url} />
@@ -267,7 +353,9 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
             <Insignia tono={estado.tono}>{estado.texto}</Insignia>
           </div>
           <p className="text-sm text-stone-600">
-            <span className="font-medium">{ORIGEN[composicion.origen]}.</span> {composicion.motivo ?? composicion.nota}
+            {/* Sin foto, el motivo ya lo dice: no se repite. */}
+            {composicion.origen !== 'sin_foto' && <span className="font-medium">{ORIGEN[composicion.origen]}. </span>}
+            {composicion.motivo ?? composicion.nota}
           </p>
           {composicion.preferencias && (
             <p className="text-xs text-stone-500">{textoDePreferenciasUsadas(composicion.preferencias)}</p>
@@ -336,7 +424,7 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
               marca={marca}
               metodo={metodo}
               nombre={producto.nombre}
-              alGuardar={alGuardarRecorte}
+              alGuardar={(cambio) => conHistorial(() => alGuardarRecorte(cambio))}
               alVerPrevia={setVista}
             />
           )}
@@ -347,11 +435,12 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
                 nombre={producto.nombre}
                 escenas={escenas}
                 nivel={nivel}
+                disponibles={disponibles}
                 enUso={composicion.escena?.id ?? null}
                 sinFoto={!fotoUrl}
                 alAdjuntar={puedeAdjuntar ? () => { setAdjuntando(true); setElegida('foto'); } : undefined}
                 alCrear={alCrearEscena}
-                alUsar={alUsarEscena}
+                alUsar={(escenaId) => conHistorial(() => alUsarEscena(escenaId))}
               />
           )}
         </PanelDeHerramientas>
@@ -370,8 +459,6 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nivel, setNivel] = useState<NivelDeDetalle>(negocio.nivel_detalle ?? NIVEL_POR_DEFECTO);
-  const [eligiendoNivel, setEligiendoNivel] = useState(false);
-  const [errorDeNivel, setErrorDeNivel] = useState<string | null>(null);
   const [armando, setArmando] = useState<string | null>(null);
   const [errorDeDescarga, setErrorDeDescarga] = useState<string | null>(null);
   const disponibles = useModelosDisponibles(() => servicio.modelosDisponibles());
@@ -385,16 +472,10 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   const aprobada = situacion.marcas.find((m) => m.estado === 'aprobada');
   if (!aprobada || !ejecucion) return null;
 
-  async function cambiarNivel(nuevo: NivelDeDetalle) {
-    const antes = nivel;
-    setNivel(nuevo);
-    setErrorDeNivel(null);
-    try {
-      await servicio.cambiarNivel(negocio.id, nuevo);
-    } catch (e) {
-      setNivel(antes);
-      setErrorDeNivel((e as Error).message);
-    }
+  // El nivel se elige al generar cada imagen; queda elegido el último que usó.
+  async function generar(productoId: string, idea: string | undefined, nivelElegido: NivelDeDetalle) {
+    await servicio.generarEscena(negocio.id, productoId, idea, nivelElegido);
+    setNivel(nivelElegido);
   }
 
   const etapa = ETAPAS.indexOf(ejecucion.etapa);
@@ -464,22 +545,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
               className="text-emerald-600"
             />
           </div>
-          <div className="flex items-center justify-between gap-3 border-t border-stone-100 pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
-            <p className="text-sm">
-              <span className="font-semibold">Nivel de detalle: {NIVELES[nivel].nombre}.</span>
-              <span className="block text-xs text-stone-500">El modelo de IA de las escenas y las fichas nuevas.</span>
-            </p>
-            <Boton tamano="sm" variante="secundario" aria-expanded={eligiendoNivel} onClick={() => setEligiendoNivel((v) => !v)}>
-              {eligiendoNivel ? 'Listo' : 'Cambiar nivel'}
-            </Boton>
-          </div>
         </div>
-        {eligiendoNivel && (
-          <div className="rounded-2xl bg-white p-3 ring-1 ring-black/10 sm:p-4">
-            <ElegirNivel valor={nivel} alCambiar={(n) => void cambiarNivel(n)} disponibles={disponibles} />
-          </div>
-        )}
-        {errorDeNivel && <Aviso tono="error" role="alert">{errorDeNivel}</Aviso>}
       </header>
 
       {revisadas && (
@@ -505,7 +571,8 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
               alGuardarRecorte={(cambio) => servicio.guardarRecorte(negocio.id, piezaDe(producto.id)!.id, cambio)}
               escenas={situacion.escenas?.[producto.id] ?? []}
               nivel={nivel}
-              alCrearEscena={(idea) => servicio.generarEscena(negocio.id, producto.id, idea)}
+              alCrearEscena={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}
+              disponibles={disponibles}
               alUsarEscena={(escenaId) => servicio.usarEscena(negocio.id, piezaDe(producto.id)!.id, escenaId)}
               fotoParaProducto={(enRevision || revisadas) && ejecucion.estado !== 'cancelada' ? ({ abierto, alCambiarAbierto }) => (
                 <AdjuntarImagen
@@ -516,12 +583,13 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
                   busquedasHechas={situacion.busquedas_de_fotos?.[producto.id] ?? 0}
                   escenas={situacion.escenas?.[producto.id] ?? []}
                   nivel={nivel}
+                  disponibles={disponibles}
                   abierto={abierto}
                   alCambiarAbierto={alCambiarAbierto}
                   alBuscar={async (consulta) => { await servicio.buscarFotos(negocio.id, producto.id, consulta); }}
                   alUsar={(imagenId) => servicio.usarFotoEncontrada(negocio.id, imagenId)}
                   alSubir={(archivo) => servicio.subirFotoDeProducto(negocio.id, producto.id, archivo)}
-                  alCrearConIa={(idea) => servicio.generarEscena(negocio.id, producto.id, idea)}
+                  alCrearConIa={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}
                   alUsarConIa={(escenaId) => servicio.usarEscenaComoFoto(negocio.id, escenaId)}
                 />
               ) : undefined}
@@ -533,12 +601,13 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       {espera && (
         <div className="sticky bottom-3 z-10 flex flex-col gap-2 rounded-2xl bg-stone-900 p-3 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:p-4">
           <div className="min-w-0">
-            <p className="sr-only font-semibold sm:not-sr-only">Las imágenes están listas para que las revises.</p>
-            <p className="text-sm text-stone-200 sm:text-stone-300">
-              {porDecidir > 0
-                ? `Falta decidir ${porDecidir} ${porDecidir === 1 ? 'imagen' : 'imágenes'}${enCamino > 0 ? `, y estamos preparando ${enCamino} que pediste cambiar` : ''}.`
-                : 'Ya decidiste todas. Con eso armamos tu catálogo.'}
+            {/* Cuántas faltan ya lo dice el avance de arriba; aquí solo lo que toca hacer. */}
+            <p className="text-sm font-semibold sm:text-base">
+              {porDecidir > 0 ? 'Las imágenes están listas para que las revises.' : 'Ya decidiste todas: arma tu catálogo.'}
             </p>
+            {enCamino > 0 && (
+              <p className="text-sm text-stone-300">Estamos preparando {enCamino} que pediste cambiar.</p>
+            )}
             {error && <p role="alert" className="text-sm text-red-200">{error}</p>}
           </div>
           <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-2 sm:flex">
@@ -555,10 +624,12 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       )}
 
       {paraEditar.length > 0 && (
+        <div id="edicion-por-capas" tabIndex={-1} className="scroll-mt-4 outline-none">
         <EditorDeFlyer
           titulo="Edición por capas"
           etiqueta="Edición por capas"
           usoInicial="perfil"
+          productoElegido={producto?.id}
           negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
           marca={aprobada}
           productos={paraEditar}
@@ -578,6 +649,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
               .finally(() => setArmando(null));
           }}
         />
+        </div>
       )}
       {errorDeDescarga && <Aviso tono="error" role="alert">{errorDeDescarga}</Aviso>}
     </section>
