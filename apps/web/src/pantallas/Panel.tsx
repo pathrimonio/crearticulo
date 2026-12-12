@@ -304,6 +304,15 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     setElegida(seccion);
     setCambiarAbierto(true);
   };
+  // "Editar ficha" en el catálogo lleva al editor de Imágenes, en "Ficha del catálogo", con el formulario debajo de la ficha.
+  const [pedidoDeFicha, setPedidoDeFicha] = useState<{ productoId: string; vez: number } | null>(null);
+  const editarFichaEnEditor = (productoId: string) => {
+    elegir('imagenes');
+    setPedidoDeFicha((anterior) => ({ productoId, vez: (anterior?.vez ?? 0) + 1 }));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById('edicion-por-capas')?.scrollIntoView({ block: 'start' });
+    }));
+  };
   const terminado = situacion.ejecucion?.etapa === 'terminada' && situacion.ejecucion.estado === 'completada';
   const panel = (seccion: Seccion) => ({
     role: 'tabpanel',
@@ -355,7 +364,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         {terminado && conCatalogo && (
           // Apenas termina el equipo, el dueño ve su catálogo armado justo debajo, antes de llevárselo.
           <div id="catalogo-terminado" className="animate-revelar scroll-mt-4">
-            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} />
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} alEditarFichaEnEditor={conImagenes ? editarFichaEnEditor : undefined} />
           </div>
         )}
 
@@ -432,14 +441,14 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
                 </Boton>
               </div>
             ) : (
-              <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} />
+              <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} alEditarFichaEnEditor={conImagenes ? editarFichaEnEditor : undefined} />
             )}
           </div>
         )}
 
         {conImagenes && (
           <div {...panel('imagenes')}>
-            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} alEditarEtiqueta={editarEtiqueta} />
+            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} alEditarEtiqueta={editarEtiqueta} pedidoDeFicha={pedidoDeFicha} />
           </div>
         )}
 

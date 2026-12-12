@@ -47,7 +47,7 @@ export function Entrega({
   negocio, exportable, productos, categorias, ocupado, Pie,
   entregas, alCambiarEntregas, estilo,
   alDescargarPdf, alDescargarImagenes, alDescargarExcel, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
-  alAgregarProducto, alEditarEtiqueta, buscarFotosParaNuevo,
+  alAgregarProducto, alEditarEtiqueta, buscarFotosParaNuevo, crearSeccion,
 }: {
   negocio: NegocioGuardado;
   exportable: CatalogoExportable;
@@ -70,6 +70,8 @@ export function Entrega({
   alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<string | void>;
   /** Busca la foto de un producto nuevo con su nombre y su descripción. */
   buscarFotosParaNuevo?: (busqueda: BusquedaDeFotoNueva) => Promise<ResultadoDeFotosParaNuevo>;
+  /** Crea una sección nueva al agregar un producto ("Otra…"). */
+  crearSeccion?: (nombre: string) => Promise<CategoriaGuardada>;
   alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
 }) {
   const hoy = useMemo(() => new Date(), []);
@@ -207,6 +209,7 @@ export function Entrega({
               }}
               alCerrar={() => setAbierto(null)}
               buscarFotos={buscarFotosParaNuevo}
+              crearSeccion={crearSeccion}
             />
           </div>
         )}
