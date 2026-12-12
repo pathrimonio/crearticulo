@@ -101,6 +101,24 @@
         }
       },
       {
+        "name": "propose_brand",
+        "description": "Catálogo Crearticulo: el panel propone él mismo la marca con los colores de las fotos de los productos que ya tiene y una letra según el rubro. No hace falta leer el catálogo. Con slogan y tone opcionales. Queda pendiente hasta que la persona la apruebe en el panel.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "tone": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "slogan": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        }
+      },
+      {
         "name": "set_layout",
         "description": "Catálogo Crearticulo: elige cuántos productos van en cada página del catálogo: 2, 3 o 4.",
         "kind": "write",

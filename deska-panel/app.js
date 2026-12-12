@@ -1,5 +1,6 @@
 import { ChangeError, applyChange, formatPrice, normalize, productStatus, readCatalog, readPhotos, stageOf, LIMITS } from './state.js'
 import { buildCatalogHtml, buildCsv, buildWhatsApp, escapeHtml, slug, textOn } from './catalog.js'
+import { countColors, proposeBrand } from './brand.js'
 
 const $ = (id) => document.getElementById(id)
 
@@ -85,6 +86,28 @@ async function keepPhoto(blob) {
   return kept.id
 }
 
+// La marca que el panel propone solo, con los colores de las fotos de los productos.
+async function brandFromPhotos(input = {}) {
+  const counts = new Map()
+  for (const p of state.products.filter((x) => x.photo).slice(0, 12)) {
+    try {
+      const blob = await deska.files.get(p.photo)
+      if (!blob) continue
+      const bmp = await createImageBitmap(blob)
+      const canvas =
+        typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(48, 48) : Object.assign(document.createElement('canvas'), { width: 48, height: 48 })
+      const ctx = canvas.getContext('2d')
+      ctx.drawImage(bmp, 0, 0, 48, 48)
+      countColors(ctx.getImageData(0, 0, 48, 48).data, counts)
+    } catch {
+      // Una foto que no se puede leer no frena la propuesta.
+    }
+  }
+  const brand = proposeBrand(counts, state.business, input.tone)
+  if (input.slogan) brand.slogan = input.slogan
+  return brand
+}
+
 // ---------- Acciones de los agentes ----------
 
 let markReady
@@ -98,6 +121,12 @@ async function answerAgent({ callId, action, input }) {
       result = readCatalog(await loadState())
     } else if (action === 'read_photos') {
       result = readPhotos(await loadState(), input || {})
+    } else if (action === 'propose_brand') {
+      await loadState()
+      if (!state.products.length) throw new ChangeError('invalid', 'sin productos')
+      const r = await change('set_brand', await brandFromPhotos(input || {}), 'agent')
+      result = { ok: true, revision: String(r.state.rev) }
+      afterAgentWrite('set_brand')
     } else {
       if (!AGENT_WRITES.has(action)) throw new ChangeError('invalid')
       const data = { ...(input || {}) }
@@ -152,27 +181,55 @@ function requestText(kind) {
   if (kind === 'folder') {
     return `Arma el catálogo de mi negocio en Crearticulo con las fotos de esta carpeta. Por cada foto llama a add_product con la foto, un nombre claro, un precio sugerido en soles y una descripción corta. Después llama a set_business con el nombre del negocio, a set_brand con colores, letra y frase según mis productos, y a prepare_catalog al terminar. ${how}`
   }
-  return `Arma mi catálogo en Crearticulo. Llama a read_photos para mirar cada producto; después, por cada uno, a update_product con un nombre claro, un precio sugerido en soles, una descripción corta y su categoría. Luego llama a set_brand con colores, letra y una frase que vayan con mis productos, y a prepare_catalog cuando todo esté completo.${name} ${how}`
+  const lines = state.products.map((p) => {
+    const missing = [p.photo ? null : 'foto', p.price == null ? 'precio' : null, p.description ? null : 'descripción'].filter(Boolean)
+    const price = p.price != null ? formatPrice(p.price, state.business.currency) : null
+    return `- ${p.name}${price ? `: ${price}` : ''}${missing.length ? ` (falta ${missing.join(', ')})` : ' (completo)'}`
+  })
+  const list = lines.length ? `\n\nMis productos ahora:\n${lines.join('\n')}\n\n` : ' '
+  return `Arma mi catálogo en Crearticulo.${name}${list}Por cada producto incompleto llama a update_product con su nombre actual y pon un nombre claro, un precio sugerido en soles, una descripción corta y su categoría; las fotos van adjuntas y read_photos las trae todas. Luego llama a set_brand con colores, letra y una frase que vayan con mis productos (o a propose_brand para que el panel tome los colores de las fotos), y a prepare_catalog cuando todo esté completo. ${how}`.slice(0, 8000)
+}
+
+// Fotos para adjuntar: primero las de los productos que faltan.
+function offerFiles() {
+  const order = [...state.products].sort((a, b) => Number(hasCard(a)) - Number(hasCard(b)))
+  return [...new Set(order.map((p) => p.photo).filter(Boolean))].slice(0, 6)
+}
+
+// Deja "Send to task" de Deska siempre listo con el catálogo de ahora. Se retira cuando no hay nada que pedir.
+let offeredRev = -1
+let offerTimer = null
+function syncOffer() {
+  if (deska.place !== 'panel' || !deska.agent?.offer || state.rev === offeredRev) return
+  clearTimeout(offerTimer)
+  offerTimer = setTimeout(async () => {
+    offeredRev = state.rev
+    const { stage } = stageOf(state)
+    const content = !state.products.length || stage === 'ready' ? {} : { text: requestText('catalog'), files: offerFiles() }
+    try {
+      await deska.agent.offer(content)
+    } catch (err) {
+      console.warn(`Send to task no se actualizó: ${err.code}`)
+    }
+  }, 800)
 }
 
 // Prende el botón de Deska para mandar el pedido a una tarea. Si no se puede, lo copia.
 async function askAgent(kind) {
-  const files = state.products
-    .map((p) => p.photo)
-    .filter(Boolean)
-    .slice(0, 6)
+  const files = offerFiles()
   const text = requestText(kind)
   const hint = $('send-hint')
   try {
     if (!deska.agent?.offer) throw Object.assign(new Error('no_offer'), { code: 'no_offer' })
     await deska.agent.offer(kind === 'folder' ? { text } : { text, files })
-    hint.textContent = 'Listo. Toca «Send to task» en la barra de Deska, arriba del panel, y tu agente empieza.'
+    offeredRev = state.rev
+    hint.textContent = 'Listo. Toca «Send to task» en la barra de Deska y elige una tarea (Claude Code, Codex u otro agente). Dex no puede leer este panel.'
     hint.hidden = false
     return true
   } catch {
     try {
       await deska.clipboard.write(text)
-      hint.textContent = 'Copié el pedido. Pégalo en una tarea de Deska y tu agente empieza.'
+      hint.textContent = 'Copié el pedido. Pégalo en una tarea de Deska (no en Dex) y tu agente empieza.'
       hint.hidden = false
       toast('Pedido copiado.')
       return true
@@ -320,6 +377,7 @@ function render() {
   if (screen === 'work') renderWork()
   if (screen === 'ready') renderReady()
   if (!$('change').hidden) renderChange()
+  syncOffer()
 
   const n = state.products.length
   try {
@@ -346,6 +404,7 @@ function renderWork() {
 
   const agentLeft = state.products.some((p) => !hasCard(p)) || !state.brand
   $('nudge').hidden = !agentLeft || agentBusy() || !state.products.length
+  $('auto-brand').hidden = Boolean(state.brand) || !state.products.some((p) => p.photo)
 
   const recent = state.activity.slice(0, 4)
   $('latest-card').hidden = !recent.length
@@ -487,6 +546,15 @@ $('copy-start').addEventListener('click', async () => {
 // ---------- 2. El equipo trabaja ----------
 
 $('send-agent').addEventListener('click', () => askAgent('catalog'))
+$('auto-brand').addEventListener('click', async () => {
+  const btn = $('auto-brand')
+  btn.disabled = true
+  try {
+    await personDo('set_brand', { ...(await brandFromPhotos()), approved: false })
+  } finally {
+    btn.disabled = false
+  }
+})
 $('approve').addEventListener('click', () => personDo('approve_brand', {}, 'Marca aprobada.'))
 $('another').addEventListener('click', () => askAgent('brand'))
 

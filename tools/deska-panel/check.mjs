@@ -140,6 +140,7 @@ export function conforms(schema, value, where = '$') {
 // Recorre un caso completo con la lógica del panel y revisa cada respuesta.
 const { applyChange, emptyState, readCatalog, readPhotos, stageOf } = await import(join(root, 'state.js'))
 const { buildCatalogHtml, buildCsv, buildWhatsApp } = await import(join(root, 'catalog.js'))
+const { countColors, proposeBrand } = await import(join(root, 'brand.js'))
 const out = Object.fromEntries((m.agent?.actions || []).filter((a) => a.output).map((a) => [a.name, a.output]))
 const ins = Object.fromEntries((m.agent?.actions || []).map((a) => [a.name, a.input]))
 const step = (s, action, input, who = 'agent') => {
@@ -191,6 +192,19 @@ if (!html.includes('Pathrimonio Club') || !html.includes('per-4') || !html.inclu
 if (buildCatalogHtml({ ...s, business: { ...s.business, name: '<script>x</script>' } }).includes('<script>x')) fail('catálogo', 'sin escapar')
 if (!buildCsv(s).includes('Carpa para 4 personas')) fail('csv', 'contenido')
 if (!buildWhatsApp(s).includes('S/ 1,890') && !buildWhatsApp(s).includes('S/ 1.890')) fail('whatsapp', 'precio')
+
+// La marca que el panel propone con los colores de las fotos
+const px = []
+for (let i = 0; i < 300; i++) px.push(180, 40, 40, 255) // rojo de la foto
+for (let i = 0; i < 120; i++) px.push(240, 190, 40, 255) // amarillo
+for (let i = 0; i < 500; i++) px.push(250, 250, 250, 255) // fondo blanco, no cuenta
+const proposed = proposeBrand(countColors(new Uint8ClampedArray(px)), { category: 'Postres caseros' })
+if (proposed.font !== 'rounded') fail('propose_brand', 'letra según rubro')
+if (!/^#[0-9A-F]{6}$/.test(proposed.palette[0]) || proposed.palette.length !== 4) fail('propose_brand', 'colores')
+if (parseInt(proposed.palette[0].slice(1, 3), 16) <= parseInt(proposed.palette[0].slice(3, 5), 16)) fail('propose_brand', 'el principal sale de la foto')
+if (proposeBrand(new Map(), { category: 'Ferretería' }).palette[0] !== '#1F4E5F') fail('propose_brand', 'reserva sin fotos')
+const fromPhotos = step(s, 'set_brand', proposed, 'agent')
+if (fromPhotos.brand.approved) fail('propose_brand', 'queda pendiente')
 
 if (problems.length) {
   console.error(`Hay ${problems.length} problemas:\n- ${problems.join('\n- ')}`)

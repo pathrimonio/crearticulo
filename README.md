@@ -50,12 +50,15 @@ npm run test:e2e    # Playwright contra la web en modo demo
 | `update_product` | escritura | Cambia un producto buscado por su nombre |
 | `remove_product` | escritura | Quita un producto (la persona puede deshacerlo) |
 | `set_brand` | escritura | Propone colores, letra, tono y frase; queda pendiente hasta que la persona la apruebe |
+| `propose_brand` | escritura | El panel propone la marca él solo con los colores de las fotos que ya tiene; sirve para Dex, que no puede leer |
 | `set_layout` | escritura | 2, 3 o 4 productos por página |
 | `read_catalog` | lectura | Estado del catálogo y lo que falta para terminar |
 | `read_photos` | lectura | Las fotos de los productos, para describirlas |
 | `prepare_catalog` | escritura | Avisa a la persona que su catálogo está listo para guardar |
 
 Aprobar la marca y guardar los archivos los hace solo la persona, desde el panel.
+
+**Dex o una tarea.** Dex, el asistente de Deska, solo puede usar las acciones de escritura: no lee el catálogo, así que no ve los productos. Para que un agente complete los productos, pídeselo a una tarea de Deska (Claude Code, Codex u otro) o toca **Send to task**: el panel lo deja siempre listo con la lista de productos y hasta 6 fotos. A Dex sí se le puede pedir la marca, con `propose_brand`.
 
 **Cómo instalarlo.** Hace falta un Deska que acepte paneles con acciones para agentes (`"sdk": 4`).
 
