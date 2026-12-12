@@ -220,5 +220,8 @@ describe('US-CRE-21: lo que el Buscador deja para el Redactor y el Diseñador', 
     expect(fotoParaDisenar([original, aprobada, sinAprobar, generada])?.id).toBe('a');
     expect(fotoParaDisenar([original, sinAprobar])?.id).toBe('o');
     expect(fotoParaDisenar([])).toBeNull();
+    // La imagen creada con IA que el dueño eligió para un producto sin foto también cuenta.
+    const conIa = { ...aprobada, id: 'i', procedencia: 'ia', created_at: '2026-12-05' };
+    expect(fotoParaDisenar([original, aprobada, conIa])?.id).toBe('i');
   });
 });

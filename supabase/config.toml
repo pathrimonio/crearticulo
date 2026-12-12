@@ -25,3 +25,7 @@ import_map = "./functions/deno.json"
 [functions.crearticulo-escenas]
 verify_jwt = true
 import_map = "./functions/deno.json"
+
+[functions.crearticulo-fotos]
+verify_jwt = true
+import_map = "./functions/deno.json"

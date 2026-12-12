@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
   const { negocio_id: negocioId, producto_id: productoId, idea } = pedido.data;
 
   // RLS: solo el dueño ve su negocio.
-  const { data: negocio } = await usuario.from('negocios').select('id, nombre, rubro, nivel_detalle').eq('id', negocioId).maybeSingle();
+  const { data: negocio } = await usuario.from('negocios').select('id, nombre, rubro, frase, nivel_detalle').eq('id', negocioId).maybeSingle();
   if (!negocio) return error('No encontramos tu negocio', 403);
 
   const db = supabaseServicio();
@@ -100,14 +100,17 @@ Deno.serve(async (req) => {
   // La referencia: el producto recortado si el dueño lo recortó, si no su foto.
   const recorte = (piezas?.[0]?.composicion as { recorte?: { ruta?: string } } | null)?.recorte?.ruta;
   const foto = fotoParaDisenar(fotos ?? []);
+  // Sin foto, la imagen se crea solo con el nombre (el dueño la puede usar como foto del producto).
   const ruta = recorte ?? foto?.ruta;
-  if (!ruta) return error('Este producto no tiene foto. Sube una foto para crear una escena.', 409);
-  const mime = recorte ? 'image/png' : tipoDeImagen(ruta);
-  if (!FORMATOS_DE_REFERENCIA.has(mime)) return error('Para crear una escena, la foto debe ser JPG, PNG o WEBP.', 409);
-  const { data: archivo, error: e6 } = await db.storage.from(BUCKET).download(ruta);
-  if (e6 || !archivo) return error('No pudimos leer la foto del producto.', 500);
-  if (archivo.size > TAMANO_MAXIMO_PARA_ANALIZAR) return error('La foto es muy pesada para crear una escena. Prueba con una más liviana.', 409);
-  const referencia = { mime, base64: aBase64(new Uint8Array(await archivo.arrayBuffer())) };
+  let referencia: { mime: string; base64: string } | null = null;
+  if (ruta) {
+    const mime = recorte ? 'image/png' : tipoDeImagen(ruta);
+    if (!FORMATOS_DE_REFERENCIA.has(mime)) return error('Para crear una escena, la foto debe ser JPG, PNG o WEBP.', 409);
+    const { data: archivo, error: e6 } = await db.storage.from(BUCKET).download(ruta);
+    if (e6 || !archivo) return error('No pudimos leer la foto del producto.', 500);
+    if (archivo.size > TAMANO_MAXIMO_PARA_ANALIZAR) return error('La foto es muy pesada para crear una escena. Prueba con una más liviana.', 409);
+    referencia = { mime, base64: aBase64(new Uint8Array(await archivo.arrayBuffer())) };
+  }
 
   const nivel = nivelDe(negocio.nivel_detalle);
   const modelo = modeloDeEscenas(nivel);
@@ -123,11 +126,12 @@ Deno.serve(async (req) => {
       modelo,
       referencia,
       instrucciones: instruccionesDeEscena({
-        negocio: { nombre: negocio.nombre, rubro: negocio.rubro },
+        negocio: { nombre: negocio.nombre, rubro: negocio.rubro, frase: negocio.frase },
         marca: { estilo: marca.estilo, paleta: marca.paleta as { rol: string; hex: string }[] },
         producto: { nombre: producto.nombre, tipo: producto.tipo },
         idea,
         anteriores: (escenas ?? []).filter((e) => e.estado !== 'fallida').length,
+        sinReferencia: !referencia,
       }),
     });
     const destino = `${negocioId}/${productoId}/escena-${fila.id}.${imagen.mime === 'image/png' ? 'png' : 'jpg'}`;
