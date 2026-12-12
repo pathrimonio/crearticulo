@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirHerramienta } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -34,9 +35,9 @@ test('la última idea de una escena queda en el campo para editarla, escribir ot
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
   await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
 
-  const escenas = page.getByRole('region', { name: 'Imágenes' })
-    .getByRole('article', { name: 'Camión de carga' })
-    .getByRole('region', { name: 'Escenas con IA de Camión de carga' });
+  const camion = page.getByRole('region', { name: 'Imágenes' }).getByRole('article', { name: 'Camión de carga' });
+  await abrirHerramienta(camion, 'Escenas con IA');
+  const escenas = camion.getByRole('region', { name: 'Escenas con IA de Camión de carga' });
   await escenas.getByRole('button', { name: 'Crear escena' }).click();
   const campo = escenas.getByLabel(/Qué ambiente imaginas/);
   await expect(campo).toHaveValue('');

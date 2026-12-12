@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { NIVEL_POR_DEFECTO, NIVELES, type NivelDeDetalle } from '@crearticulo/agents';
 import type { Marca } from '@crearticulo/agents';
 import { consultaDeFotos, ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
@@ -9,7 +9,7 @@ import { RecorteDePieza, type VistaDeRecorte } from '../componentes/RecorteDePie
 import { EscenasDePieza } from '../componentes/EscenasDePieza.tsx';
 import { AdjuntarImagen } from '../componentes/AdjuntarImagen.tsx';
 import { ElegirNivel, useModelosDisponibles } from '../componentes/NivelDeDetalle.tsx';
-import { Aviso, Boton, Insignia } from '../componentes/ui.tsx';
+import { Aviso, BarraDeAvance, Boton, Insignia } from '../componentes/ui.tsx';
 import type { MetodoDeRecorte } from '../recorte/recortar.ts';
 import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
 import { MEDIDA_DE_FLYER, NOMBRE_DE_USO } from '../flyer/diseno.ts';
@@ -34,7 +34,146 @@ const ORIGEN: Record<string, string> = {
   sin_foto: 'Sin foto',
 };
 
-function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, alCrearEscena, alUsarEscena, fotoParaProducto }: {
+type Herramienta = 'fondo' | 'foto' | 'escenas';
+
+const NOMBRE_DE_HERRAMIENTA: Record<Herramienta, string> = { fondo: 'Fondo', foto: 'Foto', escenas: 'Escenas con IA' };
+const ICONO_DE_HERRAMIENTA: Record<Herramienta, string> = { fondo: '◧', foto: '＋', escenas: '✦' };
+
+type EstadoDePieza = { texto: string; tono: 'neutro' | 'exito' | 'atencion' };
+
+function estadoDePieza(pieza: PiezaGuardada | null, rehaciendo: boolean): EstadoDePieza {
+  if (!pieza || rehaciendo) return { texto: pieza ? 'Preparando otra versión' : 'Preparando', tono: 'neutro' };
+  if (pieza.aprobada === true) return { texto: 'Aprobada', tono: 'exito' };
+  if (pieza.aprobada === false) return { texto: 'Pediste otra', tono: 'neutro' };
+  return { texto: 'Por revisar', tono: 'atencion' };
+}
+
+const PUNTO_DE_ESTADO: Record<EstadoDePieza['tono'], string> = {
+  exito: 'bg-emerald-500',
+  atencion: 'bg-amber-400',
+  neutro: 'bg-stone-300',
+};
+
+/** La miniatura de un producto en la tira: la escena, el recorte o la foto, o su inicial. */
+function Miniatura({ pieza, producto }: { pieza: PiezaGuardada | null; producto: ProductoGuardado }) {
+  const sinFoto = !pieza || pieza.composicion.origen === 'sin_foto';
+  const url = pieza?.composicion.escena && pieza.escena_url ? pieza.escena_url : sinFoto ? null : producto.foto_url;
+  if (url) return <img src={url} alt="" className="h-full w-full object-cover" />;
+  return (
+    <span className="flex h-full w-full items-center justify-center text-lg font-semibold" style={{ background: 'var(--color-acento)', color: 'var(--color-sobre-acento)', fontFamily: 'var(--fuente-titulos)' }}>
+      {producto.nombre.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+/**
+ * La tira de productos, como las páginas de un editor de imágenes: en el
+ * celular corre de lado arriba del lienzo, y en pantallas anchas queda a la
+ * izquierda. Cada uno muestra si falta revisarlo.
+ */
+function TiraDeProductos({ productos, elegido, alElegir, piezaDe, rehaciendo }: {
+  productos: ProductoGuardado[];
+  elegido: string;
+  alElegir: (id: string) => void;
+  piezaDe: (id: string) => PiezaGuardada | null;
+  rehaciendo: (id: string) => boolean;
+}) {
+  return (
+    <nav aria-label="Tus productos" className="min-w-0 xl:sticky xl:top-32 xl:self-start">
+      <p className="mb-2 hidden px-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-500 xl:block">Productos</p>
+      <ul className="-mx-1 flex snap-x gap-2 overflow-x-auto px-1 pb-1 xl:mx-0 xl:flex-col xl:overflow-visible xl:px-0">
+        {productos.map((producto) => {
+          const pieza = piezaDe(producto.id);
+          const estado = estadoDePieza(pieza, rehaciendo(producto.id));
+          const activo = producto.id === elegido;
+          return (
+            <li key={producto.id} className="shrink-0 snap-start xl:shrink">
+              <button
+                type="button"
+                aria-current={activo ? 'true' : undefined}
+                onClick={() => alElegir(producto.id)}
+                className={`flex w-44 min-h-14 items-center gap-2.5 rounded-xl p-1.5 pr-2.5 text-left ring-1 transition xl:w-full ${activo ? 'bg-stone-900 text-white ring-stone-900 shadow-md' : 'bg-white text-stone-900 ring-black/10 hover:bg-stone-50'}`}
+              >
+                <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg ring-1 ring-black/10">
+                  <Miniatura pieza={pieza} producto={producto} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold leading-tight">{producto.nombre}</span>
+                  <span className={`mt-0.5 flex items-center gap-1.5 text-xs ${activo ? 'text-stone-300' : 'text-stone-500'}`}>
+                    <span aria-hidden="true" className={`h-2 w-2 shrink-0 rounded-full ${PUNTO_DE_ESTADO[estado.tono]}`} />
+                    {estado.texto}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** Las herramientas de la imagen como pestañas, igual que el panel lateral de un editor. */
+function PanelDeHerramientas({ nombre, herramientas, activa, alElegir, children }: {
+  nombre: string;
+  herramientas: Herramienta[];
+  activa: Herramienta;
+  alElegir: (h: Herramienta) => void;
+  children: ReactNode;
+}) {
+  const base = `herramienta-${nombre.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  function alTeclear(evento: KeyboardEvent<HTMLDivElement>) {
+    const actual = herramientas.indexOf(activa);
+    const siguiente = { ArrowRight: actual + 1, ArrowLeft: actual - 1, Home: 0, End: herramientas.length - 1 }[evento.key];
+    if (siguiente === undefined) return;
+    evento.preventDefault();
+    const destino = herramientas[(siguiente + herramientas.length) % herramientas.length]!;
+    alElegir(destino);
+    document.getElementById(`${base}-${destino}`)?.focus();
+  }
+  return (
+    <div className="space-y-3 rounded-2xl bg-white p-3 ring-1 ring-black/10 lg:sticky lg:top-32 lg:self-start">
+      <p className="hidden px-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-500 lg:block">Herramientas</p>
+      <div
+        role="tablist"
+        aria-label={`Herramientas de ${nombre}`}
+        onKeyDown={alTeclear}
+        className="grid gap-1 rounded-xl bg-stone-100 p-1"
+        style={{ gridTemplateColumns: `repeat(${herramientas.length}, minmax(0, 1fr))` }}
+      >
+        {herramientas.map((h) => {
+          const elegida = h === activa;
+          return (
+            <button
+              key={h}
+              id={`${base}-${h}`}
+              type="button"
+              role="tab"
+              aria-selected={elegida}
+              aria-controls={`${base}-panel`}
+              tabIndex={elegida ? 0 : -1}
+              onClick={() => alElegir(h)}
+              className={`flex min-h-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-xs font-semibold transition sm:flex-row sm:gap-1.5 sm:text-sm ${elegida ? 'bg-white text-stone-900 shadow-sm ring-1 ring-black/10' : 'text-stone-600 hover:text-stone-900'}`}
+            >
+              <span aria-hidden="true" className="text-base leading-none">{ICONO_DE_HERRAMIENTA[h]}</span>
+              {NOMBRE_DE_HERRAMIENTA[h]}
+            </button>
+          );
+        })}
+      </div>
+      <div id={`${base}-panel`} role="tabpanel" aria-labelledby={`${base}-${activa}`} className="[&>section]:border-t-0 [&>section]:pt-0">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Una imagen abierta en el editor: el lienzo al centro, con su nombre, su
+ * estado y las decisiones debajo, y las herramientas (fondo, foto y escenas)
+ * en el panel de al lado. En el celular el panel queda debajo del lienzo.
+ */
+function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, alCrearEscena, alUsarEscena, fotoParaProducto }: {
   pieza: PiezaGuardada | null;
   producto: ProductoGuardado;
   moneda: string;
@@ -57,6 +196,7 @@ function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, de
   const [comentario, setComentario] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [elegida, setElegida] = useState<Herramienta | null>(null);
 
   async function decidir(decision: DecisionDePieza, texto?: string) {
     setOcupado(true);
@@ -72,26 +212,25 @@ function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, de
     }
   }
 
+  const lienzo = 'flex justify-center rounded-2xl bg-stone-200/70 p-3 ring-1 ring-black/5 sm:p-6';
+  const puntos = { backgroundImage: 'radial-gradient(rgba(0,0,0,0.07) 1px, transparent 1px)', backgroundSize: '14px 14px' };
+
   if (!pieza) {
     return (
-      <article aria-label={producto.nombre} className="space-y-3 rounded-2xl bg-white p-3 text-stone-900 shadow-sm ring-1 ring-black/10">
-        <div className="flex aspect-square animate-pulse flex-col items-center justify-center gap-2 rounded-xl bg-stone-100 text-sm text-stone-500">
-          <span aria-hidden="true" className="text-2xl">✦</span>
-          Preparando…
+      <article aria-label={producto.nombre} className="space-y-3 text-stone-900">
+        <div className={lienzo} style={puntos}>
+          <div className="flex aspect-square w-full max-w-[34rem] animate-pulse flex-col items-center justify-center gap-2 rounded-xl bg-white/70 text-sm text-stone-500">
+            <span aria-hidden="true" className="text-2xl">✦</span>
+            Preparando…
+          </div>
         </div>
-        <h3 className="font-semibold">{producto.nombre}</h3>
+        <h3 className="text-lg font-semibold">{producto.nombre}</h3>
       </article>
     );
   }
 
   const { composicion } = pieza;
-  const estado = rehaciendo
-    ? { texto: 'Preparando otra versión', tono: 'neutro' as const }
-    : pieza.aprobada === true
-      ? { texto: 'Aprobada', tono: 'exito' as const }
-      : pieza.aprobada === false
-        ? { texto: 'Pediste otra', tono: 'neutro' as const }
-        : { texto: 'Por revisar', tono: 'atencion' as const };
+  const estado = estadoDePieza(pieza, rehaciendo);
   const fotoUrl = composicion.origen !== 'sin_foto' ? producto.foto_url : null;
   // Mientras se prueba un fondo, la imagen grande lo muestra.
   const composicionVista = vista
@@ -99,96 +238,118 @@ function TarjetaDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, de
     : composicion;
   const recorteVista = vista ? vista.url : pieza.recorte_url;
 
+  const puedeAdjuntar = composicion.origen === 'sin_foto' && !rehaciendo && !!fotoParaProducto;
+  // Mientras prueba un fondo, se queda en esa herramienta hasta guardar o cancelar.
+  const herramientas: Herramienta[] = rehaciendo
+    ? []
+    : vista ? ['fondo'] : [...(fotoUrl ? ['fondo' as const] : []), ...(puedeAdjuntar ? ['foto' as const] : []), 'escenas' as const];
+  // Si la herramienta elegida ya no aplica (por ejemplo, el producto ya tiene foto), se abre la primera.
+  const activa: Herramienta | undefined = elegida && herramientas.includes(elegida) ? elegida : herramientas[0];
+
   return (
-    <article aria-label={producto.nombre} className={`space-y-3 rounded-2xl bg-white p-3 text-stone-900 shadow-sm ring-1 transition ${pieza.aprobada === null && decidible ? 'ring-amber-300' : 'ring-black/10'}`}>
-      <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} alMoverRecorte={vista?.alMover} escenaUrl={vista ? null : pieza.escena_url} />
-      <div className="flex items-start justify-between gap-2">
-        <h3 className="font-semibold leading-tight">{producto.nombre}</h3>
-        <Insignia tono={estado.tono}>{estado.texto}</Insignia>
-      </div>
-      <p className="text-sm text-stone-600">
-        <span className="font-medium">{ORIGEN[composicion.origen]}.</span> {composicion.motivo ?? composicion.nota}
-      </p>
-      {composicion.preferencias && (
-        <p className="text-xs text-stone-500">{textoDePreferenciasUsadas(composicion.preferencias)}</p>
-      )}
-      {composicion.avisos.length > 0 && (
-        <ul className="space-y-1 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
-          {composicion.avisos.map((aviso) => <li key={aviso}>{aviso}</li>)}
-        </ul>
-      )}
-      {composicion.origen === 'sin_foto' && !rehaciendo && !vista && fotoParaProducto?.({ abierto: adjuntando, alCambiarAbierto: setAdjuntando })}
-      {fotoUrl && !rehaciendo && (
-        <RecorteDePieza
-          pieza={pieza}
-          fotoUrl={fotoUrl}
-          marca={marca}
-          metodo={metodo}
-          nombre={producto.nombre}
-          alGuardar={alGuardarRecorte}
-          alVerPrevia={setVista}
-        />
-      )}
-      {!rehaciendo && !vista && (
-        <EscenasDePieza
-          productoId={producto.id}
-          nombre={producto.nombre}
-          escenas={escenas}
-          nivel={nivel}
-          enUso={composicion.escena?.id ?? null}
-          sinFoto={!fotoUrl}
-          alAdjuntar={composicion.origen === 'sin_foto' && fotoParaProducto ? () => setAdjuntando(true) : undefined}
-          alCrear={alCrearEscena}
-          alUsar={alUsarEscena}
-        />
-      )}
-      {decidible && !rehaciendo && !vista && (
-        <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
-          {pieza.aprobada !== true && (
-            <Boton tamano="sm" disabled={ocupado} onClick={() => void decidir('aprobar')}>
-              Aprobar
-            </Boton>
-          )}
-          {composicion.origen === 'agente' && (
-            <Boton tamano="sm" variante="secundario" disabled={ocupado} onClick={() => void decidir('usar_original')}>
-              Usar mi foto original
-            </Boton>
-          )}
-          {!pidiendo && composicion.origen !== 'sin_foto' && (
-            <Boton tamano="sm" variante="secundario" disabled={ocupado} onClick={() => setPidiendo(true)}>
-              Pedir otra
-            </Boton>
-          )}
-        </div>
-      )}
-      {pidiendo && (
-        <form
-          className="space-y-2"
-          aria-label={`Pedir otra imagen de ${producto.nombre}`}
-          onSubmit={(e) => { e.preventDefault(); void decidir('pedir_otra', comentario); }}
-        >
-          <label className="etiqueta">
-            ¿Qué cambiarías?
-            <textarea
-              value={comentario}
-              onChange={(e) => setComentario(e.target.value)}
-              rows={2}
-              placeholder="Por ejemplo: que se vea la torta entera, con un fondo más claro"
-              className="campo"
-            />
-          </label>
-          <p className="text-xs text-stone-500">
-            Lo tendremos en cuenta también en las próximas imágenes de {producto.tipo === 'servicio' ? 'servicios' : 'productos'} como este.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <Boton type="submit" tamano="sm" cargando={ocupado} disabled={!comentario.trim()}>
-              Pedir otra versión
-            </Boton>
-            <Boton tamano="sm" variante="fantasma" onClick={() => setPidiendo(false)}>Cancelar</Boton>
+    <article aria-label={producto.nombre} className="grid grid-cols-1 gap-4 text-stone-900 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
+      <div className="min-w-0 space-y-3">
+        <div className={`${lienzo} ${pieza.aprobada === null && decidible ? 'ring-2 ring-amber-300' : ''}`} style={puntos}>
+          <div className="w-full max-w-[34rem] overflow-hidden rounded-lg bg-white shadow-lg shadow-black/10">
+            <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} alMoverRecorte={vista?.alMover} escenaUrl={vista ? null : pieza.escena_url} />
           </div>
-        </form>
+        </div>
+
+        <div className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-black/10 sm:p-4">
+          <div className="flex items-start justify-between gap-2">
+            <h3 className="text-lg font-semibold leading-tight">{producto.nombre}</h3>
+            <Insignia tono={estado.tono}>{estado.texto}</Insignia>
+          </div>
+          <p className="text-sm text-stone-600">
+            <span className="font-medium">{ORIGEN[composicion.origen]}.</span> {composicion.motivo ?? composicion.nota}
+          </p>
+          {composicion.preferencias && (
+            <p className="text-xs text-stone-500">{textoDePreferenciasUsadas(composicion.preferencias)}</p>
+          )}
+          {composicion.avisos.length > 0 && (
+            <ul className="space-y-1 rounded-xl bg-amber-50 p-2.5 text-sm text-amber-900 ring-1 ring-amber-200">
+              {composicion.avisos.map((aviso) => <li key={aviso}>{aviso}</li>)}
+            </ul>
+          )}
+          {decidible && !rehaciendo && !vista && (
+            <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-3">
+              {pieza.aprobada !== true && (
+                <Boton tamano="sm" disabled={ocupado} onClick={() => void decidir('aprobar')}>
+                  Aprobar
+                </Boton>
+              )}
+              {composicion.origen === 'agente' && (
+                <Boton tamano="sm" variante="secundario" disabled={ocupado} onClick={() => void decidir('usar_original')}>
+                  Usar mi foto original
+                </Boton>
+              )}
+              {!pidiendo && composicion.origen !== 'sin_foto' && (
+                <Boton tamano="sm" variante="secundario" disabled={ocupado} onClick={() => setPidiendo(true)}>
+                  Pedir otra
+                </Boton>
+              )}
+            </div>
+          )}
+          {pidiendo && (
+            <form
+              className="space-y-2 border-t border-stone-100 pt-3"
+              aria-label={`Pedir otra imagen de ${producto.nombre}`}
+              onSubmit={(e) => { e.preventDefault(); void decidir('pedir_otra', comentario); }}
+            >
+              <label className="etiqueta">
+                ¿Qué cambiarías?
+                <textarea
+                  value={comentario}
+                  onChange={(e) => setComentario(e.target.value)}
+                  rows={2}
+                  placeholder="Por ejemplo: que se vea la torta entera, con un fondo más claro"
+                  className="campo"
+                />
+              </label>
+              <p className="text-xs text-stone-500">
+                Lo tendremos en cuenta también en las próximas imágenes de {producto.tipo === 'servicio' ? 'servicios' : 'productos'} como este.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Boton type="submit" tamano="sm" cargando={ocupado} disabled={!comentario.trim()}>
+                  Pedir otra versión
+                </Boton>
+                <Boton tamano="sm" variante="fantasma" onClick={() => setPidiendo(false)}>Cancelar</Boton>
+              </div>
+            </form>
+          )}
+          {error && <Aviso tono="error" role="alert">{error}</Aviso>}
+        </div>
+      </div>
+
+      {activa && (
+        <PanelDeHerramientas nombre={producto.nombre} herramientas={herramientas} activa={activa} alElegir={setElegida}>
+          {activa === 'fondo' && fotoUrl && (
+            <RecorteDePieza
+              pieza={pieza}
+              fotoUrl={fotoUrl}
+              marca={marca}
+              metodo={metodo}
+              nombre={producto.nombre}
+              alGuardar={alGuardarRecorte}
+              alVerPrevia={setVista}
+            />
+          )}
+          {activa === 'foto' && !vista && fotoParaProducto?.({ abierto: adjuntando, alCambiarAbierto: setAdjuntando })}
+          {activa === 'escenas' && (
+              <EscenasDePieza
+                productoId={producto.id}
+                nombre={producto.nombre}
+                escenas={escenas}
+                nivel={nivel}
+                enUso={composicion.escena?.id ?? null}
+                sinFoto={!fotoUrl}
+                alAdjuntar={puedeAdjuntar ? () => { setAdjuntando(true); setElegida('foto'); } : undefined}
+                alCrear={alCrearEscena}
+                alUsar={alUsarEscena}
+              />
+          )}
+        </PanelDeHerramientas>
       )}
-      {error && <Aviso tono="error" role="alert">{error}</Aviso>}
     </article>
   );
 }
@@ -208,6 +369,13 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   const [armando, setArmando] = useState<string | null>(null);
   const [errorDeDescarga, setErrorDeDescarga] = useState<string | null>(null);
   const disponibles = useModelosDisponibles(() => servicio.modelosDisponibles());
+  // El producto abierto en el editor. Sin elegir, se abre el primero que falta revisar.
+  const [elegido, setElegido] = useState<string | null>(null);
+  const primeroPorRevisar = negocio.productos.find((p) => piezas.find((x) => x.producto_id === p.id)?.aprobada === null)?.id ?? null;
+  // Al empezar la revisión queda fijo, para que no salte a otro al aprobar.
+  useEffect(() => {
+    if (elegido === null && ejecucion?.etapa === 'revision_imagenes' && primeroPorRevisar) setElegido(primeroPorRevisar);
+  }, [elegido, ejecucion?.etapa, primeroPorRevisar]);
   const aprobada = situacion.marcas.find((m) => m.estado === 'aprobada');
   if (!aprobada || !ejecucion) return null;
 
@@ -233,6 +401,9 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   const enCamino = negocio.productos.filter((p) => rehaciendo(p.id)).length;
   const porDecidir = piezasPorDecidir(piezas);
   const sinDecidir = piezas.filter((p) => p.aprobada === null).length;
+  const producto = negocio.productos.find((p) => p.id === elegido)
+    ?? negocio.productos.find((p) => piezaDe(p.id)?.aprobada === null)
+    ?? negocio.productos[0];
 
   /** La sección del catálogo de cada producto, para la ficha. */
   const seccionDe = (productoId: string) => {
@@ -266,30 +437,44 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
 
   return (
     <section aria-label="Imágenes" className="space-y-4">
-      <header className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Diseñador</p>
-        <h2 className="text-2xl font-semibold sm:text-3xl">Tus imágenes</h2>
-        <p className="max-w-3xl text-stone-600">
-          {enRevision || revisadas
-            ? `${piezas.length - porDecidir} de ${negocio.productos.length} aprobadas`
-            : `${piezas.length} de ${negocio.productos.length} listas`}
-          . Usamos siempre tu foto original: solo cambiamos el encuadre, la luz y el fondo de tu marca. Si quieres, recorta el producto y ponlo sobre un fondo con tus colores, gratis y en tu navegador, o crea escenas con IA de tu producto en un ambiente de tu marca.
-        </p>
-      </header>
-
-      <div className="space-y-3 rounded-2xl bg-white p-4 ring-1 ring-black/10">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm">
-            <span className="font-semibold">Nivel de detalle: {NIVELES[nivel].nombre}.</span>{' '}
-            <span className="text-stone-600">Decide el modelo de IA de las escenas y de las fichas que se escriban desde ahora.</span>
+      <header className="space-y-3">
+        <div className="space-y-1">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Diseñador</p>
+          <h2 className="text-2xl font-semibold sm:text-3xl">Tus imágenes</h2>
+          <p className="max-w-3xl text-stone-600">
+            Elige un producto, revisa su imagen y ajústala con las herramientas. Usamos siempre tu foto original: solo cambiamos el encuadre, la luz y el fondo de tu marca.
           </p>
-          <Boton tamano="sm" variante="secundario" aria-expanded={eligiendoNivel} onClick={() => setEligiendoNivel((v) => !v)}>
-            {eligiendoNivel ? 'Listo' : 'Cambiar nivel'}
-          </Boton>
         </div>
-        {eligiendoNivel && <ElegirNivel valor={nivel} alCambiar={(n) => void cambiarNivel(n)} disponibles={disponibles} />}
+        <div className="flex flex-col gap-3 rounded-2xl bg-white p-3 ring-1 ring-black/10 sm:flex-row sm:items-center sm:gap-4 sm:p-4">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-sm font-semibold">
+              {enRevision || revisadas
+                ? `${piezas.length - porDecidir} de ${negocio.productos.length} aprobadas`
+                : `${piezas.length} de ${negocio.productos.length} listas`}
+            </p>
+            <BarraDeAvance
+              etiqueta="Imágenes aprobadas"
+              valor={negocio.productos.length === 0 ? 0 : (enRevision || revisadas ? piezas.length - porDecidir : piezas.length) / negocio.productos.length}
+              className="text-emerald-600"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-stone-100 pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+            <p className="text-sm">
+              <span className="font-semibold">Nivel de detalle: {NIVELES[nivel].nombre}.</span>
+              <span className="block text-xs text-stone-500">El modelo de IA de las escenas y las fichas nuevas.</span>
+            </p>
+            <Boton tamano="sm" variante="secundario" aria-expanded={eligiendoNivel} onClick={() => setEligiendoNivel((v) => !v)}>
+              {eligiendoNivel ? 'Listo' : 'Cambiar nivel'}
+            </Boton>
+          </div>
+        </div>
+        {eligiendoNivel && (
+          <div className="rounded-2xl bg-white p-3 ring-1 ring-black/10 sm:p-4">
+            <ElegirNivel valor={nivel} alCambiar={(n) => void cambiarNivel(n)} disponibles={disponibles} />
+          </div>
+        )}
         {errorDeNivel && <Aviso tono="error" role="alert">{errorDeNivel}</Aviso>}
-      </div>
+      </header>
 
       {espera && (
         <div className="sticky bottom-3 z-10 space-y-3 rounded-2xl bg-stone-900 p-4 text-white shadow-xl sm:p-5">
@@ -320,9 +505,10 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       )}
 
       <ConMarca marca={aprobada}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {negocio.productos.map((producto) => (
-            <TarjetaDePieza
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[13rem_minmax(0,1fr)]">
+          <TiraDeProductos productos={negocio.productos} elegido={producto?.id ?? ''} alElegir={setElegido} piezaDe={piezaDe} rehaciendo={rehaciendo} />
+          {producto && (
+            <EditorDePieza
               key={producto.id}
               pieza={piezaDe(producto.id)}
               producto={producto}
@@ -356,7 +542,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
                 />
               ) : undefined}
             />
-          ))}
+          )}
         </div>
       </ConMarca>
 

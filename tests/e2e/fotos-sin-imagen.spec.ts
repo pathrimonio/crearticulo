@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirHerramienta } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -25,9 +26,12 @@ test('un producto sin foto: Adjuntar imagen ofrece subir, buscar en la web y cre
   const adjuntar = casco.getByRole('region', { name: `Adjuntar imagen de ${NOMBRE}` });
   await expect(adjuntar.getByRole('button', { name: 'Adjuntar imagen' })).toHaveAttribute('aria-expanded', 'false');
 
-  // La sección de escenas lleva al mismo lugar en vez de solo avisar.
+  // Sin foto, el editor abre primero la herramienta Foto. Escenas con IA lleva al mismo lugar en vez de solo avisar.
+  await expect(casco.getByRole('tab', { name: 'Foto', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await abrirHerramienta(casco, 'Escenas con IA');
   const escenas = casco.getByRole('region', { name: `Escenas con IA de ${NOMBRE}` });
   await escenas.getByRole('button', { name: 'Adjuntar imagen' }).click();
+  await expect(casco.getByRole('tab', { name: 'Foto', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(adjuntar.getByRole('button', { name: 'Adjuntar imagen' })).toHaveAttribute('aria-expanded', 'true');
   const opciones = adjuntar.getByRole('group', { name: `Cómo adjuntar la imagen de ${NOMBRE}` });
   await expect(opciones.getByRole('button')).toHaveText([/Subir mi foto/, /Buscar en la web/, /Crear con IA/]);

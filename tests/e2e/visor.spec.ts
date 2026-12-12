@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { abrirHerramienta } from './ayudas.ts';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -38,6 +39,7 @@ test('en el celular, tocar una escena la abre en pantalla completa dentro de la 
 
   const nombre = 'Transporte Chiclayo - Trujillo';
   const ficha = page.getByRole('region', { name: 'Imágenes' }).getByRole('article', { name: nombre });
+  await abrirHerramienta(ficha, 'Escenas con IA');
   const escenas = ficha.getByRole('region', { name: `Escenas con IA de ${nombre}` });
   await escenas.getByRole('button', { name: 'Crear escena' }).click();
   await escenas.getByRole('button', { name: /^Crear escena por US\$/ }).click();

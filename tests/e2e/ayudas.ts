@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 /** Abre una parte del panel con su pestaña ("Marca", "Catálogo", "Imágenes", "Descargas" o "Costos"). */
 export async function abrirPestana(page: Page, nombre: string) {
@@ -34,4 +34,21 @@ export async function cerrarFicha(page: Page) {
 /** Espera a que el panel abra solo la parte de la fase en curso. */
 export async function esperarPestana(page: Page, nombre: string) {
   await expect(page.getByRole('tablist', { name: 'Ajusta tu perfil' }).getByRole('tab', { name: new RegExp(`^${nombre}`) })).toHaveAttribute('aria-selected', 'true');
+}
+
+const escapar = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Abre un producto en el editor de Imágenes, desde la tira de productos, y devuelve su imagen abierta. */
+export async function abrirEnEditor(page: Page, nombre: string) {
+  const boton = page.getByRole('navigation', { name: 'Tus productos' }).getByRole('button', { name: new RegExp(`^${escapar(nombre)}`) });
+  await boton.click();
+  await expect(boton).toHaveAttribute('aria-current', 'true');
+  return page.getByRole('region', { name: 'Imágenes' }).getByRole('article', { name: nombre });
+}
+
+/** Elige una herramienta del panel de la imagen abierta: "Fondo", "Foto" o "Escenas con IA". */
+export async function abrirHerramienta(imagen: Locator, nombre: 'Fondo' | 'Foto' | 'Escenas con IA') {
+  const pestana = imagen.getByRole('tab', { name: nombre, exact: true });
+  await pestana.click();
+  await expect(pestana).toHaveAttribute('aria-selected', 'true');
 }
