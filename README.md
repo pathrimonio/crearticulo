@@ -14,6 +14,8 @@ supabase/migrations/   schema "crearticulo", RLS y políticas
 supabase/functions/    un agente por función y el coordinador (Edge Functions, prefijo crearticulo-)
 tests/                 pruebas de base de datos y E2E (Playwright)
 fixtures/demo/         negocio de ejemplo y respuestas grabadas de los agentes
+deska-panel/           Crearticulo como panel de comunidad de Deska (sin build)
+tools/deska-panel/     revisión del panel.json y de la lógica del panel, sin Deska
 ```
 
 ## Dónde corre
@@ -32,6 +34,40 @@ npm run build
 npm run test:db     # migraciones, RLS y aislamiento del portal contra un Postgres (DATABASE_URL)
 npm run test:e2e    # Playwright contra la web en modo demo
 ```
+
+## Panel de Deska
+
+`deska-panel/` es Crearticulo como panel de comunidad de [Deska](https://deska.dev): una carpeta de HTML, CSS y JavaScript con su `panel.json`, sin build ni servidor. Dentro de Deska arma el catálogo de un negocio en el escritorio, y los agentes de Deska (Claude Code, Codex, Cursor y los demás) pueden usar sus acciones para hacer el trabajo.
+
+**Qué hace.** El panel guarda el negocio, los productos con su foto, la marca y cuántos productos van por página. La persona puede llenarlo a mano (subir fotos crea un producto por foto) o pedírselo a un agente de Deska, por ejemplo: *"Mira las fotos de mi carpeta de productos y arma mi catálogo en Crearticulo"*. El agente mira las fotos, carga cada producto con precio y descripción y propone la marca. La persona aprueba la marca en el panel y guarda el catálogo: una página web lista para imprimir en PDF, con portada, 2, 3 o 4 productos por página y contacto por WhatsApp. También guarda la hoja de cálculo y copia la lista para WhatsApp. Cada cambio, de la persona o de un agente, queda en la actividad y se puede deshacer.
+
+**Acciones para los agentes (MCP del panel).**
+
+| Acción | Tipo | Qué hace |
+| --- | --- | --- |
+| `set_business` | escritura | Nombre, rubro, ciudad, moneda y WhatsApp del negocio |
+| `add_product` | escritura | Agrega un producto con precio, descripción, categoría, etiquetas y foto de la carpeta de la tarea |
+| `update_product` | escritura | Cambia un producto buscado por su nombre |
+| `remove_product` | escritura | Quita un producto (la persona puede deshacerlo) |
+| `set_brand` | escritura | Propone colores, letra, tono y frase; queda pendiente hasta que la persona la apruebe |
+| `set_layout` | escritura | 2, 3 o 4 productos por página |
+| `read_catalog` | lectura | Estado del catálogo y lo que falta para terminar |
+| `read_photos` | lectura | Las fotos de los productos, para describirlas |
+| `prepare_catalog` | escritura | Avisa a la persona que su catálogo está listo para guardar |
+
+Aprobar la marca y guardar los archivos los hace solo la persona, desde el panel.
+
+**Cómo instalarlo.** Hace falta Deska 2.9.0 o posterior.
+
+1. Descarga este repositorio (o solo la carpeta `deska-panel/`).
+2. En Deska abre **Marketplace › Yours › My panels › Create a panel** (Build a panel) y elige **Load a folder**.
+3. Elige la carpeta `deska-panel`, la que tiene `panel.json`. Deska la revisa, la marca como Ready y agrega el panel a tu escritorio.
+4. Deja encendido **Your agents can use this panel's MCP** para que tus agentes puedan usar sus acciones.
+5. Pruébalo: abre una tarea supervisada y pídele al agente *"Lista los paneles que puedes usar y arma mi catálogo en Crearticulo con las fotos de esta carpeta"*. Debe llamar a `panels_connected` y luego a las acciones del panel.
+
+Para revisarlo sin Deska: `node tools/deska-panel/check.mjs` valida `panel.json` con las reglas publicadas de Deska y recorre un catálogo completo con la lógica del panel.
+
+**Límites.** Al declarar `agent`, Deska no deja que el panel use internet: no llama a la API de Crearticulo y todo queda guardado en el panel, en la computadora de la persona. Por eso el panel no usa los agentes de Crearticulo (Gemini): ahí el trabajo lo hacen los agentes de Deska. Esa regla es permanente para el id `crearticulo`; un panel que hable con la app web tendría que publicarse con otro id.
 
 ## Modo demo
 

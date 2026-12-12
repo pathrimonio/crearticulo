@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "id": "crearticulo",
+  "name": "Crearticulo",
+  "version": "0.1.0",
+  "description": "Arma el catálogo de tu negocio con marca propia: tus agentes cargan los productos y la marca, y tú lo apruebas y lo guardas.",
+  "author": "Pathrimonio",
+  "icon": "icon.svg",
+  "category": "productivity",
+  "permissions": ["agent", "notify", "clipboard-write"],
+  "network": [],
+  "sdk": 8,
+  "contributes": {
+    "panel": {
+      "entry": "index.html",
+      "scope": "workspace",
+      "size": { "width": 360, "height": 560 }
+    }
+  },
+  "agent": {
+    "summary": "Arma el catálogo de un pequeño negocio: los agentes cargan el negocio, los productos con foto y la marca; la persona aprueba la marca y guarda el catálogo.",
+    "actions": [
+      {
+        "name": "set_business",
+        "description": "Guarda los datos del negocio: nombre, rubro, ciudad, moneda (PEN o USD) y número de WhatsApp. Los campos que no se envían quedan como estaban.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "maxLength": 80 },
+            "category": { "type": "string", "maxLength": 60 },
+            "city": { "type": "string", "maxLength": 60 },
+            "currency": { "type": "string", "enum": ["PEN", "USD"], "maxLength": 3 },
+            "whatsapp": { "type": "string", "maxLength": 20 }
+          }
+        }
+      },
+      {
+        "name": "add_product",
+        "description": "Agrega un producto al catálogo con nombre y, si se tienen, precio, descripción, categoría, etiquetas separadas por comas y una foto de la carpeta de la tarea. Si ya hay un producto con ese nombre responde conflict.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string", "maxLength": 80 },
+            "price": { "type": "number", "minimum": 0, "maximum": 1000000 },
+            "description": { "type": "string", "maxLength": 400 },
+            "category": { "type": "string", "maxLength": 60 },
+            "tags": { "type": "string", "maxLength": 200 },
+            "photo": { "type": "string", "maxLength": 1000, "format": "deska-image" }
+          },
+          "required": ["name"]
+        }
+      },
+      {
+        "name": "update_product",
+        "description": "Cambia un producto que ya está en el catálogo, buscado por su nombre actual: nombre nuevo, precio, descripción, categoría, etiquetas o foto. Los campos que no se envían quedan como estaban. Si no existe responde not_found.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "product": { "type": "string", "maxLength": 80 },
+            "name": { "type": "string", "maxLength": 80 },
+            "price": { "type": "number", "minimum": 0, "maximum": 1000000 },
+            "description": { "type": "string", "maxLength": 400 },
+            "category": { "type": "string", "maxLength": 60 },
+            "tags": { "type": "string", "maxLength": 200 },
+            "photo": { "type": "string", "maxLength": 1000, "format": "deska-image" }
+          },
+          "required": ["product"]
+        }
+      },
+      {
+        "name": "remove_product",
+        "description": "Quita un producto del catálogo, buscado por su nombre. La persona puede deshacerlo desde el panel. Si no existe responde not_found.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "product": { "type": "string", "maxLength": 80 }
+          },
+          "required": ["product"]
+        }
+      },
+      {
+        "name": "set_brand",
+        "description": "Propone la marca del catálogo: de 2 a 6 colores en hexadecimal (#RRGGBB, el primero es el principal), estilo de letra, tono y frase corta. Queda como propuesta hasta que la persona la apruebe en el panel.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "palette": {
+              "type": "array",
+              "maxItems": 6,
+              "items": { "type": "string", "maxLength": 7 }
+            },
+            "font": { "type": "string", "enum": ["serif", "sans", "rounded", "slab"], "maxLength": 7 },
+            "tone": { "type": "string", "maxLength": 120 },
+            "slogan": { "type": "string", "maxLength": 80 }
+          },
+          "required": ["palette"]
+        }
+      },
+      {
+        "name": "set_layout",
+        "description": "Elige cuántos productos van en cada página del catálogo: 2, 3 o 4.",
+        "kind": "write",
+        "input": {
+          "type": "object",
+          "properties": {
+            "per_page": { "type": "string", "enum": ["2", "3", "4"], "maxLength": 1 }
+          },
+          "required": ["per_page"]
+        }
+      },
+      {
+        "name": "read_catalog",
+        "description": "Lee el catálogo tal como está: datos del negocio, marca y si la persona la aprobó, cada producto con lo que le falta, productos por página, etapa y una frase con lo que falta para terminar.",
+        "kind": "read",
+        "input": { "type": "object" },
+        "output": {
+          "type": "object",
+          "properties": {
+            "business": {
+              "type": "object",
+              "properties": {
+                "name": { "type": "string", "maxLength": 80 },
+                "category": { "type": "string", "maxLength": 60 },
+                "city": { "type": "string", "maxLength": 60 },
+                "currency": { "type": "string", "enum": ["PEN", "USD"], "maxLength": 3 },
+                "whatsapp": { "type": "string", "maxLength": 20 }
+              }
+            },
+            "brand": {
+              "type": "object",
+              "properties": {
+                "proposed": { "type": "boolean" },
+                "approved": { "type": "boolean" },
+                "palette": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 7 } },
+                "font": { "type": "string", "enum": ["serif", "sans", "rounded", "slab"], "maxLength": 7 },
+                "tone": { "type": "string", "maxLength": 120 },
+                "slogan": { "type": "string", "maxLength": 80 }
+              }
+            },
+            "products": {
+              "type": "array",
+              "maxItems": 60,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "maxLength": 80 },
+                  "price": { "type": "number", "minimum": 0, "maximum": 1000000 },
+                  "description": { "type": "string", "maxLength": 400 },
+                  "category": { "type": "string", "maxLength": 60 },
+                  "tags": { "type": "string", "maxLength": 200 },
+                  "has_photo": { "type": "boolean" },
+                  "status": { "type": "string", "enum": ["complete", "missing_photo", "missing_price", "missing_description"], "maxLength": 19 }
+                }
+              }
+            },
+            "per_page": { "type": "string", "enum": ["2", "3", "4"], "maxLength": 1 },
+            "stage": { "type": "string", "enum": ["empty", "products", "brand", "ready"], "maxLength": 8 },
+            "missing": { "type": "string", "maxLength": 400 }
+          },
+          "required": ["business", "brand", "products", "per_page", "stage", "missing"]
+        }
+      },
+      {
+        "name": "read_photos",
+        "description": "Devuelve las fotos de los productos, hasta 10 por llamada, para mirarlas y escribir sus descripciones. Con product trae solo la de ese producto; con from salta los primeros productos.",
+        "kind": "read",
+        "input": {
+          "type": "object",
+          "properties": {
+            "product": { "type": "string", "maxLength": 80 },
+            "from": { "type": "integer", "minimum": 0, "maximum": 60 }
+          }
+        },
+        "output": {
+          "type": "object",
+          "properties": {
+            "photos": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "product": { "type": "string", "maxLength": 80 },
+                  "photo": { "type": "string", "maxLength": 36, "format": "deska-file" }
+                },
+                "required": ["product", "photo"]
+              }
+            },
+            "more": { "type": "boolean" }
+          },
+          "required": ["photos", "more"]
+        }
+      },
+      {
+        "name": "prepare_catalog",
+        "description": "Avisa a la persona que su catálogo está listo para guardar. Solo funciona si cada producto tiene precio, descripción y foto y la persona ya aprobó la marca; si no, responde invalid y read_catalog dice qué falta.",
+        "kind": "write",
+        "input": { "type": "object" }
+      }
+    ]
+  }
+}
