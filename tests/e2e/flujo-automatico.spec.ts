@@ -73,7 +73,7 @@ test('el equipo trabaja solo, se ve quién hace qué y entrega todo sin paradas'
   const vista = page.getByRole('dialog', { name: 'Tu catálogo en PDF' });
   await expect(vista.getByRole('heading', { name: '¿Cómo quieres tu catálogo en PDF?' })).toBeVisible();
   await vista.getByRole('button', { name: 'Ver mi catálogo' }).click();
-  await expect(vista.locator('object[aria-label="Vista previa de catalogo-panaderia-rosa.pdf"]')).toBeAttached({ timeout: 20_000 });
+  await expect(vista.locator('[aria-label="Vista previa de catalogo-panaderia-rosa.pdf"]')).toBeAttached({ timeout: 20_000 });
   const [pdf] = await Promise.all([page.waitForEvent('download'), vista.getByRole('button', { name: 'Descargar catálogo', exact: true }).click()]);
   expect(pdf.suggestedFilename()).toBe('catalogo-panaderia-rosa.pdf');
   expect((await readFile((await pdf.path())!)).subarray(0, 5).toString()).toBe('%PDF-');
@@ -81,6 +81,23 @@ test('el equipo trabaja solo, se ve quién hace qué y entrega todo sin paradas'
   await expect(vista).toBeHidden();
   await expect(catalogo.getByRole('button', { name: 'Descargar imágenes', exact: true })).toBeEnabled();
   await expect(catalogo.getByRole('button', { name: 'Descargar plan de la semana' })).toBeEnabled();
+});
+
+test('si el navegador no muestra PDF dentro de la página, la vista previa no queda en blanco', async ({ page }) => {
+  // Como en el celular o en Chrome cuando descarga los PDF en vez de abrirlos.
+  await page.addInitScript(() => Object.defineProperty(Navigator.prototype, 'pdfViewerEnabled', { get: () => false, configurable: true }));
+  await contarElNegocio(page);
+  const catalogo = page.getByRole('region', { name: 'Tu catálogo' });
+  await expect(catalogo).toContainText('Tu catálogo está listo', { timeout: 20_000 });
+  await catalogo.getByRole('button', { name: 'Visualizar catálogo', exact: true }).click();
+  const vista = page.getByRole('dialog', { name: 'Tu catálogo en PDF' });
+  await vista.locator('label:has(input[name="diseno-en-la-vista"])').nth(1).click();
+  await vista.getByRole('button', { name: 'Ver mi catálogo' }).click();
+  const previa = vista.getByRole('group', { name: 'Vista previa de catalogo-panaderia-rosa.pdf' });
+  await expect(previa.getByRole('link', { name: 'Abrir el catálogo' })).toBeVisible({ timeout: 20_000 });
+  await expect(previa.getByRole('link', { name: 'Abrir el catálogo' })).toHaveAttribute('href', /^blob:/);
+  await expect(vista.locator('object')).toHaveCount(0);
+  await expect(vista.getByRole('button', { name: 'Descargar catálogo', exact: true })).toBeEnabled();
 });
 
 test('cada semana: oferta con su imagen y texto, plan de 7 días y productos nuevos', async ({ page }) => {

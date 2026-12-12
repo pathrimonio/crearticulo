@@ -38,6 +38,9 @@ export function VistaDelCatalogo({ pedido, alCerrar, eleccion, alCambiar, rubro,
   const [pdf, setPdf] = useState<{ clave: string; blob: Blob; url: string } | null>(null);
   const [armando, setArmando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Algunos navegadores no muestran un PDF dentro de la página (el celular, o Chrome si descarga los PDF en vez de abrirlos):
+  // ahí la vista previa quedaba en blanco. Entonces se muestra la tarjeta para abrirlo y el botón de descarga.
+  const [verAqui] = useState(() => typeof navigator === 'undefined' || navigator.pdfViewerEnabled !== false);
   const { diseno, porPagina } = disenoElegido(eleccion, rubro, estilo);
   const clave = `${diseno.id}-${porPagina}`;
 
@@ -110,16 +113,20 @@ export function VistaDelCatalogo({ pedido, alCerrar, eleccion, alCambiar, rubro,
                   <p role="status" className="text-sm text-stone-600">Armando tu catálogo con el diseño {diseno.nombre}…</p>
                 </div>
               )}
-              {listo && (
-                <object data={pdf.url} type="application/pdf" aria-label={`Vista previa de ${archivo}`} className="block h-[62dvh] w-full rounded-2xl bg-white ring-1 ring-black/10">
-                  {/* El celular no siempre muestra un PDF dentro de la página: entonces se abre aparte. */}
-                  <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
-                    <MiniaturaDeDiseno id={diseno.id} porPagina={porPagina} colores={colores} className="w-32 rounded-md bg-stone-100 p-1.5" />
-                    <p className="text-sm text-stone-600">Tu catálogo está listo. Ábrelo para verlo completo.</p>
-                    <a href={pdf.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold ring-1 ring-stone-300 hover:bg-stone-100">Abrir el catálogo</a>
-                  </div>
-                </object>
-              )}
+              {listo && (verAqui ? (
+                <>
+                  <object key={pdf.url} data={pdf.url} type="application/pdf" aria-label={`Vista previa de ${archivo}`} className="block h-[62dvh] w-full rounded-2xl bg-white ring-1 ring-black/10">
+                    <CatalogoParaAbrir url={pdf.url} diseno={diseno.id} porPagina={porPagina} colores={colores} />
+                  </object>
+                  <p className="text-center text-sm text-stone-600">
+                    ¿No lo ves? <a href={pdf.url} target="_blank" rel="noreferrer" className="font-semibold text-stone-900 underline underline-offset-2">Ábrelo en otra pestaña</a> o descárgalo con el botón de abajo.
+                  </p>
+                </>
+              ) : (
+                <div role="group" aria-label={`Vista previa de ${archivo}`} className="rounded-2xl bg-white ring-1 ring-black/10">
+                  <CatalogoParaAbrir url={pdf.url} diseno={diseno.id} porPagina={porPagina} colores={colores} />
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -136,5 +143,16 @@ export function VistaDelCatalogo({ pedido, alCerrar, eleccion, alCambiar, rubro,
         </div>
       </div>
     </dialog>
+  );
+}
+
+/** Cuando el PDF no se puede ver dentro de la página: su miniatura y un botón para abrirlo completo. */
+function CatalogoParaAbrir({ url, diseno, porPagina, colores }: { url: string; diseno: Parameters<typeof MiniaturaDeDiseno>[0]['id']; porPagina: number; colores: ColoresDeMiniatura }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
+      <MiniaturaDeDiseno id={diseno} porPagina={porPagina} colores={colores} className="w-32 rounded-md bg-stone-100 p-1.5" />
+      <p className="text-sm text-stone-600">Tu catálogo está listo. Ábrelo para verlo completo o descárgalo con el botón de abajo.</p>
+      <a href={url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold ring-1 ring-stone-300 hover:bg-stone-100">Abrir el catálogo</a>
+    </div>
   );
 }

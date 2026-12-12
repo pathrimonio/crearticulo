@@ -378,7 +378,8 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
 
   const precioTexto = producto.precio != null ? formatearPrecio(producto.precio, moneda) : 'Precio a consultar';
   const sinCambios = !composicion.recorte && !composicion.escena;
-  const puedeAdjuntar = composicion.origen === 'sin_foto' && !rehaciendo && !!fotoParaProducto;
+  // "Foto": subir, buscar o crear la imagen. Sirve para un producto sin foto y para cambiar la de uno que ya tiene.
+  const puedeAdjuntar = !rehaciendo && !!fotoParaProducto;
   // Mientras prueba un fondo, se queda en esa herramienta hasta guardar o cancelar.
   const herramientas: Herramienta[] = rehaciendo
     ? []

@@ -1,5 +1,10 @@
 import { expect, testConJefe as test } from './ayudas.ts';
 
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 test('con una sola frase el equipo arma todo solo y después acepta cambios en palabras', async ({ page }) => {
   await page.goto('/?velocidad=rapida');
   await page.getByLabel('Cuéntale a Catalia qué vendes').fill('Tengo una pastelería en Arequipa que se llama Dulce Nube. Vendo torta de chocolate a 45 soles, cheesecake de maracuyá a 50 y alfajores a 2.50.');
@@ -31,7 +36,11 @@ test('con una sola frase el equipo arma todo solo y después acepta cambios en p
   await expect(conversacion.getByRole('button', { name: /Ver mi catálogo/ })).toBeVisible();
   // Al final, cómo se ve compartido y un atajo para editar cada producto.
   await expect(conversacion.getByText('Así se verá cuando lo compartas', { exact: false })).toBeVisible();
-  await expect(conversacion.getByRole('list', { name: 'Productos para editar' }).getByRole('button')).toHaveCount(3);
+  const paraEditar = conversacion.getByRole('list', { name: 'Productos para editar' });
+  await expect(paraEditar.getByRole('button', { name: /✏️/ })).toHaveCount(3);
+  // Agregar la foto de un producto ya creado, desde el celular, sin salir de la conversación.
+  await paraEditar.getByLabel('Agregar foto a Alfajores').setInputFiles({ name: 'alfajores.png', mimeType: 'image/png', buffer: PNG });
+  await expect(conversacion.getByText('Listo, puse tu foto en Alfajores.', { exact: false })).toBeVisible({ timeout: 15_000 });
 
   // El catálogo en PDF: Catalia ofrece los diseños, lo arma y lo entrega en la conversación; al tocarlo se ve y se descarga.
   await expect(conversacion.getByText('¿Cómo quieres tu catálogo en PDF?', { exact: false })).toBeVisible();
@@ -41,7 +50,7 @@ test('con una sola frase el equipo arma todo solo y después acepta cambios en p
   await conversacion.getByRole('button', { name: /Toca para verlo y descargarlo/ }).click();
   const vista = page.getByRole('dialog', { name: 'Tu catálogo en PDF' });
   await expect(vista.getByRole('heading', { name: 'Tu catálogo en PDF' })).toBeVisible();
-  await expect(vista.locator('object[aria-label="Vista previa de catalogo-dulce-nube.pdf"]')).toBeAttached({ timeout: 20_000 });
+  await expect(vista.locator('[aria-label="Vista previa de catalogo-dulce-nube.pdf"]')).toBeAttached({ timeout: 20_000 });
   const [pdf] = await Promise.all([page.waitForEvent('download'), vista.getByRole('button', { name: 'Descargar catálogo', exact: true }).click()]);
   expect(pdf.suggestedFilename()).toBe('catalogo-dulce-nube.pdf');
   await vista.getByRole('button', { name: 'Cerrar' }).click();
