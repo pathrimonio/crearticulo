@@ -89,6 +89,8 @@ test('cada semana: oferta con su imagen y texto, plan de 7 días y productos nue
   const formulario = semana.getByRole('form', { name: 'Agregar un producto o servicio' });
   await formulario.getByLabel('Nombre').fill('Croissant de mantequilla');
   await formulario.getByLabel('Precio').fill('6');
+  await formulario.getByRole('button', { name: 'No tengo foto: búscala' }).click();
+  await formulario.getByRole('list', { name: 'Fotos encontradas' }).getByRole('button').first().click();
   await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();
   await expect(catalogo).toContainText('3 productos', { timeout: 20_000 });
 });

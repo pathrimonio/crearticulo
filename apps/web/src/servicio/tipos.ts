@@ -1,6 +1,6 @@
 import type { Acceso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, EstiloCreativo, FormatoDeEscena, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, ResultadoDeBusquedaDeFotos, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, EstiloCreativo, FormatoDeEscena, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, ResultadoDeBusquedaDeFotos, ResultadoDeFotosParaNuevo, FotoParaNuevo, TipoDeExportacion } from '@crearticulo/agents';
 
 /** La estructura de un flyer, sin la descripción del modelo. */
 export type MaquetaDeFlyer = InspiracionWeb['receta'];
@@ -30,6 +30,17 @@ export interface ProductoNuevo {
   /** La sección del catálogo donde va; sin ella, queda en "Sin sección". */
   categoria_id?: string | null;
   foto?: File | null;
+  /** La foto de internet que eligió en el formulario (si no subió la suya). */
+  foto_encontrada?: FotoParaNuevo | null;
+  /** No subió ni eligió una: la foto se crea con IA con el nombre y la descripción. */
+  foto_con_ia?: boolean;
+}
+
+/** Lo que se busca para encontrar la foto de un producto que todavía no está guardado. */
+export interface BusquedaDeFotoNueva {
+  nombre: string;
+  notas?: string;
+  consulta?: string;
 }
 
 /** Lo que el dueño cambia en la etiqueta de un producto en el catálogo (el nombre va por la ficha). */
@@ -180,7 +191,8 @@ export interface Servicio extends Acceso {
    * hay, y lo manda por el mismo camino que los demás: el Redactor escribe su
    * ficha y el Diseñador prepara su imagen. Devuelve el producto guardado.
    */
-  agregarProducto(negocioId: string, nuevo: ProductoNuevo): Promise<ProductoGuardado>;
+  /** aviso: el producto quedó guardado pero algo de su foto no salió (se arregla desde Imágenes). */
+  agregarProducto(negocioId: string, nuevo: ProductoNuevo): Promise<ProductoGuardado & { aviso?: string }>;
   /** El orden de los productos en el catálogo, en las descargas y en el PDF: todos los ids, en el orden nuevo. */
   ordenarProductos(negocioId: string, productoIds: string[]): Promise<void>;
   /** Cambia el precio y la insignia de un producto. */
@@ -247,6 +259,8 @@ export interface Servicio extends Acceso {
   usarFotoEncontrada(negocioId: string, imagenId: string): Promise<ResultadoDeFoto>;
   /** Sube una foto del dueño para un producto que no tenía y la usa para la imagen de catálogo. */
   subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
+  /** Al agregar un producto: fotos de internet con su nombre y descripción, para elegir una antes de guardarlo. */
+  buscarFotosParaNuevo(negocioId: string, busqueda: BusquedaDeFotoNueva): Promise<ResultadoDeFotosParaNuevo>;
   /** Usa como foto del producto una imagen que creó con IA (para un producto sin foto). */
   usarEscenaComoFoto(negocioId: string, escenaId: string): Promise<ResultadoDeFoto>;
   /** US-CRE-22: las notas que el dueño les puso a sus piezas por plataforma. */

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ComponentType, type FormEvent } from 'react';
-import { textoDePrecio, type EstiloDePresentacion } from '@crearticulo/agents';
+import { textoDePrecio, type EstiloDePresentacion, type ResultadoDeFotosParaNuevo } from '@crearticulo/agents';
 import { disenoDelCatalogo } from '@crearticulo/templates';
 import {
   calendarioDelPlan,
@@ -17,7 +17,7 @@ import type { FormatoDePieza } from '../plantillas/formatos.ts';
 import { type EleccionDeEntregas } from '../preferencias.ts';
 import { DATOS_DE_ENTREGABLE, QueRecibir } from './QueRecibir.tsx';
 import { domingoDe, guardarOferta, leerOferta, ofertaVencida, semanaDeUso, type OfertaGuardada } from '../preferencias.ts';
-import type { CategoriaGuardada, EtiquetaDeProducto, NegocioGuardado, ProductoNuevo } from '../servicio/tipos.ts';
+import type { CategoriaGuardada, EtiquetaDeProducto, NegocioGuardado, ProductoNuevo, BusquedaDeFotoNueva } from '../servicio/tipos.ts';
 import { AgregarProducto } from './AgregarProducto.tsx';
 import { nombreCompleto, opcionesDeSeccion } from './Catalogo.tsx';
 
@@ -47,7 +47,7 @@ export function Entrega({
   negocio, exportable, productos, categorias, ocupado, Pie,
   entregas, alCambiarEntregas, estilo,
   alDescargarPdf, alDescargarImagenes, alDescargarExcel, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
-  alAgregarProducto, alEditarEtiqueta,
+  alAgregarProducto, alEditarEtiqueta, buscarFotosParaNuevo,
 }: {
   negocio: NegocioGuardado;
   exportable: CatalogoExportable;
@@ -67,7 +67,9 @@ export function Entrega({
   alDescargarPieza: (producto: ProductoExportable, formato: FormatoDePieza) => void;
   alDescargarCalendario: (ics: string) => void;
   armarPieza: (productoId: string, formato: FormatoDePieza) => Promise<Blob>;
-  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<void>;
+  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<string | void>;
+  /** Busca la foto de un producto nuevo con su nombre y su descripción. */
+  buscarFotosParaNuevo?: (busqueda: BusquedaDeFotoNueva) => Promise<ResultadoDeFotosParaNuevo>;
   alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
 }) {
   const hoy = useMemo(() => new Date(), []);
@@ -204,6 +206,7 @@ export function Entrega({
                 setAbierto(null);
               }}
               alCerrar={() => setAbierto(null)}
+              buscarFotos={buscarFotosParaNuevo}
             />
           </div>
         )}

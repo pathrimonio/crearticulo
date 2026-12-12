@@ -181,12 +181,23 @@ test('el selector de arriba cambia entre perfil, flyer y ficha; el flyer lleva u
   // El selector va arriba de Deshacer y Rehacer.
   const arribaDelSelector = (await usos.boundingBox())!.y;
   expect(arribaDelSelector).toBeLessThan((await editor.getByRole('button', { name: 'Deshacer' }).boundingBox())!.y);
+  // Ficha del catálogo: la misma ficha que se abre en el catálogo, con sus capas para cambiar cada parte.
   await usos.getByRole('radio', { name: /^Ficha del catálogo/ }).click();
-  await expect(editor.getByRole('button', { name: /^Descargar ficha del catálogo/ })).toBeVisible();
-  // Perfil muestra la imagen del producto de siempre, con sus herramientas, en el mismo lugar.
-  await usos.getByRole('radio', { name: /^Perfil/ }).click();
   await expect(editor).toBeHidden();
+  const ficha = page.getByRole('article', { name: /^Ficha de .+ en el editor$/ });
+  await expect(ficha.locator('[data-presentacion]')).toBeVisible();
+  const capasDeLaFicha = ficha.getByRole('list', { name: /^Capas de la ficha de/ });
+  await expect(capasDeLaFicha.getByRole('button')).toHaveText([/^Foto/, /^Sección/, /^Nombre/, /^Descripción/, /^Características/, /^Precio/]);
+  await capasDeLaFicha.getByRole('button', { name: /^Descripción/ }).click();
+  await expect(ficha.getByLabel('Descripción')).toBeFocused();
+  await ficha.getByRole('button', { name: 'Cancelar' }).click();
+  // Perfil muestra la imagen como en el mosaico del catálogo, con sus herramientas y sus capas, en el mismo lugar.
+  await usos.getByRole('radio', { name: /^Perfil/ }).click();
+  await expect(ficha).toBeHidden();
   await expect(page.getByRole('tablist', { name: 'Herramientas de Placa madre A88' })).toBeVisible();
+  const capasDelPerfil = page.getByRole('list', { name: 'Capas de la imagen de Placa madre A88' });
+  await expect(capasDelPerfil.getByRole('button')).toHaveText([/^Foto/, /^Insignia/, /^Nombre/, /^Precio/]);
+  await expect(page.getByRole('button', { name: /^Mantener la foto de fondo/ })).toHaveAttribute('aria-pressed', 'true');
   await usos.getByRole('radio', { name: /^Flyer/ }).click();
   await expect(editor).toBeVisible();
 

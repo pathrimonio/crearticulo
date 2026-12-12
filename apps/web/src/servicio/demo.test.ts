@@ -602,6 +602,19 @@ describe('El dueño agrega productos desde el catálogo (demo)', () => {
     expect(s.ejecucion?.etapa).toBe('terminada');
   });
 
+  it('busca la foto con el nombre y la descripción, y la elegida queda como foto ilustrativa del producto', async () => {
+    const { servicio, negocio, esperarA } = await hastaLasFichas();
+    await esperarA(fichasListas);
+    const { fotos, consulta, restantes } = await servicio.buscarFotosParaNuevo(negocio.id, { nombre: 'Funda de silicona', notas: 'Funda azul para iPhone 15' });
+    expect(consulta).toBe('Funda de silicona Funda azul para iPhone 15');
+    expect(fotos.length).toBeGreaterThan(0);
+    expect(restantes).toBeGreaterThan(0);
+    const nuevo = await servicio.agregarProducto(negocio.id, { tipo: 'producto', nombre: 'Funda de silicona', precio: 25, foto_encontrada: fotos[0] });
+    expect(nuevo).toMatchObject({ foto_url: fotos[0]!.imagen_url, foto_ilustrativa: true });
+    const conIa = await servicio.agregarProducto(negocio.id, { tipo: 'producto', nombre: 'Mica templada', precio: 10, foto_con_ia: true });
+    expect(conIa.foto_url).toMatch(/^data:image\/svg\+xml/);
+  });
+
   it('pide un nombre, revisa el precio y no deja agregar mientras se arma el catálogo', async () => {
     const { servicio, negocio, esperarA } = await hastaLasFichas();
     await esperarA(fichasListas);

@@ -424,7 +424,7 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await zona.screenshot({ path: `capturas/FIA-9-15-flyer-fondo-formas-${dispositivo}.png` });
     // La ficha del catálogo, en el mismo lugar.
     await usos.getByRole('radio', { name: /^Ficha del catálogo/ }).click();
-    await expect(editor.getByRole('button', { name: /^Descargar ficha del catálogo/ })).toBeVisible();
+    await expect(page.getByRole('article', { name: /^Ficha de .+ en el editor$/ })).toBeVisible();
     await page.waitForTimeout(500);
     await zona.screenshot({ path: `capturas/FIA-9-16-ficha-del-catalogo-${dispositivo}.png` });
     // El perfil: la imagen del producto de siempre, con sus herramientas.
