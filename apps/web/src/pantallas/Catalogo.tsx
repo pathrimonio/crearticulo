@@ -204,8 +204,10 @@ export function FotosDeLaMarca({ producto, imagenes, busqueda, editable, servici
   );
 }
 
-function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero, imagenes, busqueda, fotosEditables, marca, alQuitar }: {
+function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero, imagenes, busqueda, fotosEditables, marca, alQuitar, alEditarEnEditor }: {
   ficha: Ficha;
+  /** Con el editor de imágenes disponible, "Editar ficha" lleva ahí, con la ficha a la vista y el formulario debajo. */
+  alEditarEnEditor?: () => void;
   /** US-CRE-17: con el catálogo armado, el dueño puede sacar este producto de las descargas. */
   alQuitar?: () => Promise<void>;
   marca: Marca | null;
@@ -317,7 +319,7 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
 
           {editable && !editando && (
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => setEditando(true)} className="rounded-md bg-white px-3 py-1.5 font-semibold ring-1 ring-stone-300">Editar ficha</button>
+              <button type="button" onClick={() => (alEditarEnEditor ? alEditarEnEditor() : setEditando(true))} className="rounded-md bg-white px-3 py-1.5 font-semibold ring-1 ring-stone-300">Editar ficha</button>
               <label className="flex items-center gap-2">
                 Sección
                 <select
@@ -462,8 +464,10 @@ function HojaDeFicha({ nombre, alCerrar, children }: { nombre: string; alCerrar:
  * El dueño puede editar una ficha, confirmar lo que el Redactor marcó como no
  * confirmado y mover un producto de sección.
  */
-export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrdenar, alEditarEtiqueta, alAgregarProducto }: {
+export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrdenar, alEditarEtiqueta, alAgregarProducto, alEditarFichaEnEditor }: {
   servicio: Servicio;
+  /** Lleva al editor de imágenes de ese producto, en "Ficha del catálogo", con el formulario abierto. */
+  alEditarFichaEnEditor?: (productoId: string) => void;
   negocio: NegocioGuardado;
   situacion: Situacion;
   /** US-CRE-17: quitar un producto del catálogo o volver a agregarlo. */
@@ -552,6 +556,11 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
       fotosEditables={imagenesEncontradasEditables(ejecucion)}
       marca={marca}
       alQuitar={sePuedeQuitar ? () => alCambiarEstado!(ficha.producto_id, 'retirado') : undefined}
+      alEditarEnEditor={alEditarFichaEnEditor ? () => {
+        // La hoja se cierra y el dueño sigue en el editor, con la ficha a la vista.
+        setAbierta(null);
+        alEditarFichaEnEditor(ficha.producto_id);
+      } : undefined}
     />
   );
   async function mover(grupo: Ficha[], desde: number, hasta: number) {

@@ -563,8 +563,10 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
  * por producto. El dueño aprueba cada una, vuelve a su foto original o pide
  * otra con un comentario. El catálogo se arma cuando decidió todas.
  */
-export function Imagenes({ servicio, negocio, situacion, alEditarEtiqueta }: {
+export function Imagenes({ servicio, negocio, situacion, alEditarEtiqueta, pedidoDeFicha }: {
   servicio: Servicio;
+  /** "Editar ficha" desde el catálogo: abre ese producto en "Ficha del catálogo" con el formulario debajo. */
+  pedidoDeFicha?: { productoId: string; vez: number } | null;
   negocio: NegocioGuardado;
   situacion: Situacion;
   /** Cambia el precio y la insignia de un producto (desde las capas), como en el catálogo. */
@@ -582,6 +584,14 @@ export function Imagenes({ servicio, negocio, situacion, alEditarEtiqueta }: {
   // Lo que muestra el editor: el perfil (la imagen del mosaico), un flyer o la ficha del catálogo.
   const [vista, setVista] = useState<Uso>('perfil');
   const elegirVista = setVista;
+  // El pedido de editar una ficha que llegó del catálogo, hasta que el editor lo abre.
+  const [fichaPorAbrir, setFichaPorAbrir] = useState<{ productoId: string; vez: number } | null>(null);
+  useEffect(() => {
+    if (!pedidoDeFicha) return;
+    setElegido(pedidoDeFicha.productoId);
+    setVista('catalogo');
+    setFichaPorAbrir(pedidoDeFicha);
+  }, [pedidoDeFicha]);
   const primeroPorRevisar = negocio.productos.find((p) => piezas.find((x) => x.producto_id === p.id)?.aprobada === null)?.id ?? null;
   // Al empezar la revisión queda fijo, para que no salte a otro al aprobar.
   useEffect(() => {
@@ -755,6 +765,8 @@ export function Imagenes({ servicio, negocio, situacion, alEditarEtiqueta }: {
                   alMover={(categoriaId) => servicio.moverProducto(negocio.id, producto.id, categoriaId)}
                   alEditarEtiqueta={alEditarEtiqueta ? (etiqueta) => alEditarEtiqueta(producto.id, etiqueta) : undefined}
                   alIrALaFoto={() => elegirVista('perfil')}
+                  abrirEdicion={fichaPorAbrir?.productoId === producto.id ? fichaPorAbrir.vez : undefined}
+                  alAbrirEdicion={() => setFichaPorAbrir(null)}
                 />
               )}
             </div>

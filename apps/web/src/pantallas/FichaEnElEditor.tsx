@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Ficha, FichaContenido, Marca, Presentacion } from '@crearticulo/agents';
 import { formatearPrecio } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
@@ -14,8 +14,12 @@ type CampoDeFicha = 'nombre' | 'descripcion' | 'caracteristicas';
  * tocar el producto en el catálogo, con su presentación (vitrina, editorial…),
  * y sus capas al lado para cambiar cada parte ahí mismo.
  */
-export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, presentacion, antetitulo, numero, categorias, editable, alEditarFicha, alMover, alEditarEtiqueta, alIrALaFoto }: {
+export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, presentacion, antetitulo, numero, categorias, editable, alEditarFicha, alMover, alEditarEtiqueta, alIrALaFoto, abrirEdicion, alAbrirEdicion }: {
   ficha: Ficha | null;
+  /** Cambia cada vez que el dueño toca "Editar ficha" en el catálogo: abre el formulario debajo de la ficha. */
+  abrirEdicion?: number;
+  /** Avisa que el pedido de abrir el formulario ya se atendió, para no repetirlo al volver a este producto. */
+  alAbrirEdicion?: () => void;
   producto: ProductoGuardado;
   pieza: PiezaGuardada | null;
   marca: Marca;
@@ -33,8 +37,21 @@ export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, present
   /** La foto se cambia en Perfil, con sus herramientas. */
   alIrALaFoto: () => void;
 }) {
-  const [editando, setEditando] = useState<CampoDeFicha | null>(null);
+  // 'todo' abre el formulario sin saltar a un campo (al llegar desde el catálogo, la ficha queda a la vista).
+  const [editando, setEditando] = useState<CampoDeFicha | 'todo' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const formulario = useRef<HTMLDivElement>(null);
+  const pedidoAtendido = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (abrirEdicion === undefined || abrirEdicion === pedidoAtendido.current || !editable || !ficha) return;
+    pedidoAtendido.current = abrirEdicion;
+    setEditando('todo');
+    alAbrirEdicion?.();
+  }, [abrirEdicion, alAbrirEdicion, editable, ficha]);
+  useEffect(() => {
+    // El primer campo queda listo para escribir sin mover la página: la ficha sigue arriba, a la vista.
+    if (editando === 'todo') formulario.current?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+  }, [editando]);
 
   if (!ficha) {
     return (
@@ -52,39 +69,39 @@ export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, present
   return (
     <article aria-label={`Ficha de ${ficha.nombre} en el editor`} className="grid grid-cols-1 gap-4 text-stone-900 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
       <div className="min-w-0 space-y-3">
-        <div className="rounded-2xl bg-stone-200/70 p-3 ring-1 ring-black/5 sm:p-6"
+        <div data-lienzo-de-ficha className="rounded-2xl bg-stone-200/70 p-3 ring-1 ring-black/5 sm:p-6"
           style={{ backgroundImage: 'radial-gradient(rgba(0,0,0,0.07) 1px, transparent 1px)', backgroundSize: '14px 14px' }}>
-          {editando ? (
-            <div className="rounded-xl bg-white p-4 ring-1 ring-stone-200">
-              <EditorDeFicha
-                key={editando}
-                ficha={ficha}
-                enfocar={editando}
-                alCancelar={() => setEditando(null)}
-                alGuardar={async (nuevo) => {
-                  await alEditarFicha(nuevo);
-                  setEditando(null);
-                }}
-              />
-            </div>
-          ) : (
-            // La misma ficha que se abre en el catálogo, con la misma presentación.
-            <FichaDeProducto
-              presentacion={presentacion}
-              invertida={numero % 2 === 0}
-              ficha={{
-                nombre: ficha.nombre,
-                descripcion: ficha.descripcion,
-                caracteristicas: ficha.caracteristicas,
-                precio: precioTexto,
-                servicio: producto.tipo === 'servicio',
-                antetitulo,
-                numero,
-              }}
-              imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto.foto_url} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
-            />
-          )}
+          {/* La misma ficha que se abre en el catálogo, con la misma presentación. Al guardar, se actualiza aquí. */}
+          <FichaDeProducto
+            presentacion={presentacion}
+            invertida={numero % 2 === 0}
+            ficha={{
+              nombre: ficha.nombre,
+              descripcion: ficha.descripcion,
+              caracteristicas: ficha.caracteristicas,
+              precio: precioTexto,
+              servicio: producto.tipo === 'servicio',
+              antetitulo,
+              numero,
+            }}
+            imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto.foto_url} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
+          />
         </div>
+        {editando && (
+          // El formulario va debajo de la ficha, para ver lo que se cambia.
+          <div ref={formulario} className="rounded-xl bg-white p-4 ring-1 ring-stone-200">
+            <EditorDeFicha
+              key={editando}
+              ficha={ficha}
+              enfocar={editando === 'todo' ? undefined : editando}
+              alCancelar={() => setEditando(null)}
+              alGuardar={async (nuevo) => {
+                await alEditarFicha(nuevo);
+                setEditando(null);
+              }}
+            />
+          </div>
+        )}
         {editable && !editando && (
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-3 text-sm ring-1 ring-black/10">
             <button type="button" onClick={() => setEditando('descripcion')} className="min-h-11 rounded-md bg-white px-3 py-1.5 font-semibold ring-1 ring-stone-300 sm:min-h-9">Editar ficha</button>
