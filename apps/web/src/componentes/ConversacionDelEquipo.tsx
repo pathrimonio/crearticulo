@@ -52,6 +52,22 @@ function decisionDe(id: Ayudante, situacion: Situacion): string {
   }
 }
 
+const ANCHO = '(min-width: 1024px)';
+const esAncho = () => typeof window !== 'undefined' && (window.matchMedia?.(ANCHO).matches ?? false);
+
+/** Si la pantalla es ancha (escritorio): ahí la conversación es un panel al costado; en el celular, una hoja desde abajo. */
+function useEsAncho() {
+  const [ancho, setAncho] = useState(esAncho);
+  useEffect(() => {
+    const consulta = window.matchMedia?.(ANCHO);
+    if (!consulta) return;
+    const alCambiar = () => setAncho(consulta.matches);
+    consulta.addEventListener?.('change', alCambiar);
+    return () => consulta.removeEventListener?.('change', alCambiar);
+  }, []);
+  return ancho;
+}
+
 function irA(destino: NonNullable<Tarjeta['destino']>, alIr: (seccion: 'marca' | 'catalogo' | 'imagenes' | 'descargas') => void) {
   const suave = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
   const terminado = document.getElementById('catalogo-terminado');
@@ -61,10 +77,11 @@ function irA(destino: NonNullable<Tarjeta['destino']>, alIr: (seccion: 'marca' |
 }
 
 /**
- * La conversación con el Jefe de equipo, arriba del panel. Cuenta lo que
+ * La conversación con el Jefe de equipo, en una ventana flotante que se abre
+ * desde un botón en la esquina, en cualquier pantalla del panel. Cuenta lo que
  * cada agente decide y le pasa al siguiente, entrega los resultados como
  * tarjetas y recibe pedidos de cambio en palabras, que el Jefe reparte al
- * agente que toca. Las pantallas de abajo siguen para ver y ajustar a mano.
+ * agente que toca. Las pantallas del panel siguen detrás, para ver y ajustar a mano.
  */
 export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarProducto, alEditarEtiqueta, alCambiarEstado, alIr }: {
   servicio: Servicio;
@@ -82,7 +99,17 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
   const [texto, setTexto] = useState('');
   const [foto, setFoto] = useState<File | null>(null);
   const [pensando, setPensando] = useState<string | null>(null);
-  const [abierta, setAbierta] = useState(true);
+  const ancho = useEsAncho();
+  // Si el negocio nació de la frase al Jefe y el equipo aún trabaja, en una pantalla ancha la conversación empieza abierta para ver qué decide cada uno.
+  const [abierta, setAbierta] = useState(() => esAncho()
+    && mensajes.some((m) => m.tarjeta?.tipo === 'entendido')
+    && !resumirEquipo(situacion.ejecucion, situacion.pasos, { automatico: true }).terminado);
+  const [vistos, setVistos] = useState(() => mensajes.length);
+  const [asomo, setAsomo] = useState<string | null>(null);
+  const [asomoCerrado, setAsomoCerrado] = useState<string | null>(null);
+  const ventana = useRef<HTMLElement>(null);
+  const botonFlotante = useRef<HTMLButtonElement>(null);
+  const abiertaPorPersona = useRef(false);
   // Las imágenes con IA que se pidieron por la conversación y esperan ponerse en el catálogo.
   const esperandoEscenas = useRef(new Map<string, number>());
   const lista = useRef<HTMLUListElement>(null);
@@ -266,54 +293,173 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
   }
 
   const trabajando = !equipo.terminado && !equipo.hayFallo;
+  const estado = trabajando ? 'Trabajando solos en tu negocio. Pide cambios cuando quieras.' : equipo.terminado ? 'Todo listo. Pide cambios en tus palabras.' : 'Algo se detuvo; mira tu equipo en la página.';
+
+  // Lo que llegó mientras la ventana estaba cerrada: se cuenta en el botón y el último se asoma a su lado.
+  const ultimo = [...mensajes].reverse().find((m) => m.de !== 'persona');
+  const sinLeer = mensajes.slice(vistos).filter((m) => m.de !== 'persona').length;
+  useEffect(() => {
+    if (abierta) setVistos(mensajes.length);
+  }, [abierta, mensajes.length]);
+  useEffect(() => {
+    if (abierta || !ultimo || ultimo.id === asomoCerrado) return;
+    if (sinLeer === 0) return;
+    setAsomo(ultimo.id);
+    const t = window.setTimeout(() => setAsomo(null), 8000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ultimo?.id, abierta]);
+
+  function abrir() {
+    abiertaPorPersona.current = true;
+    setAbierta(true);
+    setAsomo(null);
+  }
+  function cerrar() {
+    setAbierta(false);
+    window.requestAnimationFrame(() => botonFlotante.current?.focus());
+  }
+
+  // Al abrir, el foco va a escribir; Escape cierra; en el celular el foco no se escapa de la hoja.
+  useEffect(() => {
+    if (!abierta) return;
+    // Solo cuando la persona la abre: si empieza abierta al cargar, el foco se queda en la página.
+    if (abiertaPorPersona.current) ventana.current?.querySelector<HTMLInputElement>('#pedido-al-jefe')?.focus({ preventScroll: true });
+    abiertaPorPersona.current = false;
+    const ul = lista.current;
+    if (ul) ul.scrollTop = ul.scrollHeight;
+    function alTeclear(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        cerrar();
+        return;
+      }
+      if (e.key !== 'Tab' || ancho || !ventana.current) return;
+      const enfocables = [...ventana.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => el.offsetParent !== null || el.closest('label'));
+      if (enfocables.length === 0) return;
+      const primero = enfocables[0]!;
+      const ultimoEl = enfocables[enfocables.length - 1]!;
+      if (e.shiftKey && document.activeElement === primero) {
+        e.preventDefault();
+        ultimoEl.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimoEl) {
+        e.preventDefault();
+        primero.focus();
+      }
+    }
+    document.addEventListener('keydown', alTeclear);
+    return () => document.removeEventListener('keydown', alTeclear);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierta, ancho]);
+
+  // En el celular la hoja tapa la página: mientras está abierta, la página de atrás no se desplaza.
+  useEffect(() => {
+    if (!abierta || ancho) return;
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = antes; };
+  }, [abierta, ancho]);
+
+  /** Una tarjeta lleva a una parte de la página: en el celular la hoja se cierra para que se vea. */
+  function irDesdeTarjeta(destino: NonNullable<Tarjeta['destino']>) {
+    if (!ancho) setAbierta(false);
+    irA(destino, alIr);
+  }
 
   return (
-    <section aria-label="Conversación con tu equipo" className="overflow-hidden rounded-2xl bg-stone-50 shadow-sm ring-1 ring-black/10">
-      <button type="button" onClick={() => setAbierta((a) => !a)} aria-expanded={abierta} className="flex w-full items-center justify-between gap-3 bg-white px-4 py-3 text-left sm:px-5">
-        <span className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">J</span>
-          <span>
-            <span className="block font-semibold">Habla con tu equipo</span>
-            <span className="block text-sm text-stone-600">{trabajando ? 'Trabajando solos en tu negocio. Pide cambios cuando quieras.' : equipo.terminado ? 'Todo listo. Pide cambios en tus palabras.' : 'Algo se detuvo; mira tu equipo abajo.'}</span>
+    <>
+      {/* Fondo oscuro solo en el celular, donde la conversación ocupa casi toda la pantalla. */}
+      {abierta && !ancho && <div aria-hidden="true" onClick={cerrar} className="fixed inset-0 z-40 animate-desvanecer bg-stone-950/50" />}
+
+      <section
+        ref={ventana}
+        id="conversacion-del-equipo"
+        role="dialog"
+        aria-modal={!ancho}
+        aria-label="Conversación con tu equipo"
+        hidden={!abierta}
+        className={`chat-flotante fixed inset-x-0 bottom-0 z-50 ${abierta ? 'flex' : 'hidden'} h-[92dvh] flex-col overflow-hidden rounded-t-3xl bg-stone-50 shadow-2xl ring-1 ring-black/10 lg:inset-x-auto lg:bottom-4 lg:right-4 lg:top-4 lg:h-auto lg:w-[26rem] lg:rounded-3xl`}
+      >
+        <div aria-hidden="true" className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-stone-300 lg:hidden" />
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-3">
+          <span className="flex min-w-0 items-center gap-2.5">
+            <span aria-hidden="true" className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-900 text-sm font-bold text-white">J</span>
+            <span className="min-w-0">
+              <span className="block font-semibold">Habla con tu equipo</span>
+              <span className="block truncate text-sm text-stone-600">{estado}</span>
+            </span>
           </span>
-        </span>
-        <span aria-hidden="true" className={`text-xl text-stone-500 transition-transform ${abierta ? 'rotate-180' : ''}`}>⌄</span>
-      </button>
-      {abierta && (
-        <>
-          <ul ref={lista} aria-live="polite" className="max-h-[26rem] space-y-3 overflow-y-auto px-3 py-4 sm:px-5">
-            {mensajes.map((m) => <Burbuja key={m.id} m={m} alIr={(d) => irA(d, alIr)} />)}
-            {pensando && <Escribiendo texto={pensando} />}
-            {!pensando && trabajando && situacion.ejecucion && <Escribiendo texto={equipo.miembros.find((m) => m.estado === 'trabajando')?.texto ?? 'Tu equipo está trabajando…'} />}
-          </ul>
-          <form onSubmit={enviar} className="flex items-end gap-2 border-t border-stone-200 bg-white px-3 py-3 sm:px-5">
-            <label className={`inline-flex h-11 shrink-0 cursor-pointer items-center rounded-xl px-3 text-sm ring-1 transition ${foto ? 'bg-amber-50 ring-amber-300' : 'bg-white ring-black/15 hover:ring-stone-400'}`} title="Adjuntar la foto de un producto nuevo">
-              <span aria-hidden="true">📷</span>
-              <span className="sr-only">Adjuntar la foto de un producto nuevo</span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/heic,image/heif"
-                className="sr-only"
-                onChange={(e) => {
-                  const archivo = e.target.files?.[0] ?? null;
-                  e.target.value = '';
-                  if (archivo && validarFoto(archivo)) return agregar(mensaje('jefe', validarFoto(archivo)!));
-                  setFoto(archivo);
-                }}
-              />
-            </label>
-            <label htmlFor="pedido-al-jefe" className="sr-only">Pide un cambio a tu equipo</label>
+          <button type="button" onClick={cerrar} aria-label="Cerrar la conversación" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-stone-600 transition hover:bg-stone-100 hover:text-stone-900">×</button>
+        </header>
+        <ul ref={lista} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4">
+          {mensajes.map((m) => <Burbuja key={m.id} m={m} alIr={irDesdeTarjeta} />)}
+          {pensando && <Escribiendo texto={pensando} />}
+          {!pensando && trabajando && situacion.ejecucion && <Escribiendo texto={equipo.miembros.find((m) => m.estado === 'trabajando')?.texto ?? 'Tu equipo está trabajando…'} />}
+        </ul>
+        <form onSubmit={enviar} className="flex shrink-0 items-end gap-2 border-t border-stone-200 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
+          <label className={`inline-flex h-11 shrink-0 cursor-pointer items-center rounded-xl px-3 text-sm ring-1 transition focus-within:ring-2 focus-within:ring-stone-900 ${foto ? 'bg-amber-50 ring-amber-300' : 'bg-white ring-black/15 hover:ring-stone-400'}`} title="Adjuntar la foto de un producto nuevo">
+            <span aria-hidden="true">📷</span>
+            <span className="sr-only">Adjuntar la foto de un producto nuevo</span>
             <input
-              id="pedido-al-jefe"
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              placeholder={foto ? `Foto: ${foto.name}. ¿Qué producto es y a cuánto?` : 'Ej.: sube los alfajores a 3 y agrega brownie a 6'}
-              className="h-11 min-w-0 flex-1 rounded-xl border-0 bg-stone-50 px-3.5 text-base ring-1 ring-black/15 focus:ring-2 focus:ring-stone-900"
+              type="file"
+              accept="image/jpeg,image/png,image/heic,image/heif"
+              className="sr-only"
+              onChange={(e) => {
+                const archivo = e.target.files?.[0] ?? null;
+                e.target.value = '';
+                if (archivo && validarFoto(archivo)) return agregar(mensaje('jefe', validarFoto(archivo)!));
+                setFoto(archivo);
+              }}
             />
-            <Boton type="submit" className="h-11 shrink-0" disabled={texto.trim().length < 2 || pensando !== null} cargando={pensando !== null}>Enviar</Boton>
-          </form>
-        </>
+          </label>
+          <label htmlFor="pedido-al-jefe" className="sr-only">Pide un cambio a tu equipo</label>
+          <input
+            id="pedido-al-jefe"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            placeholder={foto ? `Foto: ${foto.name}. ¿Qué producto es y a cuánto?` : 'Ej.: sube los alfajores a 3'}
+            className="h-11 min-w-0 flex-1 rounded-xl border-0 bg-stone-50 px-3.5 text-base ring-1 ring-black/15 focus:ring-2 focus:ring-stone-900"
+          />
+          <Boton type="submit" className="h-11 shrink-0" disabled={texto.trim().length < 2 || pensando !== null} cargando={pensando !== null}>Enviar</Boton>
+        </form>
+      </section>
+
+      {/* El botón flotante: está en todas las pantallas del panel y abre la conversación encima, sin salir de donde estás. */}
+      {!abierta && (
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 flex max-w-[calc(100vw-2rem)] items-end gap-2 sm:right-6">
+          <div aria-live="polite" className="min-w-0">
+            {asomo && ultimo && asomo === ultimo.id && (
+              <div className="relative mb-1 max-w-[17rem] animate-aparecer rounded-2xl rounded-br-md bg-white py-2.5 pl-3.5 pr-8 text-left text-sm text-stone-800 shadow-lg ring-1 ring-black/10">
+                <button type="button" onClick={abrir} className="block text-left">
+                  <span className="block text-xs font-semibold text-stone-500">{ultimo.de === 'jefe' ? 'Jefe de equipo' : ultimo.quien}</span>
+                  <span className="line-clamp-3">{ultimo.texto}</span>
+                </button>
+                <button type="button" aria-label="Ocultar el mensaje" onClick={() => { setAsomoCerrado(ultimo.id); setAsomo(null); }} className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-base leading-none text-stone-500 hover:bg-stone-100">×</button>
+              </div>
+            )}
+          </div>
+          <button
+            ref={botonFlotante}
+            type="button"
+            onClick={abrir}
+            aria-haspopup="dialog"
+            aria-expanded={false}
+            aria-controls="conversacion-del-equipo"
+            className="relative inline-flex h-14 min-w-14 shrink-0 items-center justify-center gap-2 rounded-full bg-stone-900 px-4 sm:pr-5 font-semibold text-white shadow-xl ring-1 ring-black/10 transition hover:bg-stone-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+          >
+            <span aria-hidden="true" className="text-xl leading-none">💬</span>
+            <span className="sr-only sm:not-sr-only">Habla con tu equipo</span>
+            {trabajando && <span aria-hidden="true" className="absolute left-2 top-2 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-stone-900 motion-safe:animate-pulse" />}
+            {sinLeer > 0 && (
+              <span className="absolute -right-1 -top-1 inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-amber-400 px-1.5 text-xs font-bold text-stone-950 ring-2 ring-white">
+                {sinLeer > 9 ? '9+' : sinLeer}
+                <span className="sr-only"> {sinLeer === 1 ? 'mensaje nuevo' : 'mensajes nuevos'}</span>
+              </span>
+            )}
+          </button>
+        </div>
       )}
-    </section>
+    </>
   );
 }

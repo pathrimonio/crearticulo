@@ -323,7 +323,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   if (!lista) return <MaquetaDelPanel />;
 
   return (
-    <div className="marca-panel min-h-screen animate-desvanecer pb-12" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
+    <div className="marca-panel min-h-screen animate-desvanecer pb-28" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
       <CabeceraDeMarca
         nombre={negocio.nombre}
         logoUrl={negocio.logo_url}
