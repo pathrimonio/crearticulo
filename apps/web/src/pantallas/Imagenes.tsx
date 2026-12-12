@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { NIVEL_POR_DEFECTO, type DisponibilidadDeNiveles, type NivelDeDetalle } from '@crearticulo/agents';
+import { NIVEL_POR_DEFECTO, type DisponibilidadDeNiveles, type EstiloCreativo, type NivelDeDetalle } from '@crearticulo/agents';
 import { mismaPosicionDeRecorte, type Marca, type Recorte } from '@crearticulo/agents';
 import { consultaDeFotos, ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
 import { ConMarca } from '../plantillas/Marca.tsx';
@@ -196,7 +196,7 @@ function mismoRecorte(a: Recorte | null, b: Recorte | null): boolean {
   return a.ruta === b.ruta && a.fondo === b.fondo && a.metodo === b.metodo && mismaPosicionDeRecorte(a.posicion, b.posicion);
 }
 
-function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, disponibles, alCrearEscena, alUsarEscena, fotoParaProducto }: {
+function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, disponibles, alCrearEscena, alUsarEscena, fotoParaProducto, rubro }: {
   pieza: PiezaGuardada | null;
   producto: ProductoGuardado;
   moneda: string;
@@ -209,10 +209,12 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
   escenas: EscenaConUrl[];
   nivel: NivelDeDetalle;
   disponibles: DisponibilidadDeNiveles | null;
-  alCrearEscena: (idea: string | undefined, nivel: NivelDeDetalle) => Promise<void>;
+  alCrearEscena: (idea: string | undefined, nivel: NivelDeDetalle, estilo?: EstiloCreativo) => Promise<void>;
   alUsarEscena: (escenaId: string | null) => Promise<void>;
   /** Para un producto sin foto: "Adjuntar imagen" (subir, buscar en la web o crear con IA). */
   fotoParaProducto?: (control: { abierto: boolean; alCambiarAbierto: (abierto: boolean) => void }) => ReactNode;
+  /** El rubro del negocio: ordena los estilos de foto que se le ofrecen. */
+  rubro?: string;
 }) {
   const [vista, setVista] = useState<VistaDeRecorte | null>(null);
   const [adjuntando, setAdjuntando] = useState(false);
@@ -433,6 +435,9 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
               <EscenasDePieza
                 productoId={producto.id}
                 nombre={producto.nombre}
+                tipo={producto.tipo === 'servicio' ? 'servicio' : 'producto'}
+                rubro={rubro}
+                fotoUrl={fotoUrl}
                 escenas={escenas}
                 nivel={nivel}
                 disponibles={disponibles}
@@ -473,8 +478,8 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   if (!aprobada || !ejecucion) return null;
 
   // El nivel se elige al generar cada imagen; queda elegido el último que usó.
-  async function generar(productoId: string, idea: string | undefined, nivelElegido: NivelDeDetalle) {
-    await servicio.generarEscena(negocio.id, productoId, idea, nivelElegido);
+  async function generar(productoId: string, idea: string | undefined, nivelElegido: NivelDeDetalle, estilo?: EstiloCreativo) {
+    await servicio.generarEscena(negocio.id, productoId, idea, nivelElegido, undefined, estilo);
     setNivel(nivelElegido);
   }
 
@@ -562,6 +567,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
               pieza={piezaDe(producto.id)}
               producto={producto}
               moneda={negocio.moneda}
+              rubro={negocio.rubro}
               marca={aprobada}
               metodo={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
               rehaciendo={rehaciendo(producto.id)}
@@ -570,7 +576,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
               alGuardarRecorte={(cambio) => servicio.guardarRecorte(negocio.id, piezaDe(producto.id)!.id, cambio)}
               escenas={situacion.escenas?.[producto.id] ?? []}
               nivel={nivel}
-              alCrearEscena={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}
+              alCrearEscena={(idea, nivelElegido, estilo) => generar(producto.id, idea, nivelElegido, estilo)}
               disponibles={disponibles}
               alUsarEscena={(escenaId) => servicio.usarEscena(negocio.id, piezaDe(producto.id)!.id, escenaId)}
               fotoParaProducto={(enRevision || revisadas) && ejecucion.estado !== 'cancelada' ? ({ abierto, alCambiarAbierto }) => (

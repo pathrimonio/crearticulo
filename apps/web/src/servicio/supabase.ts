@@ -595,14 +595,14 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const r = data as Partial<RespuestaDeInspiracion>;
       return { inspiraciones: leerInspiraciones(r.inspiraciones), guardadas: Boolean(r.guardadas), costo_usd: Number(r.costo_usd ?? 0), restantes: Number(r.restantes ?? 0) };
     },
-    async generarEscena(negocioId, productoId, idea, nivel, formato) {
+    async generarEscena(negocioId, productoId, idea, nivel, formato, estiloCreativo) {
       try {
         if (nivel) {
           // Queda como el último usado; la función también lo recibe en el pedido.
           const { error } = await db.from('negocios').update({ nivel_detalle: nivel }).eq('id', negocioId);
           if (error) throw new Error('No pudimos guardar el nivel de detalle. Intenta de nuevo.');
         }
-        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}), ...(nivel ? { nivel } : {}), ...(formato ? { formato } : {}) });
+        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}), ...(nivel ? { nivel } : {}), ...(formato ? { formato } : {}), ...(estiloCreativo ? { estilo_creativo: estiloCreativo } : {}) });
       } finally {
         // La escena lista o fallida se ve al volver a leer.
         for (const refrescar of refrescos) refrescar();

@@ -9,8 +9,10 @@ import {
   type EstiloDeEscena,
 } from './estilos-de-escena.ts';
 import { lineasDelEstiloFotografico, type EstiloFotografico } from './fotografia.ts';
+import { DEFINICIONES_DE_ESTILO, EstiloCreativo, instruccionesDelEstiloCreativo } from './estilos-creativos.ts';
 
 export * from './estilos-de-escena.ts';
+export * from './estilos-creativos.ts';
 
 /**
  * Escenas con IA: el producto del dueño puesto en un ambiente de su marca y
@@ -28,6 +30,8 @@ export const PedidoDeEscena = z.object({
   nivel: NivelDeDetalle.optional(),
   /** Dónde se va a usar: elige la proporción y el estilo. Sin dato, el catálogo (cuadrada). */
   formato: FormatoDeEscena.optional(),
+  /** El estilo de foto que el dueño eligió con un toque, en vez de escribirlo. */
+  estilo_creativo: EstiloCreativo.optional(),
 });
 export type PedidoDeEscena = z.infer<typeof PedidoDeEscena>;
 
@@ -260,6 +264,8 @@ export interface DatosDeEscena {
   estiloFotografico?: EstiloFotografico | null;
   /** Va otra escena aprobada del catálogo como referencia de estilo, después de la foto. */
   conReferenciaDeEstilo?: boolean;
+  /** El estilo de foto que eligió el dueño. Cambia la escena, nunca el producto. */
+  estiloCreativo?: EstiloCreativo | null;
 }
 
 /** Lo que se le pide a Gemini para una escena: el estilo elegido, la proporción y las instrucciones. */
@@ -292,6 +298,10 @@ export function instruccionesDeEscena(datos: DatosDeEscena, estiloElegido?: Esti
   const idea = datos.idea?.trim();
   const ajenos = GUIAS_DE_RUBRO.filter((g) => g.id !== guia?.id).map((g) => g.simbolos).join(', ');
   const frase = datos.negocio.frase?.trim();
+  const creativo = datos.estiloCreativo ? DEFINICIONES_DE_ESTILO[datos.estiloCreativo] : null;
+  // Con un estilo elegido, la receta de ese estilo reemplaza la del formato; quedan el formato y el espacio para el texto.
+  const lineasDelFormato = instruccionesDelEstilo(estilo, formato);
+  const delEstilo = creativo ? [lineasDelFormato[0]!, instruccionesDelEstiloCreativo(creativo.id), ...lineasDelFormato.slice(2)] : lineasDelFormato;
   const fondoDelEstilo: Record<EstiloDeEscena, string> = {
     ambiente: `Ponlo ${ambiente}.`,
     estudio: 'El fondo es de estudio: liso, con el podio y sin ambiente alrededor.',
@@ -306,20 +316,22 @@ export function instruccionesDeEscena(datos: DatosDeEscena, estiloElegido?: Esti
     guia
       ? `Diséñala ${guia.estilo}.`
       : `Diséñala como anuncian este mismo producto o servicio las empresas más reconocidas del rubro ${datos.negocio.rubro}.`,
-    ...instruccionesDelEstilo(estilo, formato),
-    datos.estiloFotografico ? lineasDelEstiloFotografico(datos.estiloFotografico, estilo === 'ambiente' || Boolean(idea)) : null,
+    ...delEstilo,
+    datos.estiloFotografico ? lineasDelEstiloFotografico(datos.estiloFotografico, estilo === 'ambiente' || Boolean(idea) || Boolean(creativo)) : null,
     datos.conReferenciaDeEstilo
       ? `La ${datos.sinReferencia ? 'imagen adjunta' : 'segunda imagen adjunta'} es otra foto ya aprobada del mismo catálogo: copia su luz, sus tonos, su tipo de fondo y su encuadre para que las dos se vean de la misma serie. No copies su producto, sus objetos ni sus textos.`
       : null,
     idea
       ? `El dueño pide: ${idea}. Haz exactamente eso como fondo y ambiente, sin agregar otros objetos que no pidió.`
-      : fondoDelEstilo[estilo],
+      : creativo ? null : fondoDelEstilo[estilo],
     'Si el nombre menciona ciudades, lugares o una ruta, muestra lugares reales y reconocibles de esos sitios.',
     'Respeta la escala real: si es un vehículo, un mueble o algo grande, muéstralo a tamaño real en su entorno, nunca como miniatura o maqueta sobre una mesa.',
     `Todo lo que aparezca debe ser propio de este rubro o de lo que pidió el dueño. No agregues objetos de otros rubros ni de otros negocios, por ejemplo: ${ajenos}. Ante la duda, arma un ambiente sencillo y propio del rubro.`,
     'Usa toda la imagen, de borde a borde: sin marcos, bordes, tarjetas, recuadros ni un fondo blanco alrededor del producto. Intégralo de verdad en el ambiente, con luz, sombras y reflejos coherentes, y con libertad creativa en el encuadre y la composición.',
     `El estilo de la marca es ${datos.marca.estilo}. Usa sus colores (${colores}) en el ambiente, la luz o los objetos de apoyo, de forma sutil.`,
-    estilo === 'ambiente'
+    creativo
+      ? `Producto nítido. Sin texto, letras, precios, marcas de agua ni logos agregados.${creativo.conPersonas ? ' Si aparece una persona, que sea adulta y se vea natural.' : ' Sin personas con la cara visible.'}`
+      : estilo === 'ambiente'
       ? 'Luz natural y suave, buena nitidez en el producto, fondo con algo de desenfoque. Sin texto, letras, precios, marcas de agua ni logos agregados. Sin personas con la cara visible.'
       : 'Nitidez de estudio en el producto. Sin texto, letras, precios, marcas de agua ni logos agregados: el espacio para el texto queda vacío. Sin personas con la cara visible.',
   ].filter(Boolean).join('\n');
