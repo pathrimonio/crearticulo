@@ -6,6 +6,8 @@ import {
   NIVELES,
   quedanEscenas,
   consultaDeFotos,
+  consultaParaProductoNuevo,
+  busquedasParaNuevosDeHoy,
   problemaDeFotoSubida,
   quedanBusquedas,
   queHacerConFotoNueva,
@@ -62,6 +64,8 @@ import {
   type PasoAgente,
   type PiesDePublicacion,
   type PropuestaMarca,
+  type FotoParaNuevo,
+  LICENCIA_DE_PIXABAY,
 } from '@crearticulo/agents';
 import { crearAccesoDemo } from './acceso-demo.ts';
 import type { CalificacionDePieza } from '@crearticulo/templates/descargas';
@@ -91,11 +95,12 @@ import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardad
  * dueño pide intentar de nuevo), ?simular_fallo=imagen (el modelo no
  * responde para la imagen del primer producto, y se usa la foto original) y
  * ?simular_fallo=textos (el modelo no responde al Maquetador, y los pies salen
- * de la plantilla). ?ingreso muestra la pantalla de ingreso (ver acceso-demo.ts).
+ * de la plantilla), ?simular_fallo=fotos (la búsqueda de fotos al agregar un
+ * producto no encuentra ninguna). ?ingreso muestra la pantalla de ingreso (ver acceso-demo.ts).
  */
 
 const CLAVE = 'crearticulo:demo';
-type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen' | 'textos';
+type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen' | 'textos' | 'fotos';
 const RESPUESTAS = [v1, v2, v3].map((r) => JSON.stringify(r));
 
 interface EstadoDemo {
@@ -131,6 +136,8 @@ interface EstadoDemo {
   escenas: EscenaGuardada[];
   /** Productos guardados sin imagen: producto_id → búsquedas de fotos de ejemplo. */
   busquedas_de_fotos?: Record<string, number>;
+  /** Búsquedas de fotos al agregar un producto (aún sin guardar). */
+  busquedas_para_nuevos?: number;
   /** US-CRE-22: las notas del dueño a sus piezas por plataforma. */
   calificaciones?: CalificacionDePieza[];
   /** El orden del catálogo que puso el dueño (ids). La lista interna no cambia. */
@@ -227,7 +234,7 @@ function opciones() {
   return {
     pausa: parametros.get('velocidad') === 'rapida' ? 40 : 700,
     ingreso: parametros.get('ingreso'),
-    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha', imagen: 'imagen', textos: 'textos' } as Record<string, SimularFallo>)[
+    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha', imagen: 'imagen', textos: 'textos', fotos: 'fotos' } as Record<string, SimularFallo>)[
       parametros.get('simular_fallo') ?? ''
     ] ?? 'no',
   };
@@ -855,10 +862,15 @@ export function crearServicioDemo(
         tipo: datos.tipo,
         nombre: datos.nombre,
         precio: datos.precio ?? null,
-        foto_url: nuevo.foto && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(nuevo.foto) : null,
+        foto_url: nuevo.foto
+          ? (typeof URL.createObjectURL === 'function' ? URL.createObjectURL(nuevo.foto) : null)
+          : nuevo.foto_encontrada?.imagen_url
+            ?? (nuevo.foto_con_ia ? fotoDeEjemplo(datos.nombre, 'creada con IA', '#6d28d9') : null),
         es_comercial: false,
         marca_modelo: null,
+        ...(!nuevo.foto && (nuevo.foto_encontrada || nuevo.foto_con_ia) ? { foto_ilustrativa: true } : {}),
       };
+      if (!nuevo.foto && nuevo.foto_con_ia) await esperar(pausa);
       // Al final de las dos listas: los pasos de la demo van por posición.
       estado.alta.productos.push(datos);
       estado.negocio.productos.push(producto);
@@ -1098,6 +1110,38 @@ export function crearServicioDemo(
       (estado.busquedas_de_fotos ??= {})[productoId] = hechas + 1;
       emitir();
       return { encontradas: vistas.length, restantes: quedanBusquedas(hechas + 1), consulta: texto, descontada: true };
+    },
+    async buscarFotosParaNuevo(_negocioId, busqueda) {
+      if (!estado.negocio) throw new Error('Todavía no hay negocio');
+      if (!busqueda.nombre.trim()) throw new Error('Escribe el nombre para buscar su foto');
+      await esperar(pausa);
+      const consulta = consultaParaProductoNuevo(busqueda.nombre, busqueda.notas, estado.negocio.rubro, busqueda.consulta);
+      const hechas = estado.busquedas_para_nuevos ?? 0;
+      if (busquedasParaNuevosDeHoy(hechas) === 0) throw new Error('Hoy ya buscaste muchas fotos. Sube una foto tuya o créala con IA.');
+      estado.busquedas_para_nuevos = hechas + 1;
+      anotarCosto({
+        agente: 'fotos', servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic',
+        costo_usd: costoDeTavily(CREDITOS_POR_BUSQUEDA), created_at: ahora(),
+      });
+      emitir();
+      const restantes = busquedasParaNuevosDeHoy(hechas + 1);
+      if (simularFallo === 'fotos') return { fotos: [], consulta, restantes };
+      // En la demo no se busca en internet: fotos de ejemplo con lo que se buscó.
+      // Primero las que coinciden con el producto (Google) y después las fotos libres.
+      const vistas: [string, string, FotoParaNuevo['fuente'], string, string][] = [
+        ['opción 1', '#0f766e', 'serper', 'www.ejemplo.com', ''],
+        ['opción 2', '#b45309', 'serper', 'www.ejemplo.com', ''],
+        ['opción 3', '#6d28d9', 'pixabay', 'pixabay.com', LICENCIA_DE_PIXABAY],
+        ['opción 4', '#be123c', 'openverse', 'www.flickr.com', 'CC BY 2.0'],
+      ];
+      return {
+        consulta,
+        restantes,
+        fotos: vistas.map(([vista, color, fuente, dominio, licencia]) => ({
+          imagen_url: fotoDeEjemplo(busqueda.nombre, vista, color), pagina_url: `https://${dominio}/fotos`,
+          pagina_titulo: consulta, dominio, de_la_marca: false, fuente, licencia, autor: '',
+        })),
+      };
     },
     async usarFotoEncontrada(_negocioId, imagenId) {
       const imagen = estado.imagenes_encontradas.find((i) => i.id === imagenId);

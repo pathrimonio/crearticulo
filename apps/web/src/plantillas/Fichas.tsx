@@ -198,8 +198,10 @@ export function CabeceraDeMarca({ nombre, logoUrl, alSubirLogo, rubro, frase, ma
  * del Diseñador si ya los hay) o, sin foto, la inicial del producto en grande
  * sobre el color secundario de la marca.
  */
-export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, escenaUrl, marca, tamanoDeInicial = 'text-[9rem] sm:text-[12rem]' }: {
+export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, escenaUrl, marca, tamanoDeInicial = 'text-[9rem] sm:text-[12rem]', alMoverRecorte }: {
   nombre: string;
+  /** En el editor, mientras el dueño acomoda el recorte, lo arrastra sobre el fondo. */
+  alMoverRecorte?: (dx: number, dy: number) => void;
   /** El tamaño de la inicial cuando no hay foto (en el mosaico, las tarjetas son más chicas). */
   tamanoDeInicial?: string;
   fotoUrl: string | null;
@@ -224,6 +226,7 @@ export function FotoDeFicha({ nombre, fotoUrl, composicion, recorteUrl, escenaUr
         marca={marca}
         filtro={estiloDeFoto(composicion).filter}
         caja={{ x: 0.08, y: 0.08, ancho: 0.84, alto: 0.8 }}
+        alMover={alMoverRecorte}
       />
     );
   }

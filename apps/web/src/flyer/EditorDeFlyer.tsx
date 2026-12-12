@@ -1089,7 +1089,7 @@ function ListaDeCapas({ diseno, seleccion, alElegir, alCambiar }: {
 }
 
 /** Una tarjeta del panel de herramientas que se pliega, para que el panel no se haga largo. */
-function Tarjeta({ titulo, resumen, abierta = false, children }: { titulo: string; resumen?: string; abierta?: boolean; children: ReactNode }) {
+export function Tarjeta({ titulo, resumen, abierta = false, children }: { titulo: string; resumen?: string; abierta?: boolean; children: ReactNode }) {
   return (
     <details className="group min-w-0 rounded-xl bg-stone-50 ring-1 ring-stone-200" open={abierta}>
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">

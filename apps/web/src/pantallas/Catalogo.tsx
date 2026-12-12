@@ -23,6 +23,7 @@ import {
 import { formatearPrecio, numeroDeRevista } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
 import { AgregarProducto } from './AgregarProducto.tsx';
+import { ContenidoDelMosaico, ESQUINAS_DEL_MOSAICO } from '../plantillas/Mosaico.tsx';
 import { LARGO_DE_INSIGNIA, type CategoriaGuardada, type EtiquetaDeProducto, type NegocioGuardado, type PiezaGuardada, type ProductoGuardado, type ProductoNuevo, type Servicio, type Situacion } from '../servicio/tipos.ts';
 
 const ETIQUETA_DE_CAMPO: Record<string, string> = {
@@ -54,8 +55,10 @@ export function opcionesDeSeccion(categorias: CategoriaGuardada[]): CategoriaGua
   return secciones.flatMap((s) => [s, ...categorias.filter((c) => c.padre_id === s.id).sort(porOrden)]);
 }
 
-function EditorDeFicha({ ficha, alGuardar, alCancelar }: {
+export function EditorDeFicha({ ficha, alGuardar, alCancelar, enfocar }: {
   ficha: Ficha;
+  /** El campo que se abre listo para escribir (desde las capas del editor de imágenes). */
+  enfocar?: 'nombre' | 'descripcion' | 'caracteristicas';
   alGuardar: (contenido: FichaContenido) => Promise<void>;
   alCancelar: () => void;
 }) {
@@ -89,15 +92,15 @@ function EditorDeFicha({ ficha, alGuardar, alCancelar }: {
     <form onSubmit={(e) => void guardar(e)} className="space-y-3" aria-label={`Editar la ficha de ${ficha.nombre}`}>
       <label className="block text-sm font-medium">
         Nombre en el catálogo
-        <input value={nombre} onChange={(e) => setNombre(e.target.value)} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
+        <input value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus={enfocar === 'nombre'} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
       </label>
       <label className="block text-sm font-medium">
         Descripción
-        <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={4} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
+        <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={4} autoFocus={enfocar === 'descripcion'} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
       </label>
       <label className="block text-sm font-medium">
         Características (una por línea, de {CARACTERISTICAS_MINIMAS} a {CARACTERISTICAS_MAXIMAS})
-        <textarea value={caracteristicas} onChange={(e) => setCaracteristicas(e.target.value)} rows={5} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
+        <textarea value={caracteristicas} onChange={(e) => setCaracteristicas(e.target.value)} rows={5} autoFocus={enfocar === 'caracteristicas'} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
       </label>
       {errores.length > 0 && (
         <ul role="alert" className="list-disc space-y-1 rounded-md bg-red-50 p-3 pl-6 text-sm text-red-800">
@@ -384,9 +387,7 @@ function VolverAAgregar({ alVolver }: { alVolver: () => Promise<void> }) {
   );
 }
 
-/** Las esquinas de las tarjetas siguen las de la marca. */
-const ESQUINAS: Record<Presentacion['esquinas'], string> = { rectas: 'rounded-md', suaves: 'rounded-2xl', redondas: 'rounded-3xl' };
-const ESQUINAS_DE_LA_ETIQUETA: Record<Presentacion['esquinas'], string> = { rectas: 'rounded', suaves: 'rounded-xl', redondas: 'rounded-2xl' };
+const ESQUINAS = ESQUINAS_DEL_MOSAICO;
 
 const CLASES_DE_FORMA: Record<FormaDeTarjeta, string> = { alta: 'row-span-2', baja: '', ancha: 'col-span-2 row-span-2' };
 
@@ -413,26 +414,7 @@ function TarjetaDelMosaico({ nombre, precio, insignia, imagen, forma, esquinas, 
         className={`group relative block h-full w-full overflow-hidden text-left shadow-sm ring-1 ring-black/5 transition-shadow hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${ESQUINAS[esquinas]}`}
         style={{ background: 'var(--color-secundario)', outlineColor: 'var(--color-primario)' }}
       >
-        <span className="absolute inset-0 transition-transform duration-500 group-hover:scale-[1.03]">{imagen}</span>
-        {porConfirmar > 0 && (
-          <span className="absolute left-2 top-2 rounded-full bg-amber-300 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-950 shadow-sm">
-            {porConfirmar} por confirmar
-          </span>
-        )}
-        {insignia && (
-          <span className="absolute right-2 top-2 max-w-[70%] truncate rounded-full px-2.5 py-0.5 text-[0.7rem] font-bold uppercase tracking-wide shadow-sm"
-            style={{ background: 'var(--color-acento, var(--color-primario))', color: 'var(--color-sobre-acento, #fff)' }}>
-            {insignia}
-          </span>
-        )}
-        <span
-          // El vidrio esmerilado (clase vidrio) se desenfoca solo en pantallas grandes: en el celular, muchas tarjetas con desenfoque traban el desplazamiento.
-          className={`vidrio absolute inset-x-1.5 bottom-1.5 px-2 py-1.5 text-center shadow-sm ring-1 ring-white/40 sm:inset-x-2 sm:bottom-2 sm:px-3 sm:py-2 ${ESQUINAS_DE_LA_ETIQUETA[esquinas]}`}
-          style={{ color: 'var(--color-texto)' }}
-        >
-          <span className="block truncate text-[0.8rem] font-semibold leading-snug sm:text-sm" style={{ fontFamily: 'var(--fuente-titulos)' }}>{nombre}</span>
-          <span className="block truncate text-[0.7rem] leading-snug opacity-75 sm:text-xs">{precio}</span>
-        </span>
+        <ContenidoDelMosaico nombre={nombre} precio={precio} insignia={insignia} imagen={imagen} esquinas={esquinas} porConfirmar={porConfirmar} conZoom />
       </button>
     </li>
   );
@@ -491,7 +473,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
   /** Guarda el precio y la insignia de un producto. */
   alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
   /** Registra un producto o servicio nuevo, que sigue el camino de los demás. */
-  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<void>;
+  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<string | void>;
 }) {
   const { ejecucion } = situacion;
   // Las fichas de los productos que el dueño quitó no se muestran: se guardan para cuando los vuelva a agregar.
@@ -511,10 +493,10 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
   const [avisoDeAgregado, setAvisoDeAgregado] = useState<string | null>(null);
   const sePuedeAgregar = Boolean(alAgregarProducto) && puedeAgregarProductos(ejecucion);
   async function agregar(nuevo: ProductoNuevo) {
-    await alAgregarProducto!(nuevo);
+    const aviso = await alAgregarProducto!(nuevo);
     setAgregando(false);
     setOrdenando(false);
-    setAvisoDeAgregado(`Agregaste ${nuevo.nombre}. Estamos escribiendo su ficha y luego preparamos su imagen.`);
+    setAvisoDeAgregado(aviso || `Agregaste ${nuevo.nombre}. Estamos escribiendo su ficha y luego preparamos su imagen.`);
   }
   const editable = fichasEditables(ejecucion);
   const esperaRevision = motivoDeEspera(ejecucion) === 'revisar_fichas';
@@ -700,6 +682,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
             vuelveARevision={puedeExportar(ejecucion)}
             alGuardar={agregar}
             alCerrar={() => setAgregando(false)}
+            buscarFotos={(busqueda) => servicio.buscarFotosParaNuevo(negocio.id, busqueda)}
           />
         </div>
       )}
