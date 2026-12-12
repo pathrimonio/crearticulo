@@ -14,7 +14,8 @@ import { leerListaDeProductos, nombreDesdeArchivo } from '../listaDeProductos.ts
 import { Aviso, Boton } from '../componentes/ui.tsx';
 import type { FotosPorProducto, NegocioGuardado, Servicio } from '../servicio/tipos.ts';
 import { coloresDelLogo } from '../plantillas/coloresDelLogo.ts';
-import { revisaCadaPaso } from '../preferencias.ts';
+import { guardarEntregas, leerEntregas, NEGOCIO_NUEVO, pasarEntregasAlNegocio, revisaCadaPaso, type EleccionDeEntregas } from '../preferencias.ts';
+import { QueRecibir } from './QueRecibir.tsx';
 
 const coloresIguales = (a: string[], b: string[]) => a.length === b.length && a.every((c, i) => c.toUpperCase() === b[i]!.toUpperCase());
 
@@ -34,6 +35,12 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     setColoresLogo(colores);
     if (colores.length > 0) setBorrador((b) => (b.colores.length === 0 ? { ...b, colores } : b));
   }
+  // FIA-9: lo que el dueño quiere llevarse; espera en el navegador hasta que el negocio existe.
+  const [entregas, setEntregas] = useState<EleccionDeEntregas>(() => leerEntregas(NEGOCIO_NUEVO));
+  const cambiarEntregas = (eleccion: EleccionDeEntregas) => {
+    setEntregas(eleccion);
+    guardarEntregas(NEGOCIO_NUEVO, eleccion);
+  };
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [conBranding, setConBranding] = useState(borrador.colores.length > 0 || borrador.notas_branding !== '');
@@ -153,6 +160,8 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     try {
       const negocio = await servicio.crearNegocio(lectura.data, fotosOrdenadas, logo);
       borrarBorrador(localStorage);
+      guardarEntregas(NEGOCIO_NUEVO, entregas);
+      pasarEntregasAlNegocio(negocio.id);
       alCrear(negocio);
     } catch (e) {
       setErrores([(e as Error).message]);
@@ -335,6 +344,10 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
           </Boton>
         </div>
         <p className="ayuda">Fotos JPG, PNG o HEIC de hasta 10 MB. Si recargas la página, el texto se conserva pero las fotos hay que volver a elegirlas.</p>
+      </Seccion>
+
+      <Seccion numero={3} titulo="¿Qué quieres que te entregue tu equipo?" detalle="Marca lo que vas a usar. Puedes cambiarlo después, cuando tu catálogo esté listo.">
+        <QueRecibir eleccion={entregas} alCambiar={cambiarEntregas} />
       </Seccion>
 
       <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-stone-900/10" open={masDetalles} onToggle={(e) => { if (e.target === e.currentTarget) setMasDetalles(e.currentTarget.open); }}>

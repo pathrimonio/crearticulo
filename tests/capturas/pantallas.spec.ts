@@ -305,7 +305,7 @@ test('FIA-8: la cabecera de la marca con el logo que el dueño subió al iniciar
   await llenarNegocio(page);
   await page.getByText('Más detalles').click();
   await page.getByLabel('Sí, quiero que la marca los respete').check();
-  await page.getByLabel('Logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
+  await page.getByLabel('Logo (opcional)').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
   await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
   const cabecera = page.getByLabel('Cabecera de tu marca');
