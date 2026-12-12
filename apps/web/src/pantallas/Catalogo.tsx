@@ -663,8 +663,12 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
         <h2 className="text-3xl font-bold">Tu catálogo</h2>
         <p className="text-stone-600">
           {secciones.length} {secciones.length === 1 ? 'sección' : 'secciones'} · {catalogo.fichas.length} de {negocio.productos.length} fichas escritas
-          {porConfirmar > 0 && ` · ${porConfirmar} ${porConfirmar === 1 ? 'dato' : 'datos'} por confirmar`}
         </p>
+        {porConfirmar > 0 && (
+          <p className="text-sm text-amber-900">
+            {porConfirmar === 1 ? 'Marcamos en amarillo 1 dato que escribimos' : `Marcamos en amarillo ${porConfirmar} datos que escribimos`} sin que tú lo dijeras. Abre la ficha para confirmarlo o corregirlo.
+          </p>
+        )}
         <p className="text-sm text-stone-600">
           <span className="font-semibold text-stone-800">Presentación {ESTILO_DE_PRESENTACION[presentacion.estilo].nombre.toLowerCase()}.</span> {presentacion.motivo}
         </p>

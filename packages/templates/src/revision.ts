@@ -127,7 +127,7 @@ export function revisarCatalogo(catalogo: CatalogoExportable, contexto: Contexto
       gravedad: 'nota',
       producto_id: p.id,
       producto: p.nombre,
-      mensaje: `La foto de ${p.nombre} es de la marca, no tuya: sus imágenes y el PDF dicen “Imagen ilustrativa”.`,
+      mensaje: `La foto de ${p.nombre} no es tuya, la tomamos de internet: sus imágenes y el PDF dicen “Imagen ilustrativa”. Si tienes una foto propia, cámbiala en su ficha.`,
     });
   }
 
