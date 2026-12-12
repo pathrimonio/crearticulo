@@ -38,7 +38,8 @@ export interface CapaFondo extends CapaBase {
 
 export interface CapaForma extends CapaBase {
   tipo: 'forma';
-  figura: 'circulo' | 'rectangulo' | 'puntos' | 'ondas';
+  /** estallido: la estrella de oferta; diagonal: una franja inclinada que cruza la caja. */
+  figura: 'circulo' | 'rectangulo' | 'puntos' | 'ondas' | 'estallido' | 'diagonal';
   x: number;
   y: number;
   ancho: number;

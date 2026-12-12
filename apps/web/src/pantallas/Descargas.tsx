@@ -353,7 +353,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
       />
 
       <EditorDeFlyer
-        negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {} }}
+        negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
         marca={aprobada}
         productos={productos.map((p): ProductoDelFlyer => {
           const guardado = productoDe(p.id);
@@ -367,6 +367,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         })}
         metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
         ocupado={ocupado}
+        alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
         alDescargar={(p, formato, armar) => void descargar(`flyer-${p.id}-${formato}`, 'jpg',
           nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} flyer ${MEDIDA_DE_FLYER[formato].nombre}`),
           async () => ({ bytes: await armar(), sinFoto: 0 }))}

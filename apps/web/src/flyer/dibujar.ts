@@ -184,6 +184,29 @@ function pintarCapa(ctx: CanvasRenderingContext2D, capa: Capa, W: number, H: num
         ctx.fill();
       } else if (capa.figura === 'rectangulo') {
         ctx.fillRect(capa.x, capa.y, capa.ancho, capa.alto);
+      } else if (capa.figura === 'estallido') {
+        const [cx, cy] = [capa.x + capa.ancho / 2, capa.y + capa.alto / 2];
+        const puntas = 14;
+        ctx.beginPath();
+        for (let i = 0; i < puntas * 2; i++) {
+          const angulo = (Math.PI * i) / puntas - Math.PI / 2;
+          const k = i % 2 === 0 ? 0.5 : 0.39;
+          const [px, py] = [cx + Math.cos(angulo) * capa.ancho * k, cy + Math.sin(angulo) * capa.alto * k];
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      } else if (capa.figura === 'diagonal') {
+        // Una franja que sube de izquierda a derecha y ocupa la caja entera.
+        const grosor = Math.min(capa.alto, capa.ancho) * 0.35;
+        ctx.beginPath();
+        ctx.moveTo(capa.x, capa.y + capa.alto - grosor);
+        ctx.lineTo(capa.x + capa.ancho, capa.y);
+        ctx.lineTo(capa.x + capa.ancho, capa.y + grosor);
+        ctx.lineTo(capa.x, capa.y + capa.alto);
+        ctx.closePath();
+        ctx.fill();
       } else if (capa.figura === 'puntos') {
         const [columnas, filas] = [5, 3];
         const radio = Math.min(capa.ancho / columnas, capa.alto / filas) * 0.18;

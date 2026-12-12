@@ -1,5 +1,6 @@
 import {
   posicionAGuardar,
+  type RecetaDeFlyer,
   NIVEL_POR_DEFECTO,
   NIVELES,
   quedanEscenas,
@@ -947,6 +948,13 @@ export function crearServicioDemo(
       // En la demo no hay clave de Gemini: se muestran los niveles como disponibles.
       return { rapido: { fichas: true, escenas: true }, detallado: { fichas: true, escenas: true }, maximo: { fichas: true, escenas: true } };
     },
+    async leerReferencia(_negocioId, imagen) {
+      // Sin modelo en la demo: una de dos recetas grabadas, siempre la misma para la misma imagen.
+      await new Promise((r) => setTimeout(r, pausa));
+      let suma = 0;
+      for (let i = 0; i < imagen.base64.length; i += 97) suma = (suma + imagen.base64.charCodeAt(i)) % 9973;
+      return RECETAS_DE_DEMO[suma % RECETAS_DE_DEMO.length]!;
+    },
     async generarEscena(_negocioId, productoId, idea) {
       if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');
       if (!estado.marcas.some((m) => m.estado === 'aprobada')) throw new Error('Primero aprueba tu marca: la escena usa sus colores y su estilo.');
@@ -1037,3 +1045,39 @@ export function crearServicioDemo(
     },
   };
 }
+
+/** Recetas grabadas para leer referencias en la demo, sin llamar a un modelo. */
+const RECETAS_DE_DEMO: RecetaDeFlyer[] = [
+  {
+    plantilla: 'columna',
+    fondo: { tono: 'oscuro', estilo: 'degradado' },
+    posiciones: {
+      titulo: { x: 0.06, y: 0.07, ancho: 0.6, alto: 0.16 },
+      producto: { x: 0.42, y: 0.26, ancho: 0.54, alto: 0.5 },
+      precio: { x: 0.06, y: 0.6, ancho: 0.34, alto: 0.15 },
+    },
+    decoraciones: [
+      { figura: 'diagonal', x: 0, y: 0.82, ancho: 1, alto: 0.18 },
+      { figura: 'puntos', x: 0.06, y: 0.3, ancho: 0.22, alto: 0.12 },
+    ],
+    precio: 'estallido',
+    letras: { titulo: 'condensada', mayusculas: true },
+    descripcion: 'Tomé el fondo oscuro, el título grande arriba a la izquierda, el producto a la derecha y el precio en una estrella de oferta.',
+  },
+  {
+    plantilla: 'vitrina',
+    fondo: { tono: 'claro', estilo: 'radial' },
+    posiciones: {
+      titulo: { x: 0.08, y: 0.06, ancho: 0.84, alto: 0.13 },
+      producto: { x: 0.14, y: 0.22, ancho: 0.72, alto: 0.52 },
+      precio: { x: 0.6, y: 0.62, ancho: 0.32, alto: 0.14 },
+    },
+    decoraciones: [
+      { figura: 'circulo', x: 0.16, y: 0.22, ancho: 0.68, alto: 0.52 },
+      { figura: 'ondas', x: 0.08, y: 0.8, ancho: 0.3, alto: 0.06 },
+    ],
+    precio: 'pastilla',
+    letras: { titulo: 'redondeada', mayusculas: false },
+    descripcion: 'Tomé el fondo claro, el producto al centro sobre un círculo de color y el precio en una pastilla al costado.',
+  },
+];
