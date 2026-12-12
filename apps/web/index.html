@@ -12,7 +12,48 @@
     <title>Crearticulo · Tu catálogo con marca propia</title>
   </head>
   <body class="bg-stone-100 text-stone-900">
-    <div id="raiz"></div>
+    <script>
+      // La maqueta del primer instante muestra la franja del modo demo o la barra de la cuenta, como la aplicación.
+      if (new URLSearchParams(location.search).has('demo')) document.documentElement.classList.add('maqueta-demo');
+    </script>
+    <div id="raiz">
+      <!-- La maqueta del panel para el primer instante, antes de que cargue la aplicación (copia de MaquetaDelPanel.tsx). -->
+      <div role="status" aria-live="polite" aria-busy="true" class="min-h-screen bg-stone-100">
+        <!-- Arriba va lo mismo que pondrá la aplicación: la franja del modo demo o la barra de la cuenta. -->
+        <div aria-hidden="true" class="maqueta-solo-demo flex items-center justify-between gap-3 bg-amber-100 px-4 py-1.5 text-xs text-amber-950">
+          <span>Modo demo: los datos quedan en este navegador y la marca sale de respuestas de ejemplo.</span>
+          <span class="shrink-0 font-semibold underline">Empezar de nuevo</span>
+        </div>
+        <div aria-hidden="true" class="maqueta-sin-demo flex h-16 items-center justify-between border-b border-stone-200 bg-white px-4 sm:h-14 sm:px-6 lg:px-10 2xl:px-14">
+          <span class="flex items-center gap-2"><span class="maqueta-hueso h-8 w-8 rounded-[9px]"></span><span class="maqueta-hueso h-4 w-24 rounded"></span></span>
+          <span class="maqueta-hueso h-9 w-16 rounded-lg"></span>
+        </div>
+        <div aria-hidden="true" class="flex items-center gap-4 bg-stone-800 px-4 pb-7 pt-7 sm:gap-8 sm:px-6 sm:pb-10 sm:pt-12 lg:px-10 2xl:px-14">
+          <span class="maqueta-hueso maqueta-hueso--oscuro h-16 w-16 shrink-0 rounded-2xl sm:h-24 sm:w-24"></span>
+          <span class="min-w-0 flex-1 space-y-2.5">
+            <span class="maqueta-hueso maqueta-hueso--oscuro block h-8 w-3/4 max-w-md rounded-lg sm:h-14"></span>
+            <span class="maqueta-hueso maqueta-hueso--oscuro block h-3 w-1/2 max-w-xs rounded"></span>
+          </span>
+        </div>
+        <div class="w-full space-y-5 px-3 pt-5 sm:space-y-8 sm:px-6 sm:pt-6 lg:px-10 2xl:px-14">
+          <div class="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/10 sm:p-5">
+            <p class="flex items-center gap-3 text-lg font-semibold text-stone-700">
+              <span aria-hidden="true" class="inline-block h-2.5 w-2.5 rounded-full bg-amber-500"></span>
+              Preparando tu espacio…
+            </p>
+            <div aria-hidden="true" class="flex gap-1">
+              <span class="maqueta-hueso h-1.5 flex-1 rounded-full"></span><span class="maqueta-hueso h-1.5 flex-1 rounded-full"></span><span class="maqueta-hueso h-1.5 flex-1 rounded-full"></span><span class="maqueta-hueso h-1.5 flex-1 rounded-full"></span><span class="maqueta-hueso h-1.5 flex-1 rounded-full"></span>
+            </div>
+          </div>
+          <div aria-hidden="true" class="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/10 sm:p-6">
+            <span class="maqueta-hueso block h-7 w-48 rounded-lg"></span>
+            <span class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <span class="maqueta-hueso block aspect-[4/5] rounded-2xl"></span><span class="maqueta-hueso block aspect-[4/5] rounded-2xl"></span><span class="maqueta-hueso block aspect-[4/5] rounded-2xl"></span><span class="maqueta-hueso block aspect-[4/5] rounded-2xl"></span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

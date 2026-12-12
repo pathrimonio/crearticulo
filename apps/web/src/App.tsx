@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Aviso, Boton, Cargando, MarcaCrearticulo } from './componentes/ui.tsx';
+import { MaquetaDelPanel } from './componentes/MaquetaDelPanel.tsx';
+import { Aviso, Boton, MarcaCrearticulo } from './componentes/ui.tsx';
 import { AltaNegocio } from './pantallas/AltaNegocio.tsx';
 import { Ingreso, NuevaContrasena } from './pantallas/Ingreso.tsx';
 import { Panel } from './pantallas/Panel.tsx';
@@ -85,9 +86,9 @@ export function App() {
         <BarraDeCuenta correo={pantalla.correo} alSalir={salir} />
       )}
       <main id="contenido" tabIndex={-1} className="outline-none">
-        {/* Cada pantalla nueva entra con un fundido corto: el paso de una a otra no es un salto. */}
-        <div key={pantalla.tipo} className="animate-entrar">
-        {pantalla.tipo === 'cargando' && <Cargando texto="Preparando tu espacio…" />}
+        {/* Cada pantalla nueva entra con un fundido corto. La maqueta y el panel no: el panel se encarga de pasar de una al otro sin salto. */}
+        <div key={pantalla.tipo} className={pantalla.tipo === 'cargando' || pantalla.tipo === 'panel' ? '' : 'animate-entrar'}>
+        {pantalla.tipo === 'cargando' && <MaquetaDelPanel conBarra={servicio.modo !== 'demo'} />}
         {pantalla.tipo === 'error' && (
           <div className="mx-auto max-w-md space-y-4 px-4 py-24">
             <MarcaCrearticulo />
