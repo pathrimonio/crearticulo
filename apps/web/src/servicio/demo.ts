@@ -755,7 +755,7 @@ export function crearServicioDemo(
     return marca;
   }
 
-  return {
+  const servicio: Servicio = {
     modo: 'demo',
     ...acceso,
     async salir() {
@@ -867,8 +867,8 @@ export function crearServicioDemo(
           ? (typeof URL.createObjectURL === 'function' ? URL.createObjectURL(nuevo.foto) : null)
           : nuevo.foto_encontrada?.imagen_url
             ?? (nuevo.foto_con_ia ? fotoDeEjemplo(datos.nombre, 'creada con IA', '#6d28d9') : null),
-        es_comercial: false,
-        marca_modelo: null,
+        es_comercial: datos.es_comercial,
+        marca_modelo: datos.es_comercial ? datos.marca_modelo ?? null : null,
         ...(!nuevo.foto && (nuevo.foto_encontrada || nuevo.foto_con_ia) ? { foto_ilustrativa: true } : {}),
         // Las otras fotos que eligió, como en el servidor, solo con una principal de internet.
         ...(!nuevo.foto && nuevo.foto_encontrada && nuevo.fotos_extra?.length ? {
@@ -885,6 +885,16 @@ export function crearServicioDemo(
       if (categoria) estado.asignaciones[producto.id] = categoria.id;
       aplicar({ tipo: 'producto_agregado', producto_id: producto.id, categoria_id: categoria?.id ?? null });
       return { ...producto };
+    },
+    async agregarProductos(negocioId, nuevos) {
+      // Como en el servidor: uno que falla no detiene a los demás.
+      return Promise.all(nuevos.map(async (nuevo) => {
+        try {
+          return { nombre: nuevo.nombre.trim(), producto: await servicio.agregarProducto(negocioId, nuevo) };
+        } catch (e) {
+          return { nombre: nuevo.nombre.trim(), error: (e as Error).message };
+        }
+      }));
     },
     async ordenarProductos(_negocioId, productoIds) {
       if (!estado.negocio) throw new Error('Todavía no hay negocio');
@@ -1215,6 +1225,7 @@ export function crearServicioDemo(
       return armarConFotoNueva(escena.producto_id);
     },
   };
+  return servicio;
 }
 
 /** Recetas grabadas para leer referencias en la demo, sin llamar a un modelo. */

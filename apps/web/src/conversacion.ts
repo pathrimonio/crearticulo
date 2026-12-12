@@ -3,6 +3,8 @@
  * negocio: lo que pidió la persona, lo que entendió el Jefe y lo que cada
  * agente fue dejando listo. Las fotos no se guardan (solo cuántas eran).
  */
+import type { EstiloCreativo } from '@crearticulo/agents';
+import type { FilaDeLote } from './loteDeFotos.ts';
 
 export type Autor = 'persona' | 'jefe' | 'equipo';
 
@@ -37,7 +39,19 @@ export type Interactivo =
   /** El diseño del catálogo en PDF; al armarlo, Catalia lo entrega en la conversación. */
   | { tipo: 'catalogo'; armado?: boolean }
   /** El catálogo en PDF entregado: al tocarlo se ve y se descarga. */
-  | { tipo: 'pdf' };
+  | { tipo: 'pdf' }
+  /** Varios productos de una vez (con sus fotos o pedidos en palabras): Catalia pregunta qué es cada uno, su sección y su nombre comercial. */
+  | { tipo: 'lote'; filas: FilaDeLote[]; estado?: 'agregando' | 'listo'; resumen?: string }
+  /** Elegir varias fotos y darles un mismo estilo de foto de catálogo. */
+  | {
+    tipo: 'estilo';
+    seleccion: string[];
+    estilo?: EstiloCreativo;
+    estado?: 'creando' | 'listo';
+    /** Los productos que ya quedaron con el estilo, y los que no (con el motivo). */
+    listos?: string[];
+    fallidos?: { id: string; nombre: string; motivo: string }[];
+  };
 
 export interface MensajeDeConversacion {
   id: string;

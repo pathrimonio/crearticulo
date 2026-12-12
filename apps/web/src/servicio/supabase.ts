@@ -4,8 +4,9 @@ import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAc
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA, nombreDeSeccion } from './tipos.ts';
 import { leerProductoNuevo } from './productoNuevo.ts';
+import type { ProductoEntrada } from '@crearticulo/agents';
 import { cambioConReglas, encargoConReglas, miniaturas } from './jefe.ts';
-import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotoDeGaleria, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
+import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotoDeGaleria, FotosPorProducto, NegocioGuardado, PiezaGuardada, ProductoNuevo, ResultadoDelLote, Servicio, Situacion } from './tipos.ts';
 
 /**
  * Servicio real: Supabase (Auth con Google, contraseña o enlace mágico, Postgres con RLS, Storage
@@ -188,6 +189,81 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
   /** Una dirección firmada por una hora para ver una foto del bucket privado. */
   async function firmar(ruta: string): Promise<string | null> {
     return (await db.storage.from(BUCKET).createSignedUrl(ruta, 60 * 60)).data?.signedUrl ?? null;
+  }
+
+  /** El lugar al final del catálogo para el próximo producto. */
+  async function siguienteOrden(negocioId: string): Promise<number> {
+    const { data: ultimo } = await db.from('productos').select('orden').eq('negocio_id', negocioId)
+      .order('orden', { ascending: false }).limit(1).maybeSingle();
+    return (ultimo?.orden ?? -1) + 1;
+  }
+
+  /** Guarda un producto nuevo con su foto (la suya, la de internet o la creada con IA), sin avisar todavía al equipo. */
+  async function guardarProductoNuevo(negocioId: string, nuevo: ProductoNuevo, datos: ProductoEntrada, orden: number) {
+    const comercial = datos.es_comercial && datos.tipo === 'producto';
+    const { data: producto, error } = await db.from('productos').insert({
+      negocio_id: negocioId, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null,
+      notas_dueno: datos.notas_dueno ?? null, orden, es_comercial: comercial, marca_modelo: comercial ? datos.marca_modelo ?? null : null,
+    }).select('id').single();
+    if (error) throw new Error('No pudimos guardar el producto. Intenta de nuevo.');
+    let fotoUrl: string | null = null;
+    if (nuevo.foto) {
+      // La foto se guarda antes de avisar al coordinador, para que el Diseñador la use.
+      const ruta = `${negocioId}/${producto.id}/${crypto.randomUUID()}.${extension(nuevo.foto.name)}`;
+      const subida = await db.storage.from(BUCKET).upload(ruta, nuevo.foto, { contentType: nuevo.foto.type || undefined });
+      if (subida.error) throw new Error('Guardamos el producto, pero no pudimos subir la foto. Súbela desde Imágenes.');
+      const { error: e2 } = await db.from('fotos').insert({ producto_id: producto.id, tipo: 'original', ruta });
+      if (e2) throw new Error('Guardamos el producto, pero no pudimos guardar la foto. Súbela desde Imágenes.');
+      fotoUrl = await firmar(ruta);
+    }
+    // La foto de internet o la creada con IA también queda antes de avisar al
+    // coordinador. Si no sale, el producto sigue su camino y se avisa.
+    let aviso: string | undefined;
+    if (!nuevo.foto && nuevo.foto_encontrada) {
+      try {
+        await fotosFn({ accion: 'adoptar_encontrada', negocio_id: negocioId, producto_id: producto.id, foto: nuevo.foto_encontrada });
+        fotoUrl = nuevo.foto_encontrada.imagen_url;
+      } catch (e) {
+        aviso = `Agregamos ${datos.nombre}, pero no pudimos guardar la foto elegida (${(e as Error).message}) Elige otra desde Imágenes.`;
+      }
+      // Las otras fotos que eligió van a la galería de su ficha; si fallan, el producto sigue igual.
+      const extra = (nuevo.fotos_extra ?? []).slice(0, FOTOS_DE_GALERIA - 1);
+      if (!aviso && extra.length > 0) {
+        try {
+          const { fallidas } = await fotosFn<{ guardadas: number; fallidas: string[] }>({ accion: 'adoptar_galeria', negocio_id: negocioId, producto_id: producto.id, fotos: extra });
+          if (fallidas.length > 0) aviso = `Agregamos ${datos.nombre}. ${fallidas.length === 1 ? 'Una de las fotos que elegiste no se pudo guardar' : `${fallidas.length} de las fotos que elegiste no se pudieron guardar`}; la principal quedó bien.`;
+        } catch (e) {
+          aviso = `Agregamos ${datos.nombre} con su foto principal, pero no pudimos guardar las otras fotos (${(e as Error).message}).`;
+        }
+      }
+    } else if (!nuevo.foto && nuevo.foto_con_ia) {
+      try {
+        // La escena ya conoce el nombre: la descripción le dice cómo es.
+        const idea = datos.notas_dueno?.trim().slice(0, IDEA_MAXIMA);
+        const { escena } = await escenasFn<{ escena: { id: string } }>({ accion: 'generar', negocio_id: negocioId, producto_id: producto.id, ...(idea ? { idea } : {}) });
+        await fotosFn({ accion: 'adoptar_escena', negocio_id: negocioId, escena_id: escena.id });
+      } catch (e) {
+        aviso = `Agregamos ${datos.nombre}, pero no pudimos crear su foto con IA (${(e as Error).message}) Créala o súbela desde Imágenes.`;
+      }
+    }
+    return {
+      id: producto.id as string, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null, foto_url: fotoUrl,
+      es_comercial: comercial, marca_modelo: comercial ? datos.marca_modelo ?? null : null, insignia: null,
+      ...(aviso ? { aviso } : {}),
+    };
+  }
+
+  /** Le avisa al coordinador que llegó un producto, para que el Redactor escriba su ficha y el Diseñador prepare su imagen. */
+  async function avisarProductoAgregado(negocioId: string, productoId: string, categoriaId: string | null): Promise<void> {
+    const pedido = { accion: 'agregar_producto', negocio_id: negocioId, producto_id: productoId, categoria_id: categoriaId };
+    try {
+      await coordinador(pedido);
+    } catch (e) {
+      // Si otro cambio movió el avance justo en ese momento, el coordinador pide repetir: se repite una vez.
+      if (!/vuelve a intentarlo/i.test((e as Error).message)) throw e;
+      await new Promise((r) => setTimeout(r, 400));
+      await coordinador(pedido);
+    }
   }
 
   /** US-CRE-21: las fotos que encontró el Buscador, y la copia de la que aprobó el dueño. */
@@ -428,59 +504,48 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     },
     async agregarProducto(negocioId, nuevo) {
       const datos = leerProductoNuevo(nuevo);
-      const { data: ultimo } = await db.from('productos').select('orden').eq('negocio_id', negocioId)
-        .order('orden', { ascending: false }).limit(1).maybeSingle();
-      const { data: producto, error } = await db.from('productos').insert({
-        negocio_id: negocioId, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null,
-        notas_dueno: datos.notas_dueno ?? null, orden: (ultimo?.orden ?? -1) + 1, es_comercial: false,
-      }).select('id').single();
-      if (error) throw new Error('No pudimos guardar el producto. Intenta de nuevo.');
-      let fotoUrl: string | null = null;
-      if (nuevo.foto) {
-        // La foto se guarda antes de avisar al coordinador, para que el Diseñador la use.
-        const ruta = `${negocioId}/${producto.id}/${crypto.randomUUID()}.${extension(nuevo.foto.name)}`;
-        const subida = await db.storage.from(BUCKET).upload(ruta, nuevo.foto, { contentType: nuevo.foto.type || undefined });
-        if (subida.error) throw new Error('Guardamos el producto, pero no pudimos subir la foto. Súbela desde Imágenes.');
-        const { error: e2 } = await db.from('fotos').insert({ producto_id: producto.id, tipo: 'original', ruta });
-        if (e2) throw new Error('Guardamos el producto, pero no pudimos guardar la foto. Súbela desde Imágenes.');
-        fotoUrl = await firmar(ruta);
-      }
-      // La foto de internet o la creada con IA también queda antes de avisar al
-      // coordinador. Si no sale, el producto sigue su camino y se avisa.
-      let aviso: string | undefined;
-      if (!nuevo.foto && nuevo.foto_encontrada) {
-        try {
-          await fotosFn({ accion: 'adoptar_encontrada', negocio_id: negocioId, producto_id: producto.id, foto: nuevo.foto_encontrada });
-          fotoUrl = nuevo.foto_encontrada.imagen_url;
-        } catch (e) {
-          aviso = `Agregamos ${datos.nombre}, pero no pudimos guardar la foto elegida (${(e as Error).message}) Elige otra desde Imágenes.`;
-        }
-        // Las otras fotos que eligió van a la galería de su ficha; si fallan, el producto sigue igual.
-        const extra = (nuevo.fotos_extra ?? []).slice(0, FOTOS_DE_GALERIA - 1);
-        if (!aviso && extra.length > 0) {
-          try {
-            const { fallidas } = await fotosFn<{ guardadas: number; fallidas: string[] }>({ accion: 'adoptar_galeria', negocio_id: negocioId, producto_id: producto.id, fotos: extra });
-            if (fallidas.length > 0) aviso = `Agregamos ${datos.nombre}. ${fallidas.length === 1 ? 'Una de las fotos que elegiste no se pudo guardar' : `${fallidas.length} de las fotos que elegiste no se pudieron guardar`}; la principal quedó bien.`;
-          } catch (e) {
-            aviso = `Agregamos ${datos.nombre} con su foto principal, pero no pudimos guardar las otras fotos (${(e as Error).message}).`;
-          }
-        }
-      } else if (!nuevo.foto && nuevo.foto_con_ia) {
-        try {
-          // La escena ya conoce el nombre: la descripción le dice cómo es.
-          const idea = datos.notas_dueno?.trim().slice(0, IDEA_MAXIMA);
-          const { escena } = await escenasFn<{ escena: { id: string } }>({ accion: 'generar', negocio_id: negocioId, producto_id: producto.id, ...(idea ? { idea } : {}) });
-          await fotosFn({ accion: 'adoptar_escena', negocio_id: negocioId, escena_id: escena.id });
-        } catch (e) {
-          aviso = `Agregamos ${datos.nombre}, pero no pudimos crear su foto con IA (${(e as Error).message}) Créala o súbela desde Imágenes.`;
-        }
-      }
-      await coordinador({ accion: 'agregar_producto', negocio_id: negocioId, producto_id: producto.id, categoria_id: nuevo.categoria_id ?? null });
+      const guardado = await guardarProductoNuevo(negocioId, nuevo, datos, await siguienteOrden(negocioId));
+      await avisarProductoAgregado(negocioId, guardado.id, nuevo.categoria_id ?? null);
       for (const refrescar of refrescos) refrescar();
-      return {
-        id: producto.id, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null, foto_url: fotoUrl, es_comercial: false, marca_modelo: null, insignia: null,
-        ...(aviso ? { aviso } : {}),
-      };
+      return guardado;
+    },
+    async agregarProductos(negocioId, nuevos) {
+      // Primero se revisan todos: uno con datos que no sirven no se guarda, los demás sí.
+      const lecturas = nuevos.map((nuevo) => {
+        try {
+          return { datos: leerProductoNuevo(nuevo) };
+        } catch (e) {
+          return { error: (e as Error).message };
+        }
+      });
+      const desde = await siguienteOrden(negocioId);
+      // Los productos y sus fotos se guardan a la vez, cada uno con su lugar al final del catálogo.
+      const guardados = await Promise.all(nuevos.map(async (nuevo, i) => {
+        const lectura = lecturas[i]!;
+        if (!lectura.datos) return { error: lectura.error ?? 'Revisa los datos del producto.' };
+        try {
+          return { producto: await guardarProductoNuevo(negocioId, nuevo, lectura.datos, desde + i) };
+        } catch (e) {
+          return { error: (e as Error).message };
+        }
+      }));
+      // Al coordinador, de uno en uno: dos avisos a la vez chocan en el avance del equipo.
+      const resultados: ResultadoDelLote[] = [];
+      for (const [i, guardado] of guardados.entries()) {
+        const nombre = nuevos[i]!.nombre.trim();
+        if (!guardado.producto) {
+          resultados.push({ nombre, error: guardado.error });
+          continue;
+        }
+        try {
+          await avisarProductoAgregado(negocioId, guardado.producto.id, nuevos[i]!.categoria_id ?? null);
+          resultados.push({ nombre, producto: guardado.producto });
+        } catch (e) {
+          resultados.push({ nombre, error: (e as Error).message });
+        }
+      }
+      for (const refrescar of refrescos) refrescar();
+      return resultados;
     },
     async ordenarProductos(negocioId, productoIds) {
       const resultados = await Promise.all(productoIds.map((id, orden) =>

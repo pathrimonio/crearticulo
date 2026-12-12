@@ -1,7 +1,12 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   buscarProducto,
+  DEFINICIONES_DE_ESTILO,
+  estilosParaElegir,
   fichasVigentes,
+  guiaDelRubro,
+  NIVEL_POR_DEFECTO,
+  puedeAgregarProductos,
   resumirEquipo,
   validarFoto,
   type AccionDelJefe,
@@ -17,8 +22,10 @@ import { EleccionDeDiseno, disenoElegido } from './EleccionDeDiseno.tsx';
 import { COLORES_NEUTROS, coloresDeMarca, MiniaturaDeDiseno } from './MiniaturaDeDiseno.tsx';
 import { pedirVistaDelCatalogo } from './VistaDelCatalogo.tsx';
 import { useEntregas } from '../useEntregas.ts';
-import type { EtiquetaDeProducto, NegocioGuardado, ProductoGuardado, ProductoNuevo, Servicio, Situacion } from '../servicio/tipos.ts';
+import type { EtiquetaDeProducto, NegocioGuardado, ProductoGuardado, ProductoNuevo, ResultadoDelLote, Servicio, Situacion } from '../servicio/tipos.ts';
 import { Burbuja, Escribiendo } from './Burbujas.tsx';
+import { TarjetaDeLote, TarjetaDeEstilo, type FotoParaEstilo } from './LoteEnLaConversacion.tsx';
+import { costoDelEstilo, filaDeLote, fotos as cuantasFotos, motivoSinEstilo, productoDeFila, revisarFotosDelLote, seccionDeFila, seccionesNuevas, FOTOS_POR_LOTE, type FilaDeLote } from '../loteDeFotos.ts';
 import { Boton } from './ui.tsx';
 
 /** Quién del equipo hace cada acción del Jefe, para contarlo en la conversación. */
@@ -96,11 +103,12 @@ function enumerar(nombres: string[]): string {
   return nombres.length <= 1 ? (nombres[0] ?? '') : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
 }
 
-export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarProducto, alEditarEtiqueta, alCambiarEstado, alIr, guia = null, alCambiarGuia, alProbarPaleta, alEditarFicha = null }: {
+export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarProductos, alEditarEtiqueta, alCambiarEstado, alIr, guia = null, alCambiarGuia, alProbarPaleta, alEditarFicha = null }: {
   servicio: Servicio;
   negocio: NegocioGuardado;
   situacion: Situacion;
-  alAgregarProducto: (nuevo: ProductoNuevo) => Promise<string | undefined>;
+  /** Agrega varios productos a la vez (los que llegaron juntos a la conversación). */
+  alAgregarProductos: (nuevos: ProductoNuevo[]) => Promise<ResultadoDelLote[]>;
   alEditarEtiqueta: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
   alCambiarEstado: (productoId: string, estado: 'activo' | 'retirado') => Promise<void>;
   alIr: (seccion: 'marca' | 'catalogo' | 'imagenes' | 'descargas') => void;
@@ -117,7 +125,6 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     return guardados.length > 0 ? guardados : [mensaje('jefe', `Tu equipo trabaja en ${negocio.nombre}. Si quieres cambiar algo, escríbemelo aquí: "sube los precios", "agrega un producto", "pon Oferta en…".`)];
   });
   const [texto, setTexto] = useState('');
-  const [foto, setFoto] = useState<File | null>(null);
   const [pensando, setPensando] = useState<string | null>(null);
   const ancho = useEsAncho();
   // Si el negocio nació de la frase al Jefe y el equipo aún trabaja, en una pantalla ancha la conversación empieza abierta para ver qué decide cada uno.
@@ -189,6 +196,165 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
       setSubiendoFoto(null);
     }
   }
+  // --- Varios productos de una vez: las fotos que manda juntas o los que pide en palabras. ---
+  // Las fotos no se guardan en el navegador: viven en esta visita, por la clave de su fila.
+  const fotosDelLote = useRef(new Map<string, File>());
+  const [, setFotosCambiaron] = useState(0);
+  const claveDeFila = () => `fila-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  /** Las fotos que eligió en el teléfono: Catalia pregunta por cada una qué es, su sección y su nombre comercial. */
+  function recibirFotos(lista: File[]) {
+    if (lista.length === 0) return;
+    const { aceptadas, problemas, sobran } = revisarFotosDelLote(lista);
+    if (problemas.length > 0) agregar(mensaje('jefe', `No puedo usar ${problemas.length === 1 ? 'esta foto' : 'estas fotos'}. ${problemas.join(' ')}`));
+    if (aceptadas.length === 0) return;
+    const filas = aceptadas.map((archivo) => {
+      const clave = claveDeFila();
+      fotosDelLote.current.set(clave, archivo);
+      return filaDeLote(clave, { foto: archivo.name });
+    });
+    setFotosCambiaron((n) => n + 1);
+    const una = aceptadas.length === 1;
+    agregar(
+      mensaje('persona', una ? 'Te mando la foto de un producto' : `Te mando ${aceptadas.length} fotos de productos`),
+      mensaje('jefe', `${una ? 'Recibí tu foto.' : `Recibí ${aceptadas.length} fotos.`} Cuéntame de ${una ? 'ella' : 'cada una'} qué es, a cuánto lo vendes, en qué sección va y si sabes su nombre comercial. ${una ? 'Lo agrego' : 'Los agrego todos juntos'} con un toque.${sobran > 0 ? ` Tomé las primeras ${FOTOS_POR_LOTE}; mándame las otras ${sobran} después.` : ''}`, {
+        interactivo: { tipo: 'lote', filas },
+      }),
+    );
+  }
+  function cambiarFila(id: string, clave: string, cambio: Partial<FilaDeLote>) {
+    actualizar(id, (i) => (i.tipo === 'lote' ? { ...i, filas: i.filas.map((f) => (f.clave === clave ? { ...f, ...cambio } : f)) } : i));
+  }
+  function quitarFila(id: string, clave: string) {
+    fotosDelLote.current.delete(clave);
+    actualizar(id, (i) => (i.tipo === 'lote' ? { ...i, filas: i.filas.filter((f) => f.clave !== clave) } : i));
+  }
+  function volverAElegirFoto(clave: string, archivo: File) {
+    const [problema] = revisarFotosDelLote([archivo]).problemas;
+    if (problema) return agregar(mensaje('jefe', problema));
+    fotosDelLote.current.set(clave, archivo);
+    setFotosCambiaron((n) => n + 1);
+  }
+  const bloqueoDelLote = puedeAgregarProductos(situacion.ejecucion ?? null) ? null
+    : situacion.ejecucion?.etapa === 'exportacion' ? 'Tu catálogo se está armando. Podrás agregarlos apenas termine.'
+      : 'Podrás agregarlos en cuanto tu equipo tenga lista tu marca y ordene tus productos.';
+  /** Agrega todos los productos del lote: las secciones nuevas primero, después los productos con sus fotos a la vez. */
+  async function agregarLote(id: string, filas: FilaDeLote[]) {
+    actualizar(id, (i) => ({ ...i, estado: 'agregando' } as Interactivo));
+    try {
+      const creadas = [];
+      for (const nombre of seccionesNuevas(filas, situacion.catalogo.categorias)) creadas.push(await servicio.crearSeccion(negocio.id, nombre));
+      const secciones = [...situacion.catalogo.categorias, ...creadas];
+      const resultados = await alAgregarProductos(filas.map((f) => productoDeFila(f, seccionDeFila(f, secciones), fotosDelLote.current.get(f.clave) ?? null)));
+      const bien = resultados.flatMap((r, n) => (r.producto ? [{ fila: filas[n]!, producto: r.producto }] : []));
+      const mal = resultados.flatMap((r, n) => (r.error ? [{ fila: filas[n]!, nombre: r.nombre, error: r.error }] : []));
+      for (const { fila } of bien) fotosDelLote.current.delete(fila.clave);
+      const nombres = enumerar(bien.map((b) => b.producto.nombre));
+      // Los que no se pudieron agregar se quedan en la tarjeta para intentarlo otra vez.
+      actualizar(id, (i) => (i.tipo === 'lote'
+        ? mal.length > 0
+          ? { ...i, filas: mal.map((m) => m.fila), estado: undefined }
+          : { ...i, estado: 'listo', resumen: `Agregaste ${nombres}.` }
+        : i));
+      if (bien.length > 0) {
+        const avisos = bien.flatMap((b) => (b.producto.aviso ? [b.producto.aviso] : []));
+        agregar(mensaje('equipo', `Agregué ${nombres}. Escribo ${bien.length === 1 ? 'su ficha' : 'sus fichas'} y preparo ${bien.length === 1 ? 'su imagen' : 'sus imágenes'}.${avisos.length > 0 ? ` ${avisos.join(' ')}` : ''}`, { quien: QUIEN_HACE.agregar_producto }));
+      }
+      if (mal.length > 0) {
+        const motivos = [...new Set(mal.map((m) => m.error))];
+        agregar(mensaje('jefe', motivos.length === 1 && mal.length > 1
+          ? `No pude agregar ${enumerar(mal.map((m) => m.nombre))}: ${motivos[0]}`
+          : mal.map((m) => `No pude agregar ${m.nombre}: ${m.error}`).join(' ')));
+      }
+      if (bien.length > 1) abrirEstilo(bien.map((b) => b.producto.id), true);
+    } catch (e) {
+      actualizar(id, (i) => ({ ...i, estado: undefined } as Interactivo));
+      agregar(mensaje('jefe', `No pude agregar tus productos: ${(e as Error).message}`));
+    }
+  }
+
+  // --- El mismo estilo de foto de catálogo para varias fotos a la vez. ---
+  // Qué tarjeta de estilo espera cada producto mientras se crea su foto.
+  const estiloEnCurso = useRef(new Map<string, string>());
+  function abrirEstilo(seleccion: string[], despuesDeAgregar = false) {
+    agregar(mensaje('jefe', despuesDeAgregar
+      ? '¿Quieres que todas se vean con un mismo estilo de foto de catálogo? Cuando tu equipo tenga sus imágenes, elige el estilo aquí.'
+      : 'Elige las fotos y un estilo: les doy a todas la misma foto de catálogo, con tu producto tal como es.', {
+      interactivo: { tipo: 'estilo', seleccion },
+    }));
+  }
+  const fotosParaEstilo: FotoParaEstilo[] = negocio.productos.map((p) => ({
+    id: p.id,
+    nombre: p.nombre,
+    foto_url: p.foto_url,
+    motivo: motivoSinEstilo(p, situacion.piezas, situacion.escenas),
+  }));
+  const estilosDeCatalogo = useMemo(() => estilosParaElegir(guiaDelRubro(negocio.rubro)?.id ?? null, 'producto'), [negocio.rubro]);
+  const nivelDeEscenas = negocio.nivel_detalle ?? NIVEL_POR_DEFECTO;
+  function terminoUnaFoto(productoId: string, motivo: string | null) {
+    const id = estiloEnCurso.current.get(productoId);
+    if (!id) return false;
+    estiloEnCurso.current.delete(productoId);
+    const nombre = negocio.productos.find((p) => p.id === productoId)?.nombre ?? 'Un producto';
+    actualizar(id, (i) => (i.tipo === 'estilo'
+      ? motivo
+        ? { ...i, fallidos: [...(i.fallidos ?? []).filter((f) => f.id !== productoId), { id: productoId, nombre, motivo }] }
+        : { ...i, listos: [...new Set([...(i.listos ?? []), productoId])] }
+      : i));
+    return true;
+  }
+  async function darEstilo(id: string, seleccion: string[], estilo: NonNullable<Extract<Interactivo, { tipo: 'estilo' }>['estilo']>) {
+    const elegidos = seleccion.filter((pid) => fotosParaEstilo.some((f) => f.id === pid && !f.motivo)).slice(0, FOTOS_POR_LOTE);
+    if (elegidos.length === 0) return;
+    actualizar(id, (i) => ({ ...i, seleccion: elegidos, estado: 'creando', listos: [], fallidos: [] } as Interactivo));
+    const cola = [...elegidos];
+    // Dos a la vez: así no se satura el modelo de imágenes y cada foto llega pronto.
+    const trabajar = async () => {
+      for (let pid = cola.shift(); pid; pid = cola.shift()) {
+        esperandoEscenas.current.set(pid, situacion.escenas?.[pid]?.length ?? 0);
+        estiloEnCurso.current.set(pid, id);
+        try {
+          await servicio.generarEscena(negocio.id, pid, undefined, nivelDeEscenas, 'catalogo', estilo);
+        } catch (e) {
+          esperandoEscenas.current.delete(pid);
+          terminoUnaFoto(pid, (e as Error).message);
+        }
+      }
+    };
+    await Promise.all([trabajar(), trabajar()]);
+  }
+  // Cuando todas las fotos de una tarjeta de estilo terminaron, Catalia lo cuenta una sola vez.
+  useEffect(() => {
+    for (const m of mensajes) {
+      const i = m.interactivo;
+      if (i?.tipo !== 'estilo' || i.estado !== 'creando') continue;
+      const listos = i.listos ?? [];
+      const fallidos = i.fallidos ?? [];
+      if (listos.length + fallidos.length < i.seleccion.length) continue;
+      actualizar(m.id, (x) => ({ ...x, estado: 'listo' } as Interactivo));
+      const nombre = i.estilo ? DEFINICIONES_DE_ESTILO[i.estilo].nombre : 'el estilo que elegiste';
+      if (listos.length > 0) {
+        agregar({
+          ...mensaje('equipo', `${listos.length === 1 ? 'Lista' : 'Listas'} ${cuantasFotos(listos.length)} con ${nombre}. Ya están en tu catálogo, todas con el mismo estilo.`, {
+            quien: 'Prepara tus imágenes',
+            tarjeta: { tipo: 'resultado', titulo: nombre, filas: [enumerar(listos.map((pid) => negocio.productos.find((p) => p.id === pid)?.nombre ?? '').filter(Boolean))], destino: 'imagenes', boton: 'Verlas en Imágenes' },
+          }),
+          id: `estilo:listo:${m.id}`,
+        });
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mensajes]);
+  // Si se recargó la página a mitad de algo, la tarjeta no se queda esperando para siempre.
+  useEffect(() => {
+    setMensajes((antes) => antes.map((m) => (
+      m.interactivo?.tipo === 'estilo' && m.interactivo.estado === 'creando'
+        ? { ...m, interactivo: { ...m.interactivo, estado: 'listo' } }
+        : m.interactivo?.tipo === 'lote' && m.interactivo.estado === 'agregando'
+          ? { ...m, interactivo: { ...m.interactivo, estado: 'listo', resumen: 'Se recargó la página mientras los agregaba: revisa tu catálogo.' } }
+          : m
+    )));
+  }, []);
+
   useEffect(() => {
     if (!guia || guia.fotos !== 'pendiente' || !alCambiarGuia) return;
     const tarjetas = new Map(mensajes.flatMap((m) => (m.interactivo?.tipo === 'fotos' ? [[m.interactivo.productoId, m.interactivo] as const] : [])));
@@ -363,7 +529,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
         ...mensaje('jefe', 'Así se verá cuando lo compartas en tus redes y en WhatsApp:', { interactivo: { tipo: 'redes' } }),
         id: 'resultado:redes',
       }, {
-        ...mensaje('jefe', '¿Quieres ajustar algún producto? Toca uno y lo abro en el editor de su ficha, o toca 📷 Foto para ponerle tu foto.', { interactivo: { tipo: 'editar' } }),
+        ...mensaje('jefe', '¿Quieres ajustar algún producto? Toca uno y lo abro en el editor de su ficha, toca 📷 Foto para ponerle tu foto o 🎨 para darles a varias el mismo estilo.', { interactivo: { tipo: 'editar' } }),
         id: 'resultado:editar',
       });
     }
@@ -380,8 +546,18 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
       esperandoEscenas.current.delete(productoId);
       const nombre = negocio.productos.find((p) => p.id === productoId)?.nombre ?? 'tu producto';
       const pieza = situacion.piezas.find((p) => p.producto_id === productoId);
+      // Una foto de una tarjeta de estilo se cuenta en su tarjeta, no con un mensaje por foto.
+      const deUnEstilo = estiloEnCurso.current.has(productoId);
       if (nueva.estado === 'fallida') {
-        agregar(mensaje('equipo', `No pude crear la imagen de ${nombre}. Prueba de nuevo con otra idea.`, { quien: 'Prepara tus imágenes' }));
+        if (!terminoUnaFoto(productoId, 'No se pudo crear la foto. Prueba otra vez.')) {
+          agregar(mensaje('equipo', `No pude crear la imagen de ${nombre}. Prueba de nuevo con otra idea.`, { quien: 'Prepara tus imágenes' }));
+        }
+      } else if (pieza && deUnEstilo) {
+        void servicio.usarEscena(negocio.id, pieza.id, nueva.id)
+          .then(() => terminoUnaFoto(productoId, null))
+          .catch((e: Error) => terminoUnaFoto(productoId, `La foto está lista, pero no pude ponerla en el catálogo: ${e.message}`));
+      } else if (deUnEstilo) {
+        terminoUnaFoto(productoId, null);
       } else if (pieza) {
         void servicio.usarEscena(negocio.id, pieza.id, nueva.id)
           .then(() => agregar(mensaje('equipo', `Lista la imagen nueva de ${nombre}. Ya la puse en tu catálogo.`, { quien: 'Prepara tus imágenes', tarjeta: { tipo: 'resultado', titulo: nombre, filas: [nueva.idea ? `Idea: ${nueva.idea}` : 'Imagen con IA'], destino: 'imagenes', boton: 'Verla en Imágenes' } })))
@@ -414,15 +590,8 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
   }
 
   /** Hace una acción del Jefe con los mismos caminos de las pantallas. Devuelve qué pasó, para contarlo. */
-  async function hacer(accion: AccionDelJefe, fotoAdjunta: File | null): Promise<string> {
+  async function hacer(accion: Exclude<AccionDelJefe, { tipo: 'agregar_producto' }>): Promise<string> {
     if (accion.tipo === 'responder') return accion.texto;
-    if (accion.tipo === 'agregar_producto') {
-      const aviso = await alAgregarProducto({
-        tipo: accion.tipo_oferta, nombre: accion.nombre, precio: accion.precio, notas_dueno: accion.notas, categoria_id: null,
-        ...(fotoAdjunta ? { foto: fotoAdjunta } : {}),
-      });
-      return `Agregué ${accion.nombre}${accion.precio !== null ? ` a ${accion.precio}` : ''}. Escribo su ficha y preparo su imagen.${fotoAdjunta ? ' Uso la foto que me mandaste.' : ''}${aviso ? ` ${aviso}` : ''}`;
-    }
     const encontrado = buscarProducto(accion.producto, candidatos);
     if (!encontrado) return `No encontré "${accion.producto}" en tu catálogo.`;
     const { p } = encontrado;
@@ -469,23 +638,36 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     e?.preventDefault();
     const dicho = texto.trim();
     if (dicho.length < 2 || pensando) return;
-    const adjunta = foto;
-    agregar(mensaje('persona', dicho, { fotos: adjunta ? 1 : 0 }));
+    agregar(mensaje('persona', dicho));
     setTexto('');
-    setFoto(null);
     setPensando('Viendo a quién le paso tu pedido…');
     try {
       const { resultado } = await servicio.entenderCambio(negocio.id, dicho, contexto());
       agregar(mensaje('jefe', resultado.mensaje));
+      const porAgregar: Extract<AccionDelJefe, { tipo: 'agregar_producto' }>[] = [];
       for (const accion of resultado.acciones) {
         if (accion.tipo === 'responder' && resultado.acciones.length === 1 && accion.texto === resultado.mensaje) continue;
+        // Los productos nuevos no se agregan a ciegas: antes Catalia pregunta su sección y su nombre comercial.
+        if (accion.tipo === 'agregar_producto') {
+          porAgregar.push(accion);
+          continue;
+        }
         setPensando('Tu equipo está en eso…');
         try {
-          const hecho = await hacer(accion, accion.tipo === 'agregar_producto' ? adjunta : null);
+          const hecho = await hacer(accion);
           agregar(mensaje(accion.tipo === 'responder' ? 'jefe' : 'equipo', hecho, accion.tipo === 'responder' ? {} : { quien: QUIEN_HACE[accion.tipo] }));
         } catch (error) {
           agregar(mensaje('jefe', `No se pudo: ${(error as Error).message}`));
         }
+      }
+      if (porAgregar.length > 0) {
+        const uno = porAgregar.length === 1;
+        agregar(mensaje('jefe', `Antes de ${uno ? 'agregarlo' : 'agregarlos'}, dime en qué sección va ${uno ? '' : 'cada uno '}y si sabes su nombre comercial. Si tienes ${uno ? 'su foto' : 'sus fotos'}, mándamelas con 📷.`, {
+          interactivo: {
+            tipo: 'lote',
+            filas: porAgregar.map((a) => filaDeLote(claveDeFila(), { tipo: a.tipo_oferta, nombre: a.nombre, precio: a.precio === null ? '' : String(a.precio), notas: a.notas ?? '' })),
+          },
+        }));
       }
     } catch (error) {
       agregar(mensaje('jefe', `No pude entender tu pedido ahora: ${(error as Error).message}`));
@@ -719,10 +901,43 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
         </div>
       );
     }
+    if (i.tipo === 'lote') {
+      return (
+        <TarjetaDeLote
+          filas={i.filas}
+          archivos={fotosDelLote.current}
+          secciones={situacion.catalogo.categorias}
+          estado={i.estado}
+          resumen={i.resumen}
+          bloqueo={bloqueoDelLote}
+          alCambiar={(clave, cambio) => cambiarFila(id, clave, cambio)}
+          alQuitar={(clave) => quitarFila(id, clave)}
+          alVolverAElegir={volverAElegirFoto}
+          alAgregar={() => void agregarLote(id, i.filas)}
+        />
+      );
+    }
+    if (i.tipo === 'estilo') {
+      return (
+        <TarjetaDeEstilo
+          productos={fotosParaEstilo}
+          seleccion={i.seleccion}
+          estilo={i.estilo}
+          estilos={estilosDeCatalogo}
+          estado={i.estado}
+          listos={i.listos}
+          fallidos={i.fallidos}
+          costo={(n) => costoDelEstilo(n, nivelDeEscenas)}
+          alCambiar={(seleccion, estilo) => actualizar(id, (x) => ({ ...x, seleccion, ...(estilo ? { estilo } : {}) } as Interactivo))}
+          alCrear={() => i.estilo && void darEstilo(id, i.seleccion, i.estilo)}
+        />
+      );
+    }
     if (i.tipo === 'redes') {
       return <RedesEnLaConversacion negocio={negocio} situacion={situacion} marca={marcaAprobada} imagenes={imagenesElegidas} alIr={(s) => irDesdeTarjeta(s)} />;
     }
     return (
+      <div className="space-y-2">
       <ul aria-label="Productos para editar" className="flex flex-wrap gap-2">
         {negocio.productos.slice(0, 12).map((p) => (
           <li key={p.id} className="flex flex-wrap gap-1.5">
@@ -742,6 +957,8 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
           </li>
         ))}
       </ul>
+      <button type="button" className={chip} onClick={() => abrirEstilo([])}>🎨 Mismo estilo a varias fotos</button>
+      </div>
     );
   }
 
@@ -781,18 +998,18 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
           {!pensando && trabajando && situacion.ejecucion && <Escribiendo texto={equipo.miembros.find((m) => m.estado === 'trabajando')?.texto ?? 'Tu equipo está trabajando…'} />}
         </ul>
         <form onSubmit={enviar} className="flex shrink-0 items-end gap-2 border-t border-stone-200 bg-white px-3 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-4">
-          <label className={`inline-flex h-11 shrink-0 cursor-pointer items-center rounded-xl px-3 text-sm ring-1 transition focus-within:ring-2 focus-within:ring-stone-900 ${foto ? 'bg-amber-50 ring-amber-300' : 'bg-white ring-black/15 hover:ring-stone-400'}`} title="Adjuntar la foto de un producto nuevo">
+          <label className="inline-flex h-11 shrink-0 cursor-pointer items-center rounded-xl bg-white px-3 text-sm ring-1 ring-black/15 transition hover:ring-stone-400 focus-within:ring-2 focus-within:ring-stone-900" title="Agregar productos con sus fotos (puedes elegir varias)">
             <span aria-hidden="true">📷</span>
-            <span className="sr-only">Adjuntar la foto de un producto nuevo</span>
+            <span className="sr-only">Agregar productos con sus fotos (puedes elegir varias)</span>
             <input
               type="file"
-              accept="image/jpeg,image/png,image/heic,image/heif"
+              multiple
+              accept="image/jpeg,image/png,image/webp"
               className="sr-only"
               onChange={(e) => {
-                const archivo = e.target.files?.[0] ?? null;
+                const elegidas = [...(e.target.files ?? [])];
                 e.target.value = '';
-                if (archivo && validarFoto(archivo)) return agregar(mensaje('jefe', validarFoto(archivo)!));
-                setFoto(archivo);
+                recibirFotos(elegidas);
               }}
             />
           </label>
@@ -801,7 +1018,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
             id="pedido-al-jefe"
             value={texto}
             onChange={(e) => setTexto(e.target.value)}
-            placeholder={foto ? `Foto: ${foto.name}. ¿Qué producto es y a cuánto?` : 'Ej.: sube los alfajores a 3'}
+            placeholder="Ej.: sube los alfajores a 3"
             className="h-11 min-w-0 flex-1 rounded-xl border-0 bg-stone-50 px-3.5 text-base ring-1 ring-black/15 focus:ring-2 focus:ring-stone-900"
           />
           <Boton type="submit" className="h-11 shrink-0" disabled={texto.trim().length < 2 || pensando !== null} cargando={pensando !== null}>Enviar</Boton>
