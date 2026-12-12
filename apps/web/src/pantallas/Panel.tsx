@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ETAPAS, presentacionDe, resumirAvance, type Marca } from '@crearticulo/agents';
+import { ConversacionDelEquipo } from '../componentes/ConversacionDelEquipo.tsx';
 import { Equipo } from '../componentes/Equipo.tsx';
 import { guardarRevisarCadaPaso, revisaCadaPaso } from '../preferencias.ts';
 import { accionAutomatica } from '../servicio/avanceAutomatico.ts';
@@ -340,6 +341,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
             <Boton tamano="sm" className="mt-2" onClick={() => setErrorAutomatico(null)}>Seguir</Boton>
           </Aviso>
         )}
+
+        <ConversacionDelEquipo servicio={servicio} negocio={negocio} situacion={situacion} alAgregarProducto={agregarProducto} alEditarEtiqueta={editarEtiqueta} alCambiarEstado={cambiarEstadoDeProducto} alIr={elegir} />
 
         <Equipo
           situacion={situacion}

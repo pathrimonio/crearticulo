@@ -68,6 +68,7 @@ import {
   LICENCIA_DE_PIXABAY,
 } from '@crearticulo/agents';
 import { crearAccesoDemo } from './acceso-demo.ts';
+import { cambioConReglas, encargoConReglas } from './jefe.ts';
 import type { CalificacionDePieza } from '@crearticulo/templates/descargas';
 import v1 from '../../../../fixtures/demo/respuestas/estratega-v1.json';
 import v2 from '../../../../fixtures/demo/respuestas/estratega-v2.json';
@@ -1024,6 +1025,15 @@ export function crearServicioDemo(
     async modelosDisponibles() {
       // En la demo no hay clave de Gemini: se muestran los niveles como disponibles.
       return { rapido: { escenas: true }, detallado: { escenas: true }, maximo: { escenas: true } };
+    },
+    async entenderEncargo(texto, fotos) {
+      // Sin modelo en la demo: el Jefe entiende con sus reglas.
+      await new Promise((r) => setTimeout(r, pausa));
+      return encargoConReglas(texto, fotos);
+    },
+    async entenderCambio(_negocioId, texto, contexto) {
+      await new Promise((r) => setTimeout(r, Math.min(pausa, 400)));
+      return cambioConReglas(texto, contexto);
     },
     async leerReferencia(_negocioId, imagen) {
       // Sin modelo en la demo: una de dos recetas grabadas, siempre la misma para la misma imagen.

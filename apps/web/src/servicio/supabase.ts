@@ -1,9 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, busquedasDisponibles, IDEA_MAXIMA, type ResultadoDeFotosParaNuevo, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, CambioEntendido, EncargoEntendido, busquedasDisponibles, IDEA_MAXIMA, type ResultadoDeFotosParaNuevo, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA } from './tipos.ts';
 import { leerProductoNuevo } from './productoNuevo.ts';
+import { cambioConReglas, encargoConReglas, miniaturas } from './jefe.ts';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
@@ -585,6 +586,27 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         return disponibles ?? null;
       } catch {
         return null;
+      }
+    },
+    async entenderEncargo(texto, fotos) {
+      try {
+        const body = { modo: 'encargo', texto, fotos: fotos.map((f) => f.name.slice(0, 200)), miniaturas: await miniaturas(fotos) };
+        const { data, error } = await db.functions.invoke('crearticulo-jefe', { body });
+        if (error) throw error;
+        return { resultado: EncargoEntendido.parse((data as { encargo: unknown }).encargo), conModelo: true };
+      } catch (e) {
+        console.warn('El Jefe usa sus reglas', e);
+        return encargoConReglas(texto, fotos);
+      }
+    },
+    async entenderCambio(negocioId, texto, contexto) {
+      try {
+        const { data, error } = await db.functions.invoke('crearticulo-jefe', { body: { modo: 'cambio', negocio_id: negocioId, texto, contexto } });
+        if (error) throw error;
+        return { resultado: CambioEntendido.parse((data as { cambio: unknown }).cambio), conModelo: true };
+      } catch (e) {
+        console.warn('El Jefe usa sus reglas', e);
+        return cambioConReglas(texto, contexto);
       }
     },
     async leerReferencia(negocioId, imagen) {

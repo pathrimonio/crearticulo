@@ -10,12 +10,26 @@ export type { Download, Locator, Page } from '@playwright/test';
  */
 export const test = base.extend({
   page: async ({ page }, usar) => {
-    await page.addInitScript(() => localStorage.setItem('crearticulo:revisar-cada-paso', '1'));
+    await page.addInitScript(() => {
+      localStorage.setItem('crearticulo:revisar-cada-paso', '1');
+      localStorage.setItem('crearticulo:entrada', 'formulario');
+    });
     await usar(page);
   },
 });
 
-export const testAutomatico = base;
+/**
+ * Las pruebas de antes empiezan con el formulario; la entrada por defecto es
+ * la conversación con el Jefe de equipo, que se prueba con `testConJefe`.
+ */
+export const testAutomatico = base.extend({
+  page: async ({ page }, usar) => {
+    await page.addInitScript(() => localStorage.setItem('crearticulo:entrada', 'formulario'));
+    await usar(page);
+  },
+});
+
+export const testConJefe = base;
 
 /** Abre una parte del panel con su pestaña ("Marca", "Catálogo", "Imágenes", "Descargas" o "Costos"). */
 export async function abrirPestana(page: Page, nombre: string) {
