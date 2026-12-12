@@ -11,13 +11,16 @@
  *   tokens; la salida incluye lo que el modelo piensa).
  * - Tavily: pago por uso, 0,008 por crédito. Tavily regala 1000 créditos al
  *   mes; el costo anotado no los descuenta.
+ * - Serper, Pixabay y Openverse: gratis (créditos de regalo, clave gratis o
+ *   sin clave); se anotan con costo 0 y gratuita = true, y se cuentan las
+ *   búsquedas.
  *
  * Si Google responde con un modelo que no está en la tabla, se guardan los
  * tokens y el costo queda vacío: mejor "sin precio" que un número inventado.
  */
 export const COSTOS_REVISADOS_EL = '2026-12-11';
 
-export const SERVICIOS_DE_API = ['gemini', 'tavily'] as const;
+export const SERVICIOS_DE_API = ['gemini', 'tavily', 'serper', 'pixabay', 'openverse'] as const;
 export type ServicioDeApi = (typeof SERVICIOS_DE_API)[number];
 
 export const TIPOS_DE_LLAMADA = ['texto', 'imagen', 'busqueda'] as const;
@@ -180,6 +183,9 @@ export const NOMBRES_DE_SERVICIO: Record<string, string> = {
   'gemini:texto': 'Gemini, textos',
   'gemini:imagen': 'Gemini, imágenes',
   'tavily:busqueda': 'Tavily, búsquedas',
+  'serper:busqueda': 'Serper, imágenes de Google',
+  'pixabay:busqueda': 'Pixabay, fotos libres',
+  'openverse:busqueda': 'Openverse, fotos con licencia abierta',
 };
 
 export const NOMBRES_DE_AGENTE: Record<string, string> = {

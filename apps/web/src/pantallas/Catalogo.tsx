@@ -23,6 +23,9 @@ import {
 import { formatearPrecio, numeroDeRevista } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
 import { AgregarProducto } from './AgregarProducto.tsx';
+import { ImagenConGaleria } from '../componentes/GaleriaDeFicha.tsx';
+import { SelectorDeSeccion } from '../componentes/SelectorDeSeccion.tsx';
+import { ContenidoDelMosaico, ESQUINAS_DEL_MOSAICO } from '../plantillas/Mosaico.tsx';
 import { LARGO_DE_INSIGNIA, type CategoriaGuardada, type EtiquetaDeProducto, type NegocioGuardado, type PiezaGuardada, type ProductoGuardado, type ProductoNuevo, type Servicio, type Situacion } from '../servicio/tipos.ts';
 
 const ETIQUETA_DE_CAMPO: Record<string, string> = {
@@ -54,8 +57,10 @@ export function opcionesDeSeccion(categorias: CategoriaGuardada[]): CategoriaGua
   return secciones.flatMap((s) => [s, ...categorias.filter((c) => c.padre_id === s.id).sort(porOrden)]);
 }
 
-function EditorDeFicha({ ficha, alGuardar, alCancelar }: {
+export function EditorDeFicha({ ficha, alGuardar, alCancelar, enfocar }: {
   ficha: Ficha;
+  /** El campo que se abre listo para escribir (desde las capas del editor de imágenes). */
+  enfocar?: 'nombre' | 'descripcion' | 'caracteristicas';
   alGuardar: (contenido: FichaContenido) => Promise<void>;
   alCancelar: () => void;
 }) {
@@ -89,15 +94,15 @@ function EditorDeFicha({ ficha, alGuardar, alCancelar }: {
     <form onSubmit={(e) => void guardar(e)} className="space-y-3" aria-label={`Editar la ficha de ${ficha.nombre}`}>
       <label className="block text-sm font-medium">
         Nombre en el catálogo
-        <input value={nombre} onChange={(e) => setNombre(e.target.value)} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
+        <input value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus={enfocar === 'nombre'} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
       </label>
       <label className="block text-sm font-medium">
         Descripción
-        <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={4} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
+        <textarea value={descripcion} onChange={(e) => setDescripcion(e.target.value)} rows={4} autoFocus={enfocar === 'descripcion'} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
       </label>
       <label className="block text-sm font-medium">
         Características (una por línea, de {CARACTERISTICAS_MINIMAS} a {CARACTERISTICAS_MAXIMAS})
-        <textarea value={caracteristicas} onChange={(e) => setCaracteristicas(e.target.value)} rows={5} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
+        <textarea value={caracteristicas} onChange={(e) => setCaracteristicas(e.target.value)} rows={5} autoFocus={enfocar === 'caracteristicas'} className="mt-1 w-full rounded-md border border-stone-300 px-2 py-1" />
       </label>
       {errores.length > 0 && (
         <ul role="alert" className="list-disc space-y-1 rounded-md bg-red-50 p-3 pl-6 text-sm text-red-800">
@@ -201,8 +206,10 @@ export function FotosDeLaMarca({ producto, imagenes, busqueda, editable, servici
   );
 }
 
-function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero, imagenes, busqueda, fotosEditables, marca, alQuitar }: {
+function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, editable, servicio, negocioId, presentacion, antetitulo, numero, imagenes, busqueda, fotosEditables, marca, alQuitar, alEditarEnEditor }: {
   ficha: Ficha;
+  /** Con el editor de imágenes disponible, "Editar ficha" lleva ahí, con la ficha a la vista y el formulario debajo. */
+  alEditarEnEditor?: () => void;
   /** US-CRE-17: con el catálogo armado, el dueño puede sacar este producto de las descargas. */
   alQuitar?: () => Promise<void>;
   marca: Marca | null;
@@ -274,7 +281,14 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
             antetitulo,
             numero,
           }}
-          imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
+          imagen={
+            <ImagenConGaleria
+              nombre={ficha.nombre}
+              principalUrl={producto?.foto_url ?? null}
+              galeria={producto?.galeria}
+              principal={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
+            />
+          }
         >
           {etiquetas}
         </FichaDeProducto>
@@ -314,18 +328,17 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
 
           {editable && !editando && (
             <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={() => setEditando(true)} className="rounded-md bg-white px-3 py-1.5 font-semibold ring-1 ring-stone-300">Editar ficha</button>
-              <label className="flex items-center gap-2">
-                Sección
-                <select
-                  value={ficha.categoria_id ?? ''}
-                  onChange={(e) => void hacer(() => servicio.moverProducto(negocioId, ficha.producto_id, e.target.value))}
-                  className="rounded-md border border-stone-300 bg-white px-2 py-1"
-                >
-                  {!ficha.categoria_id && <option value="">Sin sección</option>}
-                  {opciones.map((c) => <option key={c.id} value={c.id}>{nombreCompleto(c, categorias)}</option>)}
-                </select>
-              </label>
+              <button type="button" onClick={() => (alEditarEnEditor ? alEditarEnEditor() : setEditando(true))} className="rounded-md bg-white px-3 py-1.5 font-semibold ring-1 ring-stone-300">Editar ficha</button>
+<SelectorDeSeccion
+                valor={ficha.categoria_id ?? null}
+                opciones={opciones}
+                nombreDe={(c) => nombreCompleto(c, categorias)}
+                alMover={(categoriaId) => servicio.moverProducto(negocioId, ficha.producto_id, categoriaId)}
+                alCrear={async (nombre) => {
+                  const seccion = await servicio.crearSeccion(negocioId, nombre);
+                  await servicio.moverProducto(negocioId, ficha.producto_id, seccion.id);
+                }}
+              />
               {ficha.origen === 'manual' && <span className="text-xs text-stone-500">Editada por ti (versión {ficha.version})</span>}
               {alQuitar && (
                 <button type="button" onClick={() => void hacer(alQuitar)} className="ml-auto rounded-md px-3 py-1.5 font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50">
@@ -384,9 +397,7 @@ function VolverAAgregar({ alVolver }: { alVolver: () => Promise<void> }) {
   );
 }
 
-/** Las esquinas de las tarjetas siguen las de la marca. */
-const ESQUINAS: Record<Presentacion['esquinas'], string> = { rectas: 'rounded-md', suaves: 'rounded-2xl', redondas: 'rounded-3xl' };
-const ESQUINAS_DE_LA_ETIQUETA: Record<Presentacion['esquinas'], string> = { rectas: 'rounded', suaves: 'rounded-xl', redondas: 'rounded-2xl' };
+const ESQUINAS = ESQUINAS_DEL_MOSAICO;
 
 const CLASES_DE_FORMA: Record<FormaDeTarjeta, string> = { alta: 'row-span-2', baja: '', ancha: 'col-span-2 row-span-2' };
 
@@ -413,26 +424,7 @@ function TarjetaDelMosaico({ nombre, precio, insignia, imagen, forma, esquinas, 
         className={`group relative block h-full w-full overflow-hidden text-left shadow-sm ring-1 ring-black/5 transition-shadow hover:shadow-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 ${ESQUINAS[esquinas]}`}
         style={{ background: 'var(--color-secundario)', outlineColor: 'var(--color-primario)' }}
       >
-        <span className="absolute inset-0 transition-transform duration-500 group-hover:scale-[1.03]">{imagen}</span>
-        {porConfirmar > 0 && (
-          <span className="absolute left-2 top-2 rounded-full bg-amber-300 px-2 py-0.5 text-[0.65rem] font-semibold text-amber-950 shadow-sm">
-            {porConfirmar} por confirmar
-          </span>
-        )}
-        {insignia && (
-          <span className="absolute right-2 top-2 max-w-[70%] truncate rounded-full px-2.5 py-0.5 text-[0.7rem] font-bold uppercase tracking-wide shadow-sm"
-            style={{ background: 'var(--color-acento, var(--color-primario))', color: 'var(--color-sobre-acento, #fff)' }}>
-            {insignia}
-          </span>
-        )}
-        <span
-          // El vidrio esmerilado (clase vidrio) se desenfoca solo en pantallas grandes: en el celular, muchas tarjetas con desenfoque traban el desplazamiento.
-          className={`vidrio absolute inset-x-1.5 bottom-1.5 px-2 py-1.5 text-center shadow-sm ring-1 ring-white/40 sm:inset-x-2 sm:bottom-2 sm:px-3 sm:py-2 ${ESQUINAS_DE_LA_ETIQUETA[esquinas]}`}
-          style={{ color: 'var(--color-texto)' }}
-        >
-          <span className="block truncate text-[0.8rem] font-semibold leading-snug sm:text-sm" style={{ fontFamily: 'var(--fuente-titulos)' }}>{nombre}</span>
-          <span className="block truncate text-[0.7rem] leading-snug opacity-75 sm:text-xs">{precio}</span>
-        </span>
+        <ContenidoDelMosaico nombre={nombre} precio={precio} insignia={insignia} imagen={imagen} esquinas={esquinas} porConfirmar={porConfirmar} conZoom />
       </button>
     </li>
   );
@@ -480,8 +472,10 @@ function HojaDeFicha({ nombre, alCerrar, children }: { nombre: string; alCerrar:
  * El dueño puede editar una ficha, confirmar lo que el Redactor marcó como no
  * confirmado y mover un producto de sección.
  */
-export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrdenar, alEditarEtiqueta, alAgregarProducto }: {
+export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrdenar, alEditarEtiqueta, alAgregarProducto, alEditarFichaEnEditor }: {
   servicio: Servicio;
+  /** Lleva al editor de imágenes de ese producto, en "Ficha del catálogo", con el formulario abierto. */
+  alEditarFichaEnEditor?: (productoId: string) => void;
   negocio: NegocioGuardado;
   situacion: Situacion;
   /** US-CRE-17: quitar un producto del catálogo o volver a agregarlo. */
@@ -491,7 +485,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
   /** Guarda el precio y la insignia de un producto. */
   alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
   /** Registra un producto o servicio nuevo, que sigue el camino de los demás. */
-  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<void>;
+  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<string | void>;
 }) {
   const { ejecucion } = situacion;
   // Las fichas de los productos que el dueño quitó no se muestran: se guardan para cuando los vuelva a agregar.
@@ -511,10 +505,10 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
   const [avisoDeAgregado, setAvisoDeAgregado] = useState<string | null>(null);
   const sePuedeAgregar = Boolean(alAgregarProducto) && puedeAgregarProductos(ejecucion);
   async function agregar(nuevo: ProductoNuevo) {
-    await alAgregarProducto!(nuevo);
+    const aviso = await alAgregarProducto!(nuevo);
     setAgregando(false);
     setOrdenando(false);
-    setAvisoDeAgregado(`Agregaste ${nuevo.nombre}. Estamos escribiendo su ficha y luego preparamos su imagen.`);
+    setAvisoDeAgregado(aviso || `Agregaste ${nuevo.nombre}. Estamos escribiendo su ficha y luego preparamos su imagen.`);
   }
   const editable = fichasEditables(ejecucion);
   const esperaRevision = motivoDeEspera(ejecucion) === 'revisar_fichas';
@@ -570,6 +564,11 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
       fotosEditables={imagenesEncontradasEditables(ejecucion)}
       marca={marca}
       alQuitar={sePuedeQuitar ? () => alCambiarEstado!(ficha.producto_id, 'retirado') : undefined}
+      alEditarEnEditor={alEditarFichaEnEditor ? () => {
+        // La hoja se cierra y el dueño sigue en el editor, con la ficha a la vista.
+        setAbierta(null);
+        alEditarFichaEnEditor(ficha.producto_id);
+      } : undefined}
     />
   );
   async function mover(grupo: Ficha[], desde: number, hasta: number) {
@@ -664,8 +663,12 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
         <h2 className="text-3xl font-bold">Tu catálogo</h2>
         <p className="text-stone-600">
           {secciones.length} {secciones.length === 1 ? 'sección' : 'secciones'} · {catalogo.fichas.length} de {negocio.productos.length} fichas escritas
-          {porConfirmar > 0 && ` · ${porConfirmar} ${porConfirmar === 1 ? 'dato' : 'datos'} por confirmar`}
         </p>
+        {porConfirmar > 0 && (
+          <p className="text-sm text-amber-900">
+            {porConfirmar === 1 ? 'Marcamos en amarillo 1 dato que escribimos' : `Marcamos en amarillo ${porConfirmar} datos que escribimos`} sin que tú lo dijeras. Abre la ficha para confirmarlo o corregirlo.
+          </p>
+        )}
         <p className="text-sm text-stone-600">
           <span className="font-semibold text-stone-800">Presentación {ESTILO_DE_PRESENTACION[presentacion.estilo].nombre.toLowerCase()}.</span> {presentacion.motivo}
         </p>
@@ -700,6 +703,8 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
             vuelveARevision={puedeExportar(ejecucion)}
             alGuardar={agregar}
             alCerrar={() => setAgregando(false)}
+            buscarFotos={(busqueda) => servicio.buscarFotosParaNuevo(negocio.id, busqueda)}
+            crearSeccion={(nombre) => servicio.crearSeccion(negocio.id, nombre)}
           />
         </div>
       )}

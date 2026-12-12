@@ -27,6 +27,128 @@ export const FORMATOS_DE_FOTO_SUBIDA = ['image/jpeg', 'image/png', 'image/webp']
 export const TAMANO_MAXIMO_DE_FOTO = 10 * 1024 * 1024;
 
 const Id = z.string().uuid();
+export const NOMBRE_MAXIMO_PARA_BUSCAR = 120;
+export const NOTAS_MAXIMAS_PARA_BUSCAR = 1000;
+/** Búsquedas por día y negocio para productos que todavía no están guardados (cada una gasta un crédito de Tavily). */
+export const TOPE_DIARIO_PARA_NUEVOS = 10;
+
+/** Una foto encontrada para un producto que todavía no está guardado. */
+export const FotoParaNuevo = z.object({
+  imagen_url: z.string().url().max(2000).refine((u) => u.startsWith('https://'), 'La foto debe venir de una dirección segura'),
+  pagina_url: z.string().url().max(2000),
+  pagina_titulo: z.string().max(300),
+  dominio: z.string().max(253),
+  de_la_marca: z.boolean().default(false),
+  /** De dónde salió: Google (Serper), el buscador web (Tavily) o un banco de fotos libres. */
+  fuente: z.enum(['tavily', 'serper', 'pixabay', 'openverse']).default('tavily'),
+  /** La licencia que se le muestra al dueño; las de sitios web quedan como del sitio de origen. */
+  licencia: z.string().max(120).default(''),
+  autor: z.string().max(120).default(''),
+  /** La versión grande para guardar (Pixabay); si falta, se guarda imagen_url. */
+  descarga_url: z.string().url().max(2000).refine((u) => u.startsWith('https://'), 'La foto debe venir de una dirección segura').optional(),
+});
+export type FotoParaNuevo = z.infer<typeof FotoParaNuevo>;
+export type FuenteDeFoto = FotoParaNuevo['fuente'];
+
+/** Cómo se llama cada fuente para el dueño. */
+export const NOMBRES_DE_FUENTE: Record<FuenteDeFoto, string> = {
+  serper: 'Google',
+  tavily: 'Web',
+  pixabay: 'Pixabay',
+  openverse: 'Openverse',
+};
+
+/** La licencia de una foto de un sitio web: no es libre, por eso el catálogo la marca como ilustrativa. */
+export const LICENCIA_DEL_SITIO = 'Del sitio de origen';
+
+/** Fuente y licencia en una línea corta: "Pixabay · Licencia de Pixabay". */
+export function etiquetaDeFuente(foto: Pick<FotoParaNuevo, 'fuente' | 'licencia'>): string {
+  return `${NOMBRES_DE_FUENTE[foto.fuente]} · ${foto.licencia || LICENCIA_DEL_SITIO}`;
+}
+
+/** Lugares que se guardan para fotos libres cuando también hay fotos que coinciden con el producto. */
+export const FOTOS_LIBRES_RESERVADAS = 3;
+
+/**
+ * Primero las que coinciden con el producto (Google y el buscador web) y
+ * después las fotos libres, sin repetir. Se guardan unos lugares para las
+ * libres; si faltan de un lado, el otro llena el resto.
+ */
+export function ordenarFotosParaNuevo(
+  coincidentes: FotoParaNuevo[],
+  libres: FotoParaNuevo[],
+  total = FOTOS_PARA_NUEVO,
+): FotoParaNuevo[] {
+  const vistas = new Set<string>();
+  const unicas = (lista: FotoParaNuevo[]) => lista.filter((f) => {
+    if (vistas.has(f.imagen_url)) return false;
+    vistas.add(f.imagen_url);
+    return true;
+  });
+  const primeras = unicas(coincidentes);
+  const despues = unicas(libres);
+  const paraLibres = Math.min(despues.length, FOTOS_LIBRES_RESERVADAS);
+  const deCoincidentes = Math.min(primeras.length, total - paraLibres);
+  const elegidasPrimero = primeras.slice(0, deCoincidentes);
+  return [...elegidasPrimero, ...despues.slice(0, total - elegidasPrimero.length)];
+}
+
+/** Intercala dos listas (una de cada una), para que se vean fotos de los dos bancos. */
+export function intercalar<T>(a: T[], b: T[]): T[] {
+  const juntas: T[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (i < a.length) juntas.push(a[i]!);
+    if (i < b.length) juntas.push(b[i]!);
+  }
+  return juntas;
+}
+
+/** Lo que responde la búsqueda de fotos para un producto nuevo. */
+export interface ResultadoDeFotosParaNuevo {
+  fotos: FotoParaNuevo[];
+  consulta: string;
+  /** Búsquedas que le quedan hoy al negocio para productos nuevos. */
+  restantes: number;
+}
+
+/** Cuántas fotos se le muestran en el formulario. */
+export const FOTOS_PARA_NUEVO = 9;
+
+/** Cuántas fotos de internet puede elegir el dueño para un producto nuevo: la principal y las de su galería. */
+export const FOTOS_DE_GALERIA = 4;
+
+/**
+ * Elegir o soltar una foto encontrada: la primera elegida es la principal (la
+ * del mosaico, las escenas y el PDF); las demás van a la galería de la ficha.
+ */
+export function alternarFotoElegida<T extends { imagen_url: string }>(elegidas: T[], foto: T, maximo = FOTOS_DE_GALERIA): T[] {
+  if (elegidas.some((f) => f.imagen_url === foto.imagen_url)) return elegidas.filter((f) => f.imagen_url !== foto.imagen_url);
+  return elegidas.length >= maximo ? elegidas : [...elegidas, foto];
+}
+
+/**
+ * Lo que se busca para un producto nuevo: lo que escribió el dueño en la
+ * búsqueda, o el nombre con lo que contó de él (las primeras palabras, que es
+ * donde suele decir qué es), y el rubro si no contó nada.
+ */
+export function consultaParaProductoNuevo(nombre: string, notas: string | null | undefined, rubro: string, escrita?: string | null): string {
+  const propia = escrita?.trim();
+  if (propia) return propia.slice(0, CONSULTA_MAXIMA);
+  const base = nombre.trim().replace(/\s+/g, ' ');
+  const detalle = (notas ?? '').trim().replace(/\s+/g, ' ');
+  if (!detalle) return `${base} ${rubro}`.trim().slice(0, CONSULTA_MAXIMA);
+  const espacio = CONSULTA_MAXIMA - base.length - 1;
+  if (espacio < 12) return base.slice(0, CONSULTA_MAXIMA);
+  // Se corta en una palabra entera.
+  const recorte = detalle.length <= espacio ? detalle : detalle.slice(0, espacio).replace(/\s+\S*$/, '');
+  return `${base} ${recorte}`.trim();
+}
+
+/** Cuántas búsquedas para productos nuevos le quedan hoy al negocio. */
+export function busquedasParaNuevosDeHoy(hechas: number): number {
+  return Math.max(0, TOPE_DIARIO_PARA_NUEVOS - hechas);
+}
+
 export const PedidoDeFotos = z.discriminatedUnion('accion', [
   z.object({
     accion: z.literal('buscar'),
@@ -38,6 +160,23 @@ export const PedidoDeFotos = z.discriminatedUnion('accion', [
   z.object({ accion: z.literal('foto_lista'), negocio_id: Id, producto_id: Id }),
   /** Usar como foto del producto una imagen que creó con IA. */
   z.object({ accion: z.literal('usar_escena'), negocio_id: Id, escena_id: Id }),
+  /**
+   * Fotos para un producto que el dueño todavía está escribiendo: se busca con
+   * el nombre y lo que contó de él, y se devuelven sin guardar nada.
+   */
+  z.object({
+    accion: z.literal('buscar_para_nuevo'),
+    negocio_id: Id,
+    nombre: z.string().trim().min(1, 'Escribe el nombre para buscar su foto').max(NOMBRE_MAXIMO_PARA_BUSCAR),
+    notas: z.string().trim().max(NOTAS_MAXIMAS_PARA_BUSCAR).optional(),
+    consulta: z.string().trim().max(CONSULTA_MAXIMA, `La búsqueda admite hasta ${CONSULTA_MAXIMA} caracteres`).optional(),
+  }),
+  /** La foto de internet que eligió en el formulario pasa a ser la del producto recién agregado. */
+  z.object({ accion: z.literal('adoptar_encontrada'), negocio_id: Id, producto_id: Id, foto: FotoParaNuevo }),
+  // Las otras fotos de internet que eligió al agregarlo: se ven en su ficha; la principal sigue siendo la de arriba.
+  z.object({ accion: z.literal('adoptar_galeria'), negocio_id: Id, producto_id: Id, fotos: z.array(FotoParaNuevo).min(1).max(FOTOS_DE_GALERIA - 1) }),
+  /** La imagen creada con IA en el formulario pasa a ser la foto del producto recién agregado. */
+  z.object({ accion: z.literal('adoptar_escena'), negocio_id: Id, escena_id: Id }),
 ]);
 export type PedidoDeFotos = z.infer<typeof PedidoDeFotos>;
 

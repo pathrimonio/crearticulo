@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ComponentType, type FormEvent } from 'react';
-import { textoDePrecio } from '@crearticulo/agents';
+import { textoDePrecio, type EstiloDePresentacion, type ResultadoDeFotosParaNuevo } from '@crearticulo/agents';
+import { disenoDelCatalogo } from '@crearticulo/templates';
 import {
   calendarioDelPlan,
   planDeLaSemana,
@@ -10,11 +11,13 @@ import {
 } from '@crearticulo/templates/descargas';
 import { leerPrecio } from '../borrador.ts';
 import { Boton } from '../componentes/ui.tsx';
+import { IlustracionDeEntrega, type ClaveDeIlustracion } from '../componentes/IlustracionDeEntrega.tsx';
+import { coloresDeMarca } from '../componentes/MiniaturaDeDiseno.tsx';
 import type { FormatoDePieza } from '../plantillas/formatos.ts';
 import { type EleccionDeEntregas } from '../preferencias.ts';
 import { DATOS_DE_ENTREGABLE, QueRecibir } from './QueRecibir.tsx';
 import { domingoDe, guardarOferta, leerOferta, ofertaVencida, semanaDeUso, type OfertaGuardada } from '../preferencias.ts';
-import type { CategoriaGuardada, EtiquetaDeProducto, NegocioGuardado, ProductoNuevo } from '../servicio/tipos.ts';
+import type { CategoriaGuardada, EtiquetaDeProducto, NegocioGuardado, ProductoNuevo, BusquedaDeFotoNueva } from '../servicio/tipos.ts';
 import { AgregarProducto } from './AgregarProducto.tsx';
 import { nombreCompleto, opcionesDeSeccion } from './Catalogo.tsx';
 
@@ -42,9 +45,9 @@ export type Pie = ComponentType<{ titulo: string; texto: string }>;
  */
 export function Entrega({
   negocio, exportable, productos, categorias, ocupado, Pie,
-  entregas, alCambiarEntregas, delEquipo,
-  alDescargarPdf, alDescargarImagenes, alDescargarExcel, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
-  alAgregarProducto, alEditarEtiqueta,
+  entregas, alCambiarEntregas, estilo,
+  alVisualizarPdf, alDescargarImagenes, alDescargarExcel, alDescargarPlan, alDescargarPieza, alDescargarCalendario, armarPieza,
+  alAgregarProducto, alEditarEtiqueta, buscarFotosParaNuevo, crearSeccion,
 }: {
   negocio: NegocioGuardado;
   exportable: CatalogoExportable;
@@ -55,16 +58,21 @@ export function Entrega({
   /** FIA-9: lo que el dueño eligió recibir; solo eso sale en los botones grandes. */
   entregas: EleccionDeEntregas;
   alCambiarEntregas: (eleccion: EleccionDeEntregas) => void;
-  /** Cuántos productos por página puso el equipo según la marca. */
-  delEquipo: 2 | 3 | 4;
-  alDescargarPdf: () => void;
+  /** La presentación que el equipo eligió para la marca: su diseño es el del catálogo si el dueño no elige otro. */
+  estilo: EstiloDePresentacion;
+  /** Abre "Visualizar catálogo": el diseño, la vista previa y la descarga. */
+  alVisualizarPdf: () => void;
   alDescargarImagenes: () => void;
   alDescargarExcel: () => void;
   alDescargarPlan: (plan: PublicacionPlaneada[]) => void;
   alDescargarPieza: (producto: ProductoExportable, formato: FormatoDePieza) => void;
   alDescargarCalendario: (ics: string) => void;
   armarPieza: (productoId: string, formato: FormatoDePieza) => Promise<Blob>;
-  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<void>;
+  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<string | void>;
+  /** Busca la foto de un producto nuevo con su nombre y su descripción. */
+  buscarFotosParaNuevo?: (busqueda: BusquedaDeFotoNueva) => Promise<ResultadoDeFotosParaNuevo>;
+  /** Crea una sección nueva al agregar un producto ("Otra…"). */
+  crearSeccion?: (nombre: string) => Promise<CategoriaGuardada>;
   alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
 }) {
   const hoy = useMemo(() => new Date(), []);
@@ -92,18 +100,19 @@ export function Entrega({
   const imagenesElegidas = (['posts', 'historias', 'fichas'] as const).filter(quiere);
   const nombresDeImagenes: Record<(typeof imagenesElegidas)[number], string> = { posts: 'un post', historias: 'una historia', fichas: 'una ficha con detalles' };
   const unirConY = (partes: string[]) => (partes.length <= 1 ? partes.join('') : `${partes.slice(0, -1).join(', ')} y ${partes.at(-1)}`);
-  const paginas = entregas.paginas === 0 ? delEquipo : entregas.paginas;
+  const { diseno, porPagina } = disenoDelCatalogo(estilo, entregas.diseno, entregas.paginas);
+  const colores = useMemo(() => coloresDeMarca(exportable), [exportable]);
   const tarjetas = [
     quiere('pdf') && {
-      clave: 'pdf',
+      clave: 'pdf' as ClaveDeIlustracion,
       titulo: 'Catálogo para WhatsApp',
-      detalle: `Un PDF con todos tus productos, ${paginas === 2 ? '2 grandes' : paginas} por página, para mandar a tus clientes o imprimir.`,
-      boton: 'Descargar catálogo',
-      armando: 'Armando el catálogo…',
-      alTocar: alDescargarPdf,
+      detalle: `Elige el diseño, míralo y descárgalo en PDF para mandar a tus clientes o imprimir. Ahora: ${diseno.nombre}, ${porPagina} por página.`,
+      boton: 'Visualizar catálogo',
+      armando: 'Descargando el catálogo…',
+      alTocar: alVisualizarPdf,
     },
     imagenesElegidas.length > 0 && {
-      clave: 'zip',
+      clave: 'zip' as ClaveDeIlustracion,
       titulo: 'Imágenes para tus redes',
       detalle: `${unirConY(imagenesElegidas.map((e) => nombresDeImagenes[e])).replace(/^./, (l) => l.toUpperCase())} por producto, con tu logo, tus contactos y sus textos.`,
       boton: 'Descargar imágenes',
@@ -111,7 +120,7 @@ export function Entrega({
       alTocar: alDescargarImagenes,
     },
     quiere('excel') && {
-      clave: 'xlsx',
+      clave: 'xlsx' as ClaveDeIlustracion,
       titulo: 'Lista en Excel',
       detalle: 'Nombre, precio y sección de cada producto, para tu inventario o tienda en línea.',
       boton: 'Descargar Excel',
@@ -119,9 +128,9 @@ export function Entrega({
       alTocar: alDescargarExcel,
     },
     quiere('plan') && {
-      clave: 'plan-imagenes',
+      clave: 'plan-imagenes' as ClaveDeIlustracion,
       titulo: 'Plan de la semana',
-      detalle: 'Qué publicar cada día de los próximos 7 días, con su imagen y su texto.',
+      detalle: '7 publicaciones, una por día de esta semana, con su imagen y su texto. El plan de dos semanas está en el detalle de tus descargas.',
       boton: 'Descargar plan de la semana',
       armando: 'Armando el plan…',
       alTocar: () => alDescargarPlan(plan),
@@ -142,6 +151,7 @@ export function Entrega({
           {tarjetas.map((t, i) => (
             <TarjetaDeEntrega
               key={t.clave}
+              clave={t.clave}
               titulo={t.titulo}
               detalle={t.detalle}
               boton={t.boton}
@@ -154,7 +164,7 @@ export function Entrega({
           ))}
         </ul>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-stone-300">Recibes: {entregas.entregables.map((e) => DATOS_DE_ENTREGABLE[e].titulo.toLowerCase()).join(', ')}.</p>
+          <p className="text-sm text-stone-300">Recibes: {entregas.entregables.map((e) => DATOS_DE_ENTREGABLE[e].titulo.replace(/^./, (l) => l.toLowerCase())).join(', ')}.</p>
           <button
             type="button"
             aria-expanded={cambiando}
@@ -168,7 +178,7 @@ export function Entrega({
         {cambiando && (
           <div id="que-recibir" className="rounded-xl bg-white p-4 text-stone-900">
             <p className="mb-3 font-semibold">¿Qué quieres que te entregue tu equipo?</p>
-            <QueRecibir eleccion={entregas} alCambiar={alCambiarEntregas} delEquipo={delEquipo} />
+            <QueRecibir eleccion={entregas} alCambiar={alCambiarEntregas} rubro={exportable.negocio.rubro} estilo={estilo} colores={colores} conDiseno={false} />
           </div>
         )}
         <p className="flex items-start gap-2 rounded-xl bg-white/10 px-3 py-2 text-sm text-stone-200">
@@ -199,6 +209,8 @@ export function Entrega({
                 setAbierto(null);
               }}
               alCerrar={() => setAbierto(null)}
+              buscarFotos={buscarFotosParaNuevo}
+              crearSeccion={crearSeccion}
             />
           </div>
         )}
@@ -260,7 +272,8 @@ export function Entrega({
   );
 }
 
-function TarjetaDeEntrega({ titulo, detalle, boton, armando, cargando, bloqueado, alTocar, principal = false }: {
+function TarjetaDeEntrega({ clave, titulo, detalle, boton, armando, cargando, bloqueado, alTocar, principal = false }: {
+  clave: ClaveDeIlustracion;
   titulo: string;
   detalle: string;
   boton: string;
@@ -271,7 +284,8 @@ function TarjetaDeEntrega({ titulo, detalle, boton, armando, cargando, bloqueado
   principal?: boolean;
 }) {
   return (
-    <li className={`flex flex-col gap-3 rounded-xl p-4 ${principal ? 'bg-white text-stone-900' : 'bg-white/10 text-white'}`}>
+    <li className={`group flex flex-col gap-3 rounded-xl p-4 ${principal ? 'bg-white text-stone-900' : 'bg-white/10 text-white'}`}>
+      <IlustracionDeEntrega clave={clave} />
       <div className="flex-1 space-y-1">
         <h3 className="text-lg font-semibold">{titulo}</h3>
         <p className={`text-sm ${principal ? 'text-stone-600' : 'text-stone-300'}`}>{detalle}</p>

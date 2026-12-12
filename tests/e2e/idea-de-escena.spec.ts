@@ -41,6 +41,7 @@ test('la última idea de una escena queda en el campo para editarla, escribir ot
   const campo = escenas.getByLabel(/Qué ambiente imaginas/);
   await expect(campo).toHaveValue('');
   await expect(escenas.getByRole('button', { name: 'Borrar la idea' })).toHaveCount(0);
+  await escenas.getByText('Prefiero escribir mi idea').click();
   await campo.fill('Frente a la catedral de Trujillo');
   await escenas.getByRole('button', { name: /^Crear escena por US\$/ }).click();
   await expect(escenas.getByRole('img', { name: 'Escena 1 de Camión de carga' })).toBeVisible();

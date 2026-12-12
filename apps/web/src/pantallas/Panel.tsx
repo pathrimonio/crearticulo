@@ -1,11 +1,14 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ETAPAS, presentacionDe, resumirAvance, type Marca } from '@crearticulo/agents';
+import { ConversacionDelEquipo } from '../componentes/ConversacionDelEquipo.tsx';
+import { guardarGuia, leerGuia, type GuiaDeCatalia } from '../conversacion.ts';
 import { Equipo } from '../componentes/Equipo.tsx';
 import { guardarRevisarCadaPaso, revisaCadaPaso } from '../preferencias.ts';
 import { accionAutomatica } from '../servicio/avanceAutomatico.ts';
-import { fondoDePanel, variablesDeMarca } from '@crearticulo/templates';
+import { fondoDePanel, urlDeTipografias, variablesDeMarca } from '@crearticulo/templates';
 import { estadoDeFase, FASES, seccionActual, type Seccion } from '../componentes/Avance.tsx';
 import { Costos } from '../componentes/Costos.tsx';
+import { MaquetaDelPanel } from '../componentes/MaquetaDelPanel.tsx';
 import { idDePanel, idDePestana, Pestanas, type Pestana } from '../componentes/Pestanas.tsx';
 import { Aviso, Boton, Girando } from '../componentes/ui.tsx';
 import { useTipografias } from '../plantillas/Marca.tsx';
@@ -16,7 +19,49 @@ import { Imagenes } from './Imagenes.tsx';
 import { VistaMarca } from './VistaMarca.tsx';
 
 // Las descargas (HU10) cargan pdf-lib: se traen solo al llegar a esa etapa.
-const Descargas = lazy(() => import('./Descargas.tsx'));
+const traerDescargas = () => import('./Descargas.tsx');
+const Descargas = lazy(traerDescargas);
+
+/** Lo más que la maqueta espera a las tipografías y a las descargas antes de mostrar el panel igual. */
+const ESPERA_MAXIMA_DE_LA_MAQUETA_MS = 2500;
+
+/** Las letras de la marca, ya descargadas, para que los títulos no cambien de forma después de mostrarse. */
+async function tipografiasListas(marca: Marca): Promise<void> {
+  const url = urlDeTipografias(marca);
+  let enlace = document.querySelector<HTMLLinkElement>(`link[href="${url}"]`);
+  if (!enlace) {
+    enlace = document.createElement('link');
+    enlace.rel = 'stylesheet';
+    enlace.href = url;
+    document.head.appendChild(enlace);
+  }
+  if (!enlace.sheet) {
+    const hoja = enlace;
+    await new Promise<void>((listo) => {
+      hoja.addEventListener('load', () => listo(), { once: true });
+      hoja.addEventListener('error', () => listo(), { once: true });
+    });
+  }
+  if (!document.fonts) return;
+  await Promise.all(
+    [marca.tipografias.titulos, marca.tipografias.cuerpo].map((familia) => document.fonts.load(`700 1em "${familia}"`).catch(() => undefined)),
+  );
+}
+
+/**
+ * Lo que la primera vista necesita para verse de una vez: las letras de la
+ * marca y, si el catálogo ya está terminado, la parte de las descargas. Si
+ * algo tarda demasiado, el panel se muestra igual.
+ */
+async function primeraVistaLista(marca: Marca | null, terminado: boolean): Promise<void> {
+  const tareas: Promise<unknown>[] = [];
+  if (marca) tareas.push(tipografiasListas(marca));
+  if (terminado) tareas.push(traerDescargas());
+  await Promise.race([
+    Promise.allSettled(tareas),
+    new Promise((listo) => setTimeout(listo, ESPERA_MAXIMA_DE_LA_MAQUETA_MS)),
+  ]);
+}
 
 /** Si un paso sigue en cola este tiempo, se pide relanzarlo (por ejemplo, tras un corte). */
 const ESPERA_ANTES_DE_REANUDAR_MS = 90_000;
@@ -109,10 +154,11 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     });
   }
   async function agregarProducto(nuevo: ProductoNuevo) {
-    const producto = await servicio.agregarProducto(negocio.id, nuevo);
+    const { aviso, ...producto } = await servicio.agregarProducto(negocio.id, nuevo);
     setAgregados((antes) => [...antes, producto]);
     // Un orden guardado antes no lo conoce: va al final.
     setOrden((antes) => (antes ? [...antes, producto.id] : antes));
+    return aviso;
   }
   async function ordenarProductos(ids: string[]) {
     await servicio.ordenarProductos(negocio.id, ids);
@@ -122,7 +168,28 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     await servicio.editarEtiqueta(negocio.id, productoId, etiqueta);
     setEtiquetas((antes) => ({ ...antes, [productoId]: etiqueta }));
   }
-  useEffect(() => servicio.observar(negocio.id, setSituacion), [servicio, negocio.id]);
+  // Hasta tener la primera situación (y las letras de la marca), se ve la maqueta: nunca un panel neutro que luego cambia de colores.
+  const [recibida, setRecibida] = useState(false);
+  const [lista, setLista] = useState(false);
+  const primera = useRef<Situacion | null>(null);
+  useEffect(() => servicio.observar(negocio.id, (s) => {
+    primera.current ??= s;
+    setSituacion(s);
+    setRecibida(true);
+  }), [servicio, negocio.id]);
+  // Se prepara una sola vez, con la primera situación: los avances que llegan mientras tanto no reinician la espera.
+  useEffect(() => {
+    const inicial = primera.current;
+    if (!recibida || !inicial) return;
+    let vigente = true;
+    const terminada = inicial.ejecucion?.etapa === 'terminada' && inicial.ejecucion.estado === 'completada';
+    void primeraVistaLista(marcaDelPanel(inicial.marcas), terminada).then(() => {
+      if (vigente) setLista(true);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [recibida]);
 
   // Un paso que quedó en cola mucho tiempo se vuelve a lanzar, una vez por carga de la página.
   const reanudado = useRef(false);
@@ -136,6 +203,15 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     void servicio.reanudar(negocio.id).catch(() => undefined);
   }, [servicio, negocio.id, situacion]);
 
+  // Un negocio que nació de la conversación con Catalia: la persona elige fotos y paleta antes de que el equipo siga solo.
+  const [guia, setGuia] = useState<GuiaDeCatalia | null>(() => leerGuia(guardado.id));
+  const cambiarGuia = (nueva: GuiaDeCatalia) => {
+    guardarGuia(guardado.id, nueva);
+    setGuia(nueva);
+  };
+  // La paleta que la persona está probando en la conversación: se ve en todo el panel antes de confirmarla.
+  const [paletaDePrueba, setPaletaDePrueba] = useState<Marca['paleta'] | null>(null);
+
   // El equipo sigue solo salvo que el dueño pida revisar cada paso.
   const [automatico, setAutomatico] = useState(() => !revisaCadaPaso());
   const [errorAutomatico, setErrorAutomatico] = useState<string | null>(null);
@@ -144,6 +220,9 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     if (!automatico || errorAutomatico) return;
     const accion = accionAutomatica(situacion);
     if (!accion || hechas.current.has(accion.clave)) return;
+    // Con Catalia, la marca la aprueba Catalia cuando la persona elige su paleta en la conversación
+    // (si el panel también la aprobara, la segunda aprobación fallaría y detendría al equipo).
+    if (accion.tipo === 'aprobar_marca' && guia) return;
     hechas.current.add(accion.clave);
     const seguir = async () => {
       if (accion.tipo === 'aprobar_marca') await servicio.aprobarMarca(negocio.id, accion.marcaId);
@@ -157,7 +236,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       hechas.current.delete(accion.clave);
       setErrorAutomatico(e.message);
     });
-  }, [automatico, errorAutomatico, servicio, negocio.id, situacion]);
+  }, [automatico, errorAutomatico, servicio, negocio.id, situacion, guia]);
   function cambiarModo(revisar: boolean) {
     guardarRevisarCadaPaso(revisar);
     setAutomatico(!revisar);
@@ -196,7 +275,9 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         history.replaceState(null, '', window.location.pathname + window.location.search);
         requestAnimationFrame(() => requestAnimationFrame(() => {
           const editor = document.getElementById('edicion-por-capas');
-          if (editor instanceof HTMLDetailsElement) editor.open = true;
+          // Si el editor muestra el perfil, pasa al flyer, que es el que se edita por capas.
+          const flyer = editor?.querySelector<HTMLButtonElement>('[role="radio"][data-uso="flyer"]');
+          if (flyer && editor?.querySelector('[role="radio"][data-uso="perfil"][aria-checked="true"]')) flyer.click();
           editor?.scrollIntoView({ block: 'start' });
           editor?.focus({ preventScroll: true });
         }));
@@ -236,6 +317,15 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     setElegida(seccion);
     setCambiarAbierto(true);
   };
+  // "Editar ficha" en el catálogo lleva al editor de Imágenes, en "Ficha del catálogo", con el formulario debajo de la ficha.
+  const [pedidoDeFicha, setPedidoDeFicha] = useState<{ productoId: string; vez: number } | null>(null);
+  const editarFichaEnEditor = (productoId: string) => {
+    elegir('imagenes');
+    setPedidoDeFicha((anterior) => ({ productoId, vez: (anterior?.vez ?? 0) + 1 }));
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      document.getElementById('edicion-por-capas')?.scrollIntoView({ block: 'start' });
+    }));
+  };
   const terminado = situacion.ejecucion?.etapa === 'terminada' && situacion.ejecucion.estado === 'completada';
   const panel = (seccion: Seccion) => ({
     role: 'tabpanel',
@@ -247,13 +337,16 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   });
 
   // La identidad de la marca viste todo el panel: colores, tipografías y, si es claro, su fondo.
-  const marca = marcaDelPanel(situacion.marcas);
+  const marcaGuardada = marcaDelPanel(situacion.marcas);
+  const marca = marcaGuardada && paletaDePrueba ? { ...marcaGuardada, paleta: paletaDePrueba } : marcaGuardada;
   useTipografias(marca);
   const variables = (marca ? variablesDeMarca(marca) : VARIABLES_NEUTRAS) as CSSProperties;
   const fondo = marca ? fondoDePanel(marca) : null;
 
+  if (!lista) return <MaquetaDelPanel />;
+
   return (
-    <div className="marca-panel min-h-screen pb-12" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
+    <div className="marca-panel min-h-screen animate-desvanecer pb-28" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
       <CabeceraDeMarca
         nombre={negocio.nombre}
         logoUrl={negocio.logo_url}
@@ -272,6 +365,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
           </Aviso>
         )}
 
+        <ConversacionDelEquipo servicio={servicio} negocio={negocio} situacion={situacion} alAgregarProducto={agregarProducto} alEditarEtiqueta={editarEtiqueta} alCambiarEstado={cambiarEstadoDeProducto} alIr={elegir} guia={guia} alCambiarGuia={cambiarGuia} alProbarPaleta={setPaletaDePrueba} alEditarFicha={conImagenes ? editarFichaEnEditor : null} />
+
         <Equipo
           situacion={situacion}
           automatico={automatico}
@@ -281,7 +376,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         />
 
         {terminado && (
-          // El catálogo terminado es el momento que el dueño esperaba: sube y aparece una sola vez.
+          // El resultado va primero: lo que el dueño se lleva, listo para mandar a su primer cliente.
           <div className="animate-revelar">
           <Suspense fallback={<p className="flex items-center gap-2 rounded-2xl bg-white p-4 text-stone-600 ring-1 ring-black/10"><Girando /> Preparando tu catálogo…</p>}>
             <Descargas
@@ -297,6 +392,13 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
           </div>
         )}
 
+        {terminado && conCatalogo && (
+          // Debajo de lo que se lleva, el catálogo armado, para revisarlo o cambiar algo.
+          <div id="catalogo-terminado" className="animate-revelar scroll-mt-4">
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} alEditarFichaEnEditor={conImagenes ? editarFichaEnEditor : undefined} />
+          </div>
+        )}
+
         <details
           className="group space-y-4"
           open={cambiarAbierto}
@@ -307,7 +409,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
               <span className="block text-lg font-semibold">Ver o cambiar el detalle</span>
               <span className="block text-sm text-stone-600">Tu marca, tus fichas, tus imágenes, todas las descargas y lo que costó.</span>
             </span>
-            <span aria-hidden="true" className="text-xl text-stone-500 transition-transform duration-200 group-open:rotate-180">⌄</span>
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="h-5 w-5 shrink-0 text-stone-500 transition-transform duration-200 ease-salida group-open:rotate-180 motion-reduce:transition-none" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round"><path d="M5 7.5l5 5 5-5" /></svg>
           </summary>
 
           <div className="mt-4 space-y-5 sm:space-y-8">
@@ -340,13 +442,27 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
                 <span>Ahora ordenamos tus productos en secciones y escribimos sus fichas.</span>
               </p>
             )}
-            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} />
+            {terminado ? (
+              // El catálogo ya se ve arriba, debajo del equipo: aquí no se repite.
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/10">
+                <p className="text-sm text-stone-700">Tu catálogo está arriba, debajo de tus descargas. Ahí puedes ordenarlo, editar etiquetas y agregar productos.</p>
+                <Boton
+                  tamano="sm"
+                  variante="secundario"
+                  onClick={() => document.getElementById('catalogo-terminado')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })}
+                >
+                  Ver mi catálogo
+                </Boton>
+              </div>
+            ) : (
+              <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} alEditarFichaEnEditor={conImagenes ? editarFichaEnEditor : undefined} />
+            )}
           </div>
         )}
 
         {conImagenes && (
           <div {...panel('imagenes')}>
-            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} />
+            <Imagenes servicio={servicio} negocio={negocio} situacion={situacion} alEditarEtiqueta={editarEtiqueta} pedidoDeFicha={pedidoDeFicha} />
           </div>
         )}
 

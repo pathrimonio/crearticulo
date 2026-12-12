@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { NIVEL_POR_DEFECTO, type DisponibilidadDeNiveles, type NivelDeDetalle } from '@crearticulo/agents';
-import { mismaPosicionDeRecorte, type Marca, type Recorte } from '@crearticulo/agents';
-import { consultaDeFotos, ETAPAS, motivoDeEspera, piezasPorDecidir, textoDePreferenciasUsadas, type DecisionDePieza } from '@crearticulo/agents';
+import { NIVEL_POR_DEFECTO, type DisponibilidadDeNiveles, type EstiloCreativo, type NivelDeDetalle } from '@crearticulo/agents';
+import { mismaPosicionDeRecorte, type Marca, type Presentacion, type Recorte } from '@crearticulo/agents';
+import { consultaDeFotos, ETAPAS, FichaContenido, fichasEditables, motivoDeEspera, piezasPorDecidir, presentacionDe, textoDePreferenciasUsadas, type DecisionDePieza, type Ficha } from '@crearticulo/agents';
+import { FichaEnElEditor, contenidoDeFicha } from './FichaEnElEditor.tsx';
+import { nombreCompleto } from './Catalogo.tsx';
 import { ConMarca } from '../plantillas/Marca.tsx';
-import { PiezaProducto } from '../plantillas/PiezaProducto.tsx';
-import type { CambioDeRecorte, EscenaConUrl, NegocioGuardado, PiezaGuardada, ProductoGuardado, Servicio, Situacion } from '../servicio/tipos.ts';
+import { FotoDeFicha } from '../plantillas/Fichas.tsx';
+import { ContenidoDelMosaico, ESQUINAS_DEL_MOSAICO } from '../plantillas/Mosaico.tsx';
+import { CampoDeCapa, CapasDeLaPresentacion } from '../componentes/Capas.tsx';
+import { leerPrecio } from '../borrador.ts';
+import { formatearPrecio } from '@crearticulo/templates';
+import { LARGO_DE_INSIGNIA, type CambioDeRecorte, type EscenaConUrl, type EtiquetaDeProducto, type NegocioGuardado, type PiezaGuardada, type ProductoGuardado, type Servicio, type Situacion } from '../servicio/tipos.ts';
 import { RecorteDePieza, type VistaDeRecorte } from '../componentes/RecorteDePieza.tsx';
 import { EscenasDePieza } from '../componentes/EscenasDePieza.tsx';
 import { AdjuntarImagen } from '../componentes/AdjuntarImagen.tsx';
@@ -14,7 +20,7 @@ import { BarraDeHistorial } from '../componentes/BarraDeHistorial.tsx';
 import { anotar, deshacer, historialVacio, rehacer, useAtajosDeHistorial, type Historial } from '../componentes/historial.ts';
 import type { MetodoDeRecorte } from '../recorte/recortar.ts';
 import { EditorDeFlyer, type ProductoDelFlyer } from '../flyer/EditorDeFlyer.tsx';
-import { MEDIDA_DE_FLYER, NOMBRE_DE_USO } from '../flyer/diseno.ts';
+import { DETALLE_DE_USO, MEDIDA_DE_FLYER, NOMBRE_DE_USO, USOS, type Uso } from '../flyer/diseno.ts';
 import { nombreDeArchivo } from '@crearticulo/templates/descargas';
 
 /** Baja el archivo en este navegador. */
@@ -120,13 +126,36 @@ function TiraDeProductos({ productos, elegido, alElegir, piezaDe, rehaciendo }: 
   );
 }
 
+/**
+ * Para qué sale lo que se edita: el perfil (la imagen del producto de siempre),
+ * un flyer o la ficha del catálogo. Va arriba de todo y cambia lo que muestra el editor.
+ */
+function SelectorDeUso({ valor, alElegir }: { valor: Uso; alElegir: (uso: Uso) => void }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-sm font-semibold" id="para-usar-en">Para usar en</p>
+      <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby="para-usar-en">
+        {USOS.map((u) => (
+          <button key={u} type="button" role="radio" data-uso={u} aria-checked={valor === u} onClick={() => alElegir(u)}
+            className={`min-h-11 rounded-xl px-2 py-2 text-left ring-1 transition ${valor === u ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-300 hover:bg-stone-100'}`}>
+            <span className="block text-sm font-semibold leading-tight">{NOMBRE_DE_USO[u]}</span>
+            <span className={`hidden text-xs leading-snug sm:block ${valor === u ? 'text-stone-200' : 'text-stone-500'}`}>{DETALLE_DE_USO[u]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Las herramientas de la imagen como pestañas, igual que el panel lateral de un editor. */
-function PanelDeHerramientas({ nombre, herramientas, activa, alElegir, children }: {
+function PanelDeHerramientas({ nombre, herramientas, activa, alElegir, children, debajo }: {
   nombre: string;
   herramientas: Herramienta[];
   activa: Herramienta;
   alElegir: (h: Herramienta) => void;
   children: ReactNode;
+  /** Debajo de las herramientas: las capas de la presentación. */
+  debajo?: ReactNode;
 }) {
   const base = `herramienta-${nombre.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
   function alTeclear(evento: KeyboardEvent<HTMLDivElement>) {
@@ -172,7 +201,25 @@ function PanelDeHerramientas({ nombre, herramientas, activa, alElegir, children 
         {AYUDA_DE_HERRAMIENTA[activa] && <p className="text-sm text-stone-600">{AYUDA_DE_HERRAMIENTA[activa]}</p>}
         {children}
       </div>
+      {debajo}
     </div>
+  );
+}
+
+/**
+ * Mantener la foto con su fondo original, sin recorte ni escena: así se ve
+ * en el mosaico tal cual la tomó o la eligió. Va arriba de Fondo y de Escenas con IA.
+ */
+function MantenerFondo({ enUso, ocupado, alMantener }: { enUso: boolean; ocupado: boolean; alMantener: () => void }) {
+  return (
+    <button type="button" aria-pressed={enUso} disabled={ocupado || enUso} onClick={alMantener}
+      className={`flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm ring-1 transition ${enUso ? 'bg-emerald-50 text-emerald-950 ring-emerald-200' : 'bg-white ring-stone-300 hover:bg-stone-50'}`}>
+      <span aria-hidden="true" className="text-base leading-none">{enUso ? '✓' : '◻'}</span>
+      <span className="min-w-0">
+        <span className="block font-semibold">Mantener la foto de fondo</span>
+        <span className="block text-xs opacity-80">{enUso ? 'Se ve tu foto con su fondo, igual que en el catálogo.' : 'Quita el recorte o la escena y deja tu foto como está.'}</span>
+      </span>
+    </button>
   );
 }
 
@@ -196,10 +243,18 @@ function mismoRecorte(a: Recorte | null, b: Recorte | null): boolean {
   return a.ruta === b.ruta && a.fondo === b.fondo && a.metodo === b.metodo && mismaPosicionDeRecorte(a.posicion, b.posicion);
 }
 
-function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, disponibles, alCrearEscena, alUsarEscena, fotoParaProducto }: {
+function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, decidible, alDecidir, alGuardarRecorte, escenas, nivel, disponibles, alCrearEscena, alUsarEscena, fotoParaProducto, rubro, nombreEnCatalogo, esquinas, alEditarNombre, alEditarEtiqueta }: {
   pieza: PiezaGuardada | null;
   producto: ProductoGuardado;
   moneda: string;
+  /** El nombre que dice su ficha: es el que se ve en el mosaico del catálogo. */
+  nombreEnCatalogo: string;
+  /** Las esquinas de las tarjetas del mosaico, como en el catálogo. */
+  esquinas: Presentacion['esquinas'];
+  /** Cambia el nombre de su ficha (capa Nombre). Sin ficha todavía, no se puede. */
+  alEditarNombre?: (nombre: string) => Promise<void>;
+  /** Cambia el precio y la insignia (capas Precio e Insignia). */
+  alEditarEtiqueta?: (etiqueta: EtiquetaDeProducto) => Promise<void>;
   marca: Marca;
   metodo: MetodoDeRecorte;
   rehaciendo: boolean;
@@ -209,10 +264,12 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
   escenas: EscenaConUrl[];
   nivel: NivelDeDetalle;
   disponibles: DisponibilidadDeNiveles | null;
-  alCrearEscena: (idea: string | undefined, nivel: NivelDeDetalle) => Promise<void>;
+  alCrearEscena: (idea: string | undefined, nivel: NivelDeDetalle, estilo?: EstiloCreativo) => Promise<void>;
   alUsarEscena: (escenaId: string | null) => Promise<void>;
   /** Para un producto sin foto: "Adjuntar imagen" (subir, buscar en la web o crear con IA). */
   fotoParaProducto?: (control: { abierto: boolean; alCambiarAbierto: (abierto: boolean) => void }) => ReactNode;
+  /** El rubro del negocio: ordena los estilos de foto que se le ofrecen. */
+  rubro?: string;
 }) {
   const [vista, setVista] = useState<VistaDeRecorte | null>(null);
   const [adjuntando, setAdjuntando] = useState(false);
@@ -319,6 +376,8 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
     : composicion;
   const recorteVista = vista ? vista.url : pieza.recorte_url;
 
+  const precioTexto = producto.precio != null ? formatearPrecio(producto.precio, moneda) : 'Precio a consultar';
+  const sinCambios = !composicion.recorte && !composicion.escena;
   const puedeAdjuntar = composicion.origen === 'sin_foto' && !rehaciendo && !!fotoParaProducto;
   // Mientras prueba un fondo, se queda en esa herramienta hasta guardar o cancelar.
   const herramientas: Herramienta[] = rehaciendo
@@ -342,9 +401,19 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
           />
         )}
         <div className={`${lienzo} ${pieza.aprobada === null && decidible ? 'ring-2 ring-amber-300' : ''}`} style={puntos}>
-          <div className="w-full max-w-[34rem] overflow-hidden rounded-lg bg-white shadow-lg shadow-black/10 lg:max-w-[min(34rem,calc(100dvh-17rem))]">
-            <PiezaProducto producto={producto} composicion={composicionVista} moneda={moneda} marca={marca} recorteUrl={recorteVista} alMoverRecorte={vista?.alMover} escenaUrl={vista ? null : pieza.escena_url} />
-          </div>
+          {/* La imagen tal como se ve en el mosaico del catálogo: lo que se edita aquí es lo que ven sus clientes. */}
+          <figure aria-label={`Imagen de ${producto.nombre}`}
+            data-escena={!vista && fotoUrl && composicion.escena && pieza.escena_url ? composicion.escena.id : undefined}
+            className={`relative aspect-square w-full max-w-[34rem] overflow-hidden shadow-lg shadow-black/10 ring-1 ring-black/5 lg:max-w-[min(34rem,calc(100dvh-17rem))] ${ESQUINAS_DEL_MOSAICO[esquinas]}`}
+            style={{ background: 'var(--color-secundario)' }}>
+            <ContenidoDelMosaico
+              nombre={nombreEnCatalogo}
+              precio={precioTexto}
+              insignia={producto.insignia}
+              esquinas={esquinas}
+              imagen={<FotoDeFicha nombre={producto.nombre} fotoUrl={producto.foto_url} composicion={composicionVista} recorteUrl={recorteVista} escenaUrl={vista ? null : pieza.escena_url} marca={marca} alMoverRecorte={vista?.alMover} />}
+            />
+          </figure>
         </div>
 
         <div className="space-y-2 rounded-2xl bg-white p-3 ring-1 ring-black/10 sm:p-4">
@@ -416,7 +485,44 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
       </div>
 
       {activa && (
-        <PanelDeHerramientas nombre={producto.nombre} herramientas={herramientas} activa={activa} alElegir={setElegida}>
+        <PanelDeHerramientas nombre={producto.nombre} herramientas={herramientas} activa={activa} alElegir={setElegida}
+          debajo={!vista && (
+            <CapasDeLaPresentacion nombre={`la imagen de ${producto.nombre}`} capas={[
+              {
+                clave: 'foto', nombre: 'Foto',
+                valor: !fotoUrl ? 'Sin foto'
+                  : `${composicion.escena ? 'Escena con IA' : composicion.recorte ? 'Recortada, con fondo de marca' : 'La foto con su fondo'}${producto.foto_ilustrativa ? ' · Imagen ilustrativa' : ''}`,
+                alTocar: () => setElegida(fotoUrl ? 'fondo' : puedeAdjuntar ? 'foto' : 'escenas'),
+              },
+              {
+                clave: 'insignia', nombre: 'Insignia', valor: producto.insignia || 'Sin insignia',
+                detalle: alEditarEtiqueta && (
+                  <CampoDeCapa etiqueta="Insignia" inicial={producto.insignia ?? ''} maximo={LARGO_DE_INSIGNIA} ayuda='Un aviso corto, como "Nuevo" u "Oferta". Vacío: sin insignia.'
+                    alGuardar={(texto) => alEditarEtiqueta({ precio: producto.precio, insignia: texto.trim() || null })} />
+                ),
+              },
+              {
+                clave: 'nombre', nombre: 'Nombre', valor: nombreEnCatalogo,
+                detalle: alEditarNombre && (
+                  <CampoDeCapa etiqueta="Nombre en el catálogo" inicial={nombreEnCatalogo} alGuardar={alEditarNombre} />
+                ),
+              },
+              {
+                clave: 'precio', nombre: 'Precio', valor: precioTexto,
+                detalle: alEditarEtiqueta && (
+                  <CampoDeCapa etiqueta="Precio" inicial={producto.precio != null ? String(producto.precio) : ''} modoDeTeclado="decimal" ayuda="Vacío: precio a consultar."
+                    alGuardar={(texto) => {
+                      const precio = leerPrecio(texto);
+                      if (precio !== null && Number.isNaN(precio)) return Promise.reject(new Error('Escribe el precio con números, por ejemplo 45.90.'));
+                      return alEditarEtiqueta({ precio, insignia: producto.insignia ?? null });
+                    }} />
+                ),
+              },
+            ]} />
+          )}>
+          {(activa === 'fondo' || activa === 'escenas') && fotoUrl && !vista && (
+            <MantenerFondo enUso={sinCambios} ocupado={ocupado} alMantener={() => void volverAlOriginal()} />
+          )}
           {activa === 'fondo' && fotoUrl && (
             <RecorteDePieza
               pieza={pieza}
@@ -433,6 +539,9 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
               <EscenasDePieza
                 productoId={producto.id}
                 nombre={producto.nombre}
+                tipo={producto.tipo === 'servicio' ? 'servicio' : 'producto'}
+                rubro={rubro}
+                fotoUrl={fotoUrl}
                 escenas={escenas}
                 nivel={nivel}
                 disponibles={disponibles}
@@ -454,7 +563,15 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
  * por producto. El dueño aprueba cada una, vuelve a su foto original o pide
  * otra con un comentario. El catálogo se arma cuando decidió todas.
  */
-export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio; negocio: NegocioGuardado; situacion: Situacion }) {
+export function Imagenes({ servicio, negocio, situacion, alEditarEtiqueta, pedidoDeFicha }: {
+  servicio: Servicio;
+  /** "Editar ficha" desde el catálogo: abre ese producto en "Ficha del catálogo" con el formulario debajo. */
+  pedidoDeFicha?: { productoId: string; vez: number } | null;
+  negocio: NegocioGuardado;
+  situacion: Situacion;
+  /** Cambia el precio y la insignia de un producto (desde las capas), como en el catálogo. */
+  alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
+}) {
   const { ejecucion, piezas, pasos } = situacion;
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -464,6 +581,17 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   const disponibles = useModelosDisponibles(() => servicio.modelosDisponibles());
   // El producto abierto en el editor. Sin elegir, se abre el primero que falta revisar.
   const [elegido, setElegido] = useState<string | null>(null);
+  // Lo que muestra el editor: el perfil (la imagen del mosaico), un flyer o la ficha del catálogo.
+  const [vista, setVista] = useState<Uso>('perfil');
+  const elegirVista = setVista;
+  // El pedido de editar una ficha que llegó del catálogo, hasta que el editor lo abre.
+  const [fichaPorAbrir, setFichaPorAbrir] = useState<{ productoId: string; vez: number } | null>(null);
+  useEffect(() => {
+    if (!pedidoDeFicha) return;
+    setElegido(pedidoDeFicha.productoId);
+    setVista('catalogo');
+    setFichaPorAbrir(pedidoDeFicha);
+  }, [pedidoDeFicha]);
   const primeroPorRevisar = negocio.productos.find((p) => piezas.find((x) => x.producto_id === p.id)?.aprobada === null)?.id ?? null;
   // Al empezar la revisión queda fijo, para que no salte a otro al aprobar.
   useEffect(() => {
@@ -473,8 +601,8 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
   if (!aprobada || !ejecucion) return null;
 
   // El nivel se elige al generar cada imagen; queda elegido el último que usó.
-  async function generar(productoId: string, idea: string | undefined, nivelElegido: NivelDeDetalle) {
-    await servicio.generarEscena(negocio.id, productoId, idea, nivelElegido);
+  async function generar(productoId: string, idea: string | undefined, nivelElegido: NivelDeDetalle, estilo?: EstiloCreativo) {
+    await servicio.generarEscena(negocio.id, productoId, idea, nivelElegido, undefined, estilo);
     setNivel(nivelElegido);
   }
 
@@ -492,6 +620,21 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
     ?? negocio.productos.find((p) => piezaDe(p.id)?.aprobada === null)
     ?? negocio.productos[0];
 
+  // Como en el catálogo: la presentación que eligió el Estratega y lo que va arriba del nombre.
+  const presentacion = presentacionDe(aprobada, negocio.rubro);
+  const fichaDe = (productoId: string) => situacion.catalogo.fichas.find((f) => f.producto_id === productoId) ?? null;
+  const antetituloDe = (ficha: Ficha | null) => {
+    const categoria = situacion.catalogo.categorias.find((c) => c.id === ficha?.categoria_id);
+    return categoria ? nombreCompleto(categoria, situacion.catalogo.categorias) : negocio.rubro;
+  };
+  const fichaEditable = fichasEditables(ejecucion);
+  async function editarNombre(productoId: string, nombre: string) {
+    const ficha = fichaDe(productoId);
+    if (!ficha) throw new Error('Su ficha todavía se está escribiendo.');
+    const lectura = FichaContenido.safeParse({ ...contenidoDeFicha(ficha), nombre: nombre.trim() });
+    if (!lectura.success) throw new Error(lectura.error.issues[0]?.message ?? 'Revisa el nombre.');
+    await servicio.editarFicha(negocio.id, productoId, lectura.data);
+  }
   /** La sección del catálogo de cada producto, para la ficha. */
   const seccionDe = (productoId: string) => {
     const ficha = situacion.catalogo.fichas.find((f) => f.producto_id === productoId);
@@ -556,44 +699,109 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       <ConMarca marca={aprobada}>
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[13rem_minmax(0,1fr)]">
           <TiraDeProductos productos={negocio.productos} elegido={producto?.id ?? ''} alElegir={setElegido} piezaDe={piezaDe} rehaciendo={rehaciendo} />
-          {producto && (
-            <EditorDePieza
-              key={producto.id}
-              pieza={piezaDe(producto.id)}
-              producto={producto}
-              moneda={negocio.moneda}
-              marca={aprobada}
-              metodo={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
-              rehaciendo={rehaciendo(producto.id)}
-              decidible={enRevision}
-              alDecidir={(decision, comentario) => servicio.decidirPieza(negocio.id, piezaDe(producto.id)!.id, decision, comentario)}
-              alGuardarRecorte={(cambio) => servicio.guardarRecorte(negocio.id, piezaDe(producto.id)!.id, cambio)}
-              escenas={situacion.escenas?.[producto.id] ?? []}
-              nivel={nivel}
-              alCrearEscena={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}
-              disponibles={disponibles}
-              alUsarEscena={(escenaId) => servicio.usarEscena(negocio.id, piezaDe(producto.id)!.id, escenaId)}
-              fotoParaProducto={(enRevision || revisadas) && ejecucion.estado !== 'cancelada' ? ({ abierto, alCambiarAbierto }) => (
-                <AdjuntarImagen
-                  productoId={producto.id}
-                  nombre={producto.nombre}
-                  consultaInicial={consultaDeFotos(producto, negocio.rubro)}
-                  encontradas={situacion.imagenes_encontradas.filter((i) => i.producto_id === producto.id && i.estado === 'propuesta')}
-                  busquedasHechas={situacion.busquedas_de_fotos?.[producto.id] ?? 0}
+          {/* Arriba, para qué sale; debajo, el editor de eso. Los dos editores quedan montados para no perder lo hecho al cambiar. */}
+          <div id="edicion-por-capas" tabIndex={-1} className="min-w-0 scroll-mt-4 space-y-3 outline-none">
+            <SelectorDeUso valor={vista} alElegir={elegirVista} />
+            <div hidden={vista !== 'perfil'}>
+              {producto && (
+                <EditorDePieza
+                  key={producto.id}
+                  pieza={piezaDe(producto.id)}
+                  producto={producto}
+                  moneda={negocio.moneda}
+                  nombreEnCatalogo={fichaDe(producto.id)?.nombre ?? producto.nombre}
+                  esquinas={presentacion.esquinas}
+                  alEditarNombre={fichaEditable && fichaDe(producto.id) ? (nombre) => editarNombre(producto.id, nombre) : undefined}
+                  alEditarEtiqueta={alEditarEtiqueta ? (etiqueta) => alEditarEtiqueta(producto.id, etiqueta) : undefined}
+                  rubro={negocio.rubro}
+                  marca={aprobada}
+                  metodo={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
+                  rehaciendo={rehaciendo(producto.id)}
+                  decidible={enRevision}
+                  alDecidir={(decision, comentario) => servicio.decidirPieza(negocio.id, piezaDe(producto.id)!.id, decision, comentario)}
+                  alGuardarRecorte={(cambio) => servicio.guardarRecorte(negocio.id, piezaDe(producto.id)!.id, cambio)}
                   escenas={situacion.escenas?.[producto.id] ?? []}
                   nivel={nivel}
+                  alCrearEscena={(idea, nivelElegido, estilo) => generar(producto.id, idea, nivelElegido, estilo)}
                   disponibles={disponibles}
-                  abierto={abierto}
-                  alCambiarAbierto={alCambiarAbierto}
-                  alBuscar={(consulta) => servicio.buscarFotos(negocio.id, producto.id, consulta)}
-                  alUsar={(imagenId) => servicio.usarFotoEncontrada(negocio.id, imagenId)}
-                  alSubir={(archivo) => servicio.subirFotoDeProducto(negocio.id, producto.id, archivo)}
-                  alCrearConIa={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}
-                  alUsarConIa={(escenaId) => servicio.usarEscenaComoFoto(negocio.id, escenaId)}
+                  alUsarEscena={(escenaId) => servicio.usarEscena(negocio.id, piezaDe(producto.id)!.id, escenaId)}
+                  fotoParaProducto={(enRevision || revisadas) && ejecucion.estado !== 'cancelada' ? ({ abierto, alCambiarAbierto }) => (
+                    <AdjuntarImagen
+                      productoId={producto.id}
+                      nombre={producto.nombre}
+                      consultaInicial={consultaDeFotos(producto, negocio.rubro)}
+                      encontradas={situacion.imagenes_encontradas.filter((i) => i.producto_id === producto.id && i.estado === 'propuesta')}
+                      busquedasHechas={situacion.busquedas_de_fotos?.[producto.id] ?? 0}
+                      escenas={situacion.escenas?.[producto.id] ?? []}
+                      nivel={nivel}
+                      disponibles={disponibles}
+                      abierto={abierto}
+                      alCambiarAbierto={alCambiarAbierto}
+                      alBuscar={(consulta) => servicio.buscarFotos(negocio.id, producto.id, consulta)}
+                      alUsar={(imagenId) => servicio.usarFotoEncontrada(negocio.id, imagenId)}
+                      alSubir={(archivo) => servicio.subirFotoDeProducto(negocio.id, producto.id, archivo)}
+                      alCrearConIa={(idea, nivelElegido) => generar(producto.id, idea, nivelElegido)}
+                      alUsarConIa={(escenaId) => servicio.usarEscenaComoFoto(negocio.id, escenaId)}
+                    />
+                  ) : undefined}
                 />
-              ) : undefined}
-            />
-          )}
+              )}
+            </div>
+            <div hidden={vista !== 'catalogo'}>
+              {producto && (
+                <FichaEnElEditor
+                  key={producto.id}
+                  ficha={fichaDe(producto.id)}
+                  producto={producto}
+                  pieza={piezaDe(producto.id)}
+                  marca={aprobada}
+                  moneda={negocio.moneda}
+                  presentacion={presentacion}
+                  antetitulo={antetituloDe(fichaDe(producto.id))}
+                  numero={negocio.productos.findIndex((p) => p.id === producto.id) + 1}
+                  categorias={situacion.catalogo.categorias}
+                  editable={fichaEditable}
+                  alEditarFicha={(contenido) => servicio.editarFicha(negocio.id, producto.id, contenido)}
+                  alMover={(categoriaId) => servicio.moverProducto(negocio.id, producto.id, categoriaId)}
+                  alCrearSeccion={async (nombre) => {
+                    const seccion = await servicio.crearSeccion(negocio.id, nombre);
+                    await servicio.moverProducto(negocio.id, producto.id, seccion.id);
+                  }}
+                  alEditarEtiqueta={alEditarEtiqueta ? (etiqueta) => alEditarEtiqueta(producto.id, etiqueta) : undefined}
+                  alIrALaFoto={() => elegirVista('perfil')}
+                  abrirEdicion={fichaPorAbrir?.productoId === producto.id ? fichaPorAbrir.vez : undefined}
+                  alAbrirEdicion={() => setFichaPorAbrir(null)}
+                />
+              )}
+            </div>
+            {paraEditar.length > 0 && (
+              <div hidden={vista !== 'flyer'}>
+              <EditorDeFlyer
+                etiqueta="Edición por capas"
+                uso="flyer"
+                productoElegido={producto?.id}
+                negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
+                marca={aprobada}
+                productos={paraEditar}
+                metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
+                ocupado={armando}
+                alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
+                alPedirMaquetas={() => servicio.maquetasDelRubro(negocio.id)}
+                alPedirInspiracion={(buscar) => servicio.inspiracionDeInternet(negocio.id, buscar)}
+                alGuardarMaqueta={(receta) => void servicio.guardarMaqueta(negocio.id, receta).catch(() => undefined)}
+                alDescargar={(p, formato, armar, uso) => {
+                  const clave = `${uso}-${p.id}-${formato}`;
+                  setArmando(clave);
+                  setErrorDeDescarga(null);
+                  void armar()
+                    .then((blob) => bajar(blob, nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} ${NOMBRE_DE_USO[uso]} ${MEDIDA_DE_FLYER[formato].nombre}`)))
+                    .catch((e: Error) => setErrorDeDescarga(`No se pudo armar la imagen: ${e.message}`))
+                    .finally(() => setArmando(null));
+                }}
+              />
+              </div>
+            )}
+          </div>
         </div>
       </ConMarca>
 
@@ -622,44 +830,6 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
         </div>
       )}
 
-      {paraEditar.length > 0 && (
-        // Un segundo editor, más completo: queda plegado para no mostrar dos vistas de lo mismo.
-        <details id="edicion-por-capas" tabIndex={-1} className="group scroll-mt-4 outline-none">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/10 sm:px-5">
-          <span>
-            <span className="block font-semibold">Diseña flyers, perfiles y fichas a tu gusto</span>
-            <span className="block text-sm text-stone-600">Mueve el texto, el logo y la foto como quieras, y descárgalos.</span>
-          </span>
-          <span aria-hidden="true" className="text-xl text-stone-500 transition group-open:rotate-180">⌄</span>
-        </summary>
-        <div className="mt-3">
-        <EditorDeFlyer
-          titulo="Edición por capas"
-          etiqueta="Edición por capas"
-          usoInicial="perfil"
-          productoElegido={producto?.id}
-          negocio={{ id: negocio.id, nombre: negocio.nombre, frase: negocio.frase, moneda: negocio.moneda, logoUrl: negocio.logo_url, contacto: negocio.redes ?? {}, rubro: negocio.rubro }}
-          marca={aprobada}
-          productos={paraEditar}
-          metodoDeRecorte={servicio.modo === 'demo' ? 'rapido' : 'modelo'}
-          ocupado={armando}
-          alLeerReferencia={(imagen) => servicio.leerReferencia(negocio.id, imagen)}
-          alPedirMaquetas={() => servicio.maquetasDelRubro(negocio.id)}
-          alPedirInspiracion={(buscar) => servicio.inspiracionDeInternet(negocio.id, buscar)}
-          alGuardarMaqueta={(receta) => void servicio.guardarMaqueta(negocio.id, receta).catch(() => undefined)}
-          alDescargar={(p, formato, armar, uso) => {
-            const clave = `${uso}-${p.id}-${formato}`;
-            setArmando(clave);
-            setErrorDeDescarga(null);
-            void armar()
-              .then((blob) => bajar(blob, nombreDeArchivo(negocio.nombre, 'jpg', `${p.nombre} ${NOMBRE_DE_USO[uso]} ${MEDIDA_DE_FLYER[formato].nombre}`)))
-              .catch((e: Error) => setErrorDeDescarga(`No se pudo armar la imagen: ${e.message}`))
-              .finally(() => setArmando(null));
-          }}
-        />
-        </div>
-        </details>
-      )}
       {errorDeDescarga && <Aviso tono="error" role="alert">{errorDeDescarga}</Aviso>}
     </section>
   );

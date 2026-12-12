@@ -1,10 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, busquedasDisponibles, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { FOTOS_DE_GALERIA, AltaNegocio, CambioEntendido, EncargoEntendido, busquedasDisponibles, IDEA_MAXIMA, type ResultadoDeFotosParaNuevo, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import { LARGO_DE_INSIGNIA } from './tipos.ts';
+import { LARGO_DE_INSIGNIA, nombreDeSeccion } from './tipos.ts';
 import { leerProductoNuevo } from './productoNuevo.ts';
-import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
+import { cambioConReglas, encargoConReglas, miniaturas } from './jefe.ts';
+import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotoDeGaleria, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
  * Servicio real: Supabase (Auth con Google, contraseña o enlace mágico, Postgres con RLS, Storage
@@ -23,7 +24,8 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     if (evento === 'PASSWORD_RECOVERY') recuperacion = true;
   });
   let opciones: Promise<OpcionesDeIngreso> | null = null;
-  const volverAqui = () => window.location.origin;
+  // Vuelve a la dirección de la app, también si se sirve en una subcarpeta (GitHub Pages).
+  const volverAqui = () => new URL(import.meta.env.BASE_URL, window.location.origin).href;
   const falla = (error: unknown): never => {
     throw new Error(traducirErrorDeAcceso(error));
   };
@@ -71,6 +73,33 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       escenas: await escenas(negocioId),
       ...(await fotosAgregadas(negocioId)),
     };
+  }
+
+  /**
+   * Las otras fotos de internet de cada producto (su galería), con el crédito de
+   * cada una. Si la base todavía no tiene la galería, no hay ninguna.
+   */
+  async function galeriasDe(productoIds: string[]): Promise<Map<string, FotoDeGaleria[]>> {
+    const galerias = new Map<string, FotoDeGaleria[]>();
+    if (productoIds.length === 0) return galerias;
+    const { data: fotos, error } = await db.from('fotos')
+      .select('producto_id, ruta, pagina_url, dominio, fuente, licencia, autor, created_at')
+      .eq('tipo', 'galeria').in('producto_id', productoIds).order('created_at');
+    if (error || !fotos?.length) return galerias;
+    const { data: firmadas } = await db.storage.from(BUCKET).createSignedUrls(fotos.map((f) => f.ruta as string), 60 * 60);
+    const urlDe = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
+    for (const foto of fotos) {
+      const url = urlDe.get(foto.ruta as string);
+      if (!url) continue;
+      const lista = galerias.get(foto.producto_id as string) ?? [];
+      if (lista.length >= FOTOS_DE_GALERIA - 1) continue;
+      lista.push({
+        url, dominio: foto.dominio ?? null, pagina_url: foto.pagina_url ?? null,
+        fuente: foto.fuente ?? null, licencia: foto.licencia ?? null, autor: foto.autor ?? null,
+      });
+      galerias.set(foto.producto_id as string, lista);
+    }
+    return galerias;
   }
 
   /**
@@ -302,6 +331,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { data: productos } = await db.from('productos')
         .select('id, tipo, nombre, precio, estado, es_comercial, marca_modelo, insignia, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
         .eq('negocio_id', negocio.id).in('estado', ['activo', 'retirado']).order('orden');
+      const galerias = await galeriasDe((productos ?? []).map((p) => p.id as string));
       const conFotos = await Promise.all((productos ?? []).map(async (p) => {
         // La foto de la marca que aprobó el dueño, o la primera que subió él (US-CRE-21).
         const foto = fotoParaDisenar(p.fotos as FotoDelProducto[]);
@@ -311,6 +341,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
           es_comercial: Boolean(p.es_comercial), marca_modelo: p.marca_modelo ?? null,
           insignia: p.insignia ?? null,
           retirado: p.estado === 'retirado',
+          ...(galerias.has(p.id as string) ? { galeria: galerias.get(p.id as string) } : {}),
         };
       }));
       const sinMarca = ({ retirado: _, ...producto }: (typeof conFotos)[number]) => producto;
@@ -414,9 +445,42 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         if (e2) throw new Error('Guardamos el producto, pero no pudimos guardar la foto. Súbela desde Imágenes.');
         fotoUrl = await firmar(ruta);
       }
+      // La foto de internet o la creada con IA también queda antes de avisar al
+      // coordinador. Si no sale, el producto sigue su camino y se avisa.
+      let aviso: string | undefined;
+      if (!nuevo.foto && nuevo.foto_encontrada) {
+        try {
+          await fotosFn({ accion: 'adoptar_encontrada', negocio_id: negocioId, producto_id: producto.id, foto: nuevo.foto_encontrada });
+          fotoUrl = nuevo.foto_encontrada.imagen_url;
+        } catch (e) {
+          aviso = `Agregamos ${datos.nombre}, pero no pudimos guardar la foto elegida (${(e as Error).message}) Elige otra desde Imágenes.`;
+        }
+        // Las otras fotos que eligió van a la galería de su ficha; si fallan, el producto sigue igual.
+        const extra = (nuevo.fotos_extra ?? []).slice(0, FOTOS_DE_GALERIA - 1);
+        if (!aviso && extra.length > 0) {
+          try {
+            const { fallidas } = await fotosFn<{ guardadas: number; fallidas: string[] }>({ accion: 'adoptar_galeria', negocio_id: negocioId, producto_id: producto.id, fotos: extra });
+            if (fallidas.length > 0) aviso = `Agregamos ${datos.nombre}. ${fallidas.length === 1 ? 'Una de las fotos que elegiste no se pudo guardar' : `${fallidas.length} de las fotos que elegiste no se pudieron guardar`}; la principal quedó bien.`;
+          } catch (e) {
+            aviso = `Agregamos ${datos.nombre} con su foto principal, pero no pudimos guardar las otras fotos (${(e as Error).message}).`;
+          }
+        }
+      } else if (!nuevo.foto && nuevo.foto_con_ia) {
+        try {
+          // La escena ya conoce el nombre: la descripción le dice cómo es.
+          const idea = datos.notas_dueno?.trim().slice(0, IDEA_MAXIMA);
+          const { escena } = await escenasFn<{ escena: { id: string } }>({ accion: 'generar', negocio_id: negocioId, producto_id: producto.id, ...(idea ? { idea } : {}) });
+          await fotosFn({ accion: 'adoptar_escena', negocio_id: negocioId, escena_id: escena.id });
+        } catch (e) {
+          aviso = `Agregamos ${datos.nombre}, pero no pudimos crear su foto con IA (${(e as Error).message}) Créala o súbela desde Imágenes.`;
+        }
+      }
       await coordinador({ accion: 'agregar_producto', negocio_id: negocioId, producto_id: producto.id, categoria_id: nuevo.categoria_id ?? null });
       for (const refrescar of refrescos) refrescar();
-      return { id: producto.id, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null, foto_url: fotoUrl, es_comercial: false, marca_modelo: null, insignia: null };
+      return {
+        id: producto.id, tipo: datos.tipo, nombre: datos.nombre, precio: datos.precio ?? null, foto_url: fotoUrl, es_comercial: false, marca_modelo: null, insignia: null,
+        ...(aviso ? { aviso } : {}),
+      };
     },
     async ordenarProductos(negocioId, productoIds) {
       const resultados = await Promise.all(productoIds.map((id, orden) =>
@@ -476,6 +540,19 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     async moverProducto(negocioId, productoId, categoriaId) {
       await coordinador({ accion: 'mover_producto', negocio_id: negocioId, producto_id: productoId, categoria_id: categoriaId });
       for (const refrescar of refrescos) refrescar();
+    },
+    async crearSeccion(negocioId, nombre) {
+      const limpio = nombreDeSeccion(nombre);
+      const { data: actuales, error } = await db.from('categorias').select('id, nombre, orden, padre_id').eq('negocio_id', negocioId);
+      if (error) throw new Error('No pudimos leer tus secciones. Intenta de nuevo.');
+      const igual = (actuales ?? []).find((c) => !c.padre_id && c.nombre.trim().toLowerCase() === limpio.toLowerCase());
+      if (igual) return igual as CategoriaGuardada;
+      const orden = Math.max(-1, ...(actuales ?? []).filter((c) => !c.padre_id).map((c) => Number(c.orden))) + 1;
+      const { data: nueva, error: alCrear } = await db.from('categorias')
+        .insert({ negocio_id: negocioId, nombre: limpio, orden, padre_id: null })
+        .select('id, nombre, orden, padre_id').single();
+      if (alCrear || !nueva) throw new Error('No pudimos crear la sección. Intenta de nuevo.');
+      return nueva as CategoriaGuardada;
     },
     async decidirImagenEncontrada(negocioId, imagenId, decision) {
       await coordinador({ accion: 'decidir_imagen', negocio_id: negocioId, imagen_id: imagenId, decision });
@@ -564,6 +641,27 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
         return null;
       }
     },
+    async entenderEncargo(texto, fotos) {
+      try {
+        const body = { modo: 'encargo', texto, fotos: fotos.map((f) => f.name.slice(0, 200)), miniaturas: await miniaturas(fotos) };
+        const { data, error } = await db.functions.invoke('crearticulo-jefe', { body });
+        if (error) throw error;
+        return { resultado: EncargoEntendido.parse((data as { encargo: unknown }).encargo), conModelo: true };
+      } catch (e) {
+        console.warn('El Jefe usa sus reglas', e);
+        return encargoConReglas(texto, fotos);
+      }
+    },
+    async entenderCambio(negocioId, texto, contexto) {
+      try {
+        const { data, error } = await db.functions.invoke('crearticulo-jefe', { body: { modo: 'cambio', negocio_id: negocioId, texto, contexto } });
+        if (error) throw error;
+        return { resultado: CambioEntendido.parse((data as { cambio: unknown }).cambio), conModelo: true };
+      } catch (e) {
+        console.warn('El Jefe usa sus reglas', e);
+        return cambioConReglas(texto, contexto);
+      }
+    },
     async leerReferencia(negocioId, imagen) {
       const { data, error } = await db.functions.invoke('crearticulo-referencia', { body: { negocio_id: negocioId, imagen } });
       if (error) {
@@ -595,14 +693,14 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const r = data as Partial<RespuestaDeInspiracion>;
       return { inspiraciones: leerInspiraciones(r.inspiraciones), guardadas: Boolean(r.guardadas), costo_usd: Number(r.costo_usd ?? 0), restantes: Number(r.restantes ?? 0) };
     },
-    async generarEscena(negocioId, productoId, idea, nivel, formato) {
+    async generarEscena(negocioId, productoId, idea, nivel, formato, estiloCreativo) {
       try {
         if (nivel) {
           // Queda como el último usado; la función también lo recibe en el pedido.
           const { error } = await db.from('negocios').update({ nivel_detalle: nivel }).eq('id', negocioId);
           if (error) throw new Error('No pudimos guardar el nivel de detalle. Intenta de nuevo.');
         }
-        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}), ...(nivel ? { nivel } : {}), ...(formato ? { formato } : {}) });
+        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}), ...(nivel ? { nivel } : {}), ...(formato ? { formato } : {}), ...(estiloCreativo ? { estilo_creativo: estiloCreativo } : {}) });
       } finally {
         // La escena lista o fallida se ve al volver a leer.
         for (const refrescar of refrescos) refrescar();
@@ -633,6 +731,18 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       });
       for (const refrescar of refrescos) refrescar();
       return respuesta;
+    },
+    async buscarFotosParaNuevo(negocioId, busqueda) {
+      const respuesta = await fotosFn<ResultadoDeFotosParaNuevo>({
+        accion: 'buscar_para_nuevo', negocio_id: negocioId, nombre: busqueda.nombre.trim(),
+        ...(busqueda.notas?.trim() ? { notas: busqueda.notas.trim() } : {}),
+        ...(busqueda.consulta?.trim() ? { consulta: busqueda.consulta.trim() } : {}),
+      });
+      return { fotos: respuesta.fotos ?? [], consulta: respuesta.consulta ?? busqueda.nombre, restantes: Number(respuesta.restantes ?? 0) };
+    },
+    async elegirFotoDeInternet(negocioId, productoId, foto) {
+      await fotosFn({ accion: 'adoptar_encontrada', negocio_id: negocioId, producto_id: productoId, foto });
+      for (const refrescar of refrescos) refrescar();
     },
     async usarEscenaComoFoto(negocioId, escenaId) {
       const { resultado } = await fotosFn<{ resultado: ResultadoDeFoto }>({ accion: 'usar_escena', negocio_id: negocioId, escena_id: escenaId });

@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   busquedasDisponibles,
+  busquedasParaNuevosDeHoy,
+  consultaParaProductoNuevo,
+  TOPE_DIARIO_PARA_NUEVOS,
   CONSULTA_MAXIMA,
   fotosParaProponer,
   mensajeSinFotos,
@@ -90,5 +93,33 @@ describe('búsqueda de fotos sin resultados', () => {
       'No encontramos fotos de “Bicicleta verde Jeep Deportes”. Prueba con otras palabras, por ejemplo la marca y el modelo, o sube tu foto. Esta búsqueda no se descontó.',
     );
     expect(mensajeSinFotos('x', 0)).toContain('Sube tu foto o créala con IA.');
+  });
+});
+
+describe('foto al agregar un producto', () => {
+  it('busca con el nombre y lo que contó el dueño, y con el rubro si no contó nada', () => {
+    expect(consultaParaProductoNuevo('Polo Dri-Fit', 'Polo de manga corta azul para correr', 'Deportes'))
+      .toBe('Polo Dri-Fit Polo de manga corta azul para correr');
+    expect(consultaParaProductoNuevo('Polo Dri-Fit', '', 'Deportes')).toBe('Polo Dri-Fit Deportes');
+    expect(consultaParaProductoNuevo('Polo', 'algo', 'Deportes', '  polo nike azul ')).toBe('polo nike azul');
+  });
+
+  it('corta lo que contó en una palabra entera, sin pasar el largo máximo', () => {
+    const consulta = consultaParaProductoNuevo('Zapatilla', 'palabra '.repeat(40), 'Deportes');
+    expect(consulta.length).toBeLessThanOrEqual(CONSULTA_MAXIMA);
+    expect(consulta.endsWith('palabra')).toBe(true);
+  });
+
+  it('pide un nombre y solo acepta fotos de direcciones seguras', () => {
+    expect(PedidoDeFotos.safeParse({ accion: 'buscar_para_nuevo', negocio_id: ID, nombre: '  ' }).success).toBe(false);
+    expect(PedidoDeFotos.safeParse({ accion: 'buscar_para_nuevo', negocio_id: ID, nombre: 'Polo', notas: 'azul' }).success).toBe(true);
+    const foto = { imagen_url: 'https://ejemplo.com/a.jpg', pagina_url: 'https://ejemplo.com', pagina_titulo: 'Polo', dominio: 'ejemplo.com' };
+    expect(PedidoDeFotos.safeParse({ accion: 'adoptar_encontrada', negocio_id: ID, producto_id: ID, foto }).success).toBe(true);
+    expect(PedidoDeFotos.safeParse({ accion: 'adoptar_encontrada', negocio_id: ID, producto_id: ID, foto: { ...foto, imagen_url: 'http://ejemplo.com/a.jpg' } }).success).toBe(false);
+  });
+
+  it('deja buscar hasta el tope del día', () => {
+    expect(busquedasParaNuevosDeHoy(0)).toBe(TOPE_DIARIO_PARA_NUEVOS);
+    expect(busquedasParaNuevosDeHoy(TOPE_DIARIO_PARA_NUEVOS + 2)).toBe(0);
   });
 });

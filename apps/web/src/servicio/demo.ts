@@ -6,6 +6,8 @@ import {
   NIVELES,
   quedanEscenas,
   consultaDeFotos,
+  consultaParaProductoNuevo,
+  busquedasParaNuevosDeHoy,
   problemaDeFotoSubida,
   quedanBusquedas,
   queHacerConFotoNueva,
@@ -62,8 +64,11 @@ import {
   type PasoAgente,
   type PiesDePublicacion,
   type PropuestaMarca,
+  type FotoParaNuevo,
+  LICENCIA_DE_PIXABAY,
 } from '@crearticulo/agents';
 import { crearAccesoDemo } from './acceso-demo.ts';
+import { cambioConReglas, encargoConReglas } from './jefe.ts';
 import type { CalificacionDePieza } from '@crearticulo/templates/descargas';
 import v1 from '../../../../fixtures/demo/respuestas/estratega-v1.json';
 import v2 from '../../../../fixtures/demo/respuestas/estratega-v2.json';
@@ -73,7 +78,7 @@ import taxonomoGrabado from '../../../../fixtures/demo/respuestas/taxonomo.json'
 import redactorGrabado from '../../../../fixtures/demo/respuestas/redactor.json';
 import disenadorGrabado from '../../../../fixtures/demo/respuestas/disenador.json';
 import maquetadorGrabado from '../../../../fixtures/demo/respuestas/maquetador.json';
-import { LARGO_DE_INSIGNIA, type EtiquetaDeProducto } from './tipos.ts';
+import { LARGO_DE_INSIGNIA, nombreDeSeccion, type EtiquetaDeProducto } from './tipos.ts';
 import { leerProductoNuevo } from './productoNuevo.ts';
 import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
@@ -91,11 +96,12 @@ import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardad
  * dueño pide intentar de nuevo), ?simular_fallo=imagen (el modelo no
  * responde para la imagen del primer producto, y se usa la foto original) y
  * ?simular_fallo=textos (el modelo no responde al Maquetador, y los pies salen
- * de la plantilla). ?ingreso muestra la pantalla de ingreso (ver acceso-demo.ts).
+ * de la plantilla), ?simular_fallo=fotos (la búsqueda de fotos al agregar un
+ * producto no encuentra ninguna). ?ingreso muestra la pantalla de ingreso (ver acceso-demo.ts).
  */
 
 const CLAVE = 'crearticulo:demo';
-type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen' | 'textos';
+type SimularFallo = 'no' | 'una_vez' | 'siempre' | 'ficha' | 'imagen' | 'textos' | 'fotos';
 const RESPUESTAS = [v1, v2, v3].map((r) => JSON.stringify(r));
 
 interface EstadoDemo {
@@ -131,6 +137,8 @@ interface EstadoDemo {
   escenas: EscenaGuardada[];
   /** Productos guardados sin imagen: producto_id → búsquedas de fotos de ejemplo. */
   busquedas_de_fotos?: Record<string, number>;
+  /** Búsquedas de fotos al agregar un producto (aún sin guardar). */
+  busquedas_para_nuevos?: number;
   /** US-CRE-22: las notas del dueño a sus piezas por plataforma. */
   calificaciones?: CalificacionDePieza[];
   /** El orden del catálogo que puso el dueño (ids). La lista interna no cambia. */
@@ -227,7 +235,7 @@ function opciones() {
   return {
     pausa: parametros.get('velocidad') === 'rapida' ? 40 : 700,
     ingreso: parametros.get('ingreso'),
-    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha', imagen: 'imagen', textos: 'textos' } as Record<string, SimularFallo>)[
+    simularFallo: ({ siempre: 'siempre', '1': 'una_vez', ficha: 'ficha', imagen: 'imagen', textos: 'textos', fotos: 'fotos' } as Record<string, SimularFallo>)[
       parametros.get('simular_fallo') ?? ''
     ] ?? 'no',
   };
@@ -855,10 +863,21 @@ export function crearServicioDemo(
         tipo: datos.tipo,
         nombre: datos.nombre,
         precio: datos.precio ?? null,
-        foto_url: nuevo.foto && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(nuevo.foto) : null,
+        foto_url: nuevo.foto
+          ? (typeof URL.createObjectURL === 'function' ? URL.createObjectURL(nuevo.foto) : null)
+          : nuevo.foto_encontrada?.imagen_url
+            ?? (nuevo.foto_con_ia ? fotoDeEjemplo(datos.nombre, 'creada con IA', '#6d28d9') : null),
         es_comercial: false,
         marca_modelo: null,
+        ...(!nuevo.foto && (nuevo.foto_encontrada || nuevo.foto_con_ia) ? { foto_ilustrativa: true } : {}),
+        // Las otras fotos que eligió, como en el servidor, solo con una principal de internet.
+        ...(!nuevo.foto && nuevo.foto_encontrada && nuevo.fotos_extra?.length ? {
+          galeria: nuevo.fotos_extra.map((f) => ({
+            url: f.imagen_url, dominio: f.dominio, pagina_url: f.pagina_url, fuente: f.fuente, licencia: f.licencia || null, autor: f.autor || null,
+          })),
+        } : {}),
       };
+      if (!nuevo.foto && nuevo.foto_con_ia) await esperar(pausa);
       // Al final de las dos listas: los pasos de la demo van por posición.
       estado.alta.productos.push(datos);
       estado.negocio.productos.push(producto);
@@ -931,6 +950,15 @@ export function crearServicioDemo(
       const categoria = estado.categorias.find((c) => c.id === categoriaId);
       if (!categoria) throw new Error('No encontré esa sección');
       nuevaVersionDeFicha(productoId, { categoria_id: categoriaId }, `Movido a la sección ${categoria.nombre}`);
+    },
+    async crearSeccion(_negocioId, nombre) {
+      const limpio = nombreDeSeccion(nombre);
+      const igual = estado.categorias.find((c) => !c.padre_id && c.nombre.trim().toLowerCase() === limpio.toLowerCase());
+      if (igual) return { ...igual };
+      const orden = Math.max(-1, ...estado.categorias.filter((c) => !c.padre_id).map((c) => c.orden)) + 1;
+      const nueva: CategoriaGuardada = { id: nuevoId(), nombre: limpio, orden, padre_id: null };
+      estado.categorias.push(nueva);
+      return { ...nueva };
     },
     async decidirImagenEncontrada(_negocioId, imagenId, decision: DecisionDeImagenEncontrada) {
       if (!imagenesEncontradasEditables(estado.ejecucion)) {
@@ -1012,6 +1040,15 @@ export function crearServicioDemo(
     async modelosDisponibles() {
       // En la demo no hay clave de Gemini: se muestran los niveles como disponibles.
       return { rapido: { escenas: true }, detallado: { escenas: true }, maximo: { escenas: true } };
+    },
+    async entenderEncargo(texto, fotos) {
+      // Sin modelo en la demo: el Jefe entiende con sus reglas.
+      await new Promise((r) => setTimeout(r, pausa));
+      return encargoConReglas(texto, fotos);
+    },
+    async entenderCambio(_negocioId, texto, contexto) {
+      await new Promise((r) => setTimeout(r, Math.min(pausa, 400)));
+      return cambioConReglas(texto, contexto);
     },
     async leerReferencia(_negocioId, imagen) {
       // Sin modelo en la demo: una de dos recetas grabadas, siempre la misma para la misma imagen.
@@ -1099,6 +1136,38 @@ export function crearServicioDemo(
       emitir();
       return { encontradas: vistas.length, restantes: quedanBusquedas(hechas + 1), consulta: texto, descontada: true };
     },
+    async buscarFotosParaNuevo(_negocioId, busqueda) {
+      if (!estado.negocio) throw new Error('Todavía no hay negocio');
+      if (!busqueda.nombre.trim()) throw new Error('Escribe el nombre para buscar su foto');
+      await esperar(pausa);
+      const consulta = consultaParaProductoNuevo(busqueda.nombre, busqueda.notas, estado.negocio.rubro, busqueda.consulta);
+      const hechas = estado.busquedas_para_nuevos ?? 0;
+      if (busquedasParaNuevosDeHoy(hechas) === 0) throw new Error('Hoy ya buscaste muchas fotos. Sube una foto tuya o créala con IA.');
+      estado.busquedas_para_nuevos = hechas + 1;
+      anotarCosto({
+        agente: 'fotos', servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic',
+        costo_usd: costoDeTavily(CREDITOS_POR_BUSQUEDA), created_at: ahora(),
+      });
+      emitir();
+      const restantes = busquedasParaNuevosDeHoy(hechas + 1);
+      if (simularFallo === 'fotos') return { fotos: [], consulta, restantes };
+      // En la demo no se busca en internet: fotos de ejemplo con lo que se buscó.
+      // Primero las que coinciden con el producto (Google) y después las fotos libres.
+      const vistas: [string, string, FotoParaNuevo['fuente'], string, string][] = [
+        ['opción 1', '#0f766e', 'serper', 'www.ejemplo.com', ''],
+        ['opción 2', '#b45309', 'serper', 'www.ejemplo.com', ''],
+        ['opción 3', '#6d28d9', 'pixabay', 'pixabay.com', LICENCIA_DE_PIXABAY],
+        ['opción 4', '#be123c', 'openverse', 'www.flickr.com', 'CC BY 2.0'],
+      ];
+      return {
+        consulta,
+        restantes,
+        fotos: vistas.map(([vista, color, fuente, dominio, licencia]) => ({
+          imagen_url: fotoDeEjemplo(busqueda.nombre, vista, color), pagina_url: `https://${dominio}/fotos`,
+          pagina_titulo: consulta, dominio, de_la_marca: false, fuente, licencia, autor: '',
+        })),
+      };
+    },
     async usarFotoEncontrada(_negocioId, imagenId) {
       const imagen = estado.imagenes_encontradas.find((i) => i.id === imagenId);
       if (!imagen) throw new Error('No encontré esa foto');
@@ -1122,6 +1191,19 @@ export function crearServicioDemo(
       }
       fotosConIa.delete(productoId);
       return armarConFotoNueva(productoId);
+    },
+    async elegirFotoDeInternet(_negocioId, productoId, foto) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');
+      await esperar(pausa / 2);
+      for (const otra of estado.imagenes_encontradas) {
+        if (otra.producto_id === productoId && otra.estado === 'aprobada') otra.estado = 'propuesta';
+      }
+      estado.imagenes_encontradas.push({
+        id: nuevoId(), producto_id: productoId, imagen_url: foto.imagen_url, pagina_url: foto.pagina_url, pagina_titulo: foto.pagina_titulo,
+        dominio: foto.dominio, origen: 'buscador_web', de_la_marca: foto.de_la_marca, estado: 'aprobada', created_at: ahora(),
+      });
+      fotosConIa.delete(productoId);
+      emitir();
     },
     async usarEscenaComoFoto(_negocioId, escenaId) {
       const escena = estado.escenas.find((e) => e.id === escenaId);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as EventoDePuntero, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as EventoDePuntero, type ReactNode } from 'react';
 import { FONDOS_DE_RECORTE, NOMBRE_DE_FONDO, type InspiracionWeb, type PropuestaMarca, type RecetaDeFlyer, type RespuestaDeInspiracion } from '@crearticulo/agents';
 import { disenoDeRecorte } from '@crearticulo/templates';
 import { recortarProducto, type AvanceDelRecorte, type MetodoDeRecorte } from '../recorte/recortar.ts';
@@ -108,7 +108,7 @@ const PASO = 20;
  * sus datos, y deja cambiar textos, tamaños, colores y fuentes. La varita
  * propone diseños según la forma del producto. Todo se dibuja en el navegador.
  */
-export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocupado, alDescargar, alLeerReferencia, alPedirMaquetas, alPedirInspiracion, alGuardarMaqueta, usoInicial = 'flyer', titulo, etiqueta = 'Editor de flyers', productoElegido }: {
+export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocupado, alDescargar, alLeerReferencia, alPedirMaquetas, alPedirInspiracion, alGuardarMaqueta, uso: usoPedido = 'flyer', etiqueta = 'Editor de flyers', productoElegido }: {
   negocio: NegocioDelFlyer;
   marca: Pick<PropuestaMarca, 'paleta' | 'tipografias'>;
   productos: ProductoDelFlyer[];
@@ -123,16 +123,14 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   alPedirInspiracion?: (buscar: boolean) => Promise<RespuestaDeInspiracion>;
   /** Al descargar: guarda la maqueta (solo estructura) para sugerirla en el rubro. */
   alGuardarMaqueta?: (receta: Receta) => void;
-  /** Para qué sale al abrir: la imagen de perfil, un flyer o la ficha del catálogo. */
-  usoInicial?: Uso;
+  /** Para qué sale: un flyer o la ficha del catálogo. Lo elige el selector de arriba, fuera del editor. */
+  uso?: Uso;
   /** El producto que se eligió fuera del editor (la tira de Imágenes). Con esto, el editor no muestra su propia lista de productos. */
   productoElegido?: string;
-  titulo?: string;
   /** Nombre de la sección para lectores de pantalla (hay un editor en imágenes y otro en descargas). */
   etiqueta?: string;
 }) {
-  const [uso, setUso] = useState<Uso>(usoInicial);
-  const idDelUso = useId();
+  const [uso, setUso] = useState<Uso>(usoPedido);
   /** El logo que el dueño subió solo para sus diseños, en lugar del de su negocio. */
   const [logoPropio, setLogoPropio] = useState<string | null>(() => {
     try {
@@ -600,6 +598,10 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
     setUso(nuevo);
   }
 
+  // El selector de arriba cambia para qué sale: el editor arma el diseño de ese uso.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => elegirUso(usoPedido), [usoPedido]);
+
   async function subirLogo(e: ChangeEvent<HTMLInputElement>) {
     const archivo = e.target.files?.[0];
     e.target.value = '';
@@ -647,252 +649,224 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   eliminarConTecla.current = eliminarSeleccion;
 
   return (
-    <section ref={contenedor} aria-label={etiqueta} className="space-y-4 rounded-2xl bg-white p-4 text-stone-900 shadow-sm ring-1 ring-black/10 sm:p-6">
-      <div>
-        <h3 className="text-lg font-semibold">{titulo ?? 'Diseña un flyer'}</h3>
-        <p className="text-sm text-stone-600">
-          Tu producto con los colores, el logo, las fuentes y los datos de tu negocio. Toca cualquier parte para cambiarla{uso === 'flyer' ? ' o usa la varita para ver otros diseños' : ''}.
-        </p>
-      </div>
-
-      <div className="space-y-1.5">
-        <p className="text-sm font-semibold" id={idDelUso}>Para usar en</p>
-        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby={idDelUso}>
-          {USOS.map((u) => (
-            <button key={u} type="button" role="radio" aria-checked={uso === u} onClick={() => elegirUso(u)}
-              className={`rounded-xl px-2 py-2 text-left ring-1 transition ${uso === u ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-300 hover:bg-stone-100'}`}>
-              <span className="block text-sm font-semibold">{NOMBRE_DE_USO[u]}</span>
-              <span className={`block text-xs leading-snug ${uso === u ? 'text-stone-200' : 'text-stone-500'}`}>{DETALLE_DE_USO[u]}</span>
-            </button>
-          ))}
+    <section ref={contenedor} aria-label={etiqueta} className="grid grid-cols-1 gap-4 text-stone-900 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,20rem)]">
+      {/* La vista del diseño; en el celular, las herramientas quedan debajo. */}
+      <div className="min-w-0 space-y-3">
+        <BarraDeHistorial
+          nombre={producto.nombre}
+          puedeDeshacer={historial.length > 0}
+          puedeRehacer={futuro.length > 0}
+          alDeshacer={deshacer}
+          alRehacer={rehacer}
+          original={{ disponible: Boolean(diseno), alVolver: volverAlOriginal }}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          {uso === 'flyer' && <Boton tamano="sm" onClick={abrirVarita} icono={<span aria-hidden="true">✦</span>}>Varita: sugerir diseños</Boton>}
+          <Boton tamano="sm" variante="secundario" disabled={!diseno} onClick={() => {
+            const nuevo = agregarTexto(diseno!, datos);
+            aplicar(() => nuevo.diseno);
+            setSeleccion(nuevo.id);
+          }} icono={<span aria-hidden="true">T</span>}>Agregar texto</Boton>
         </div>
-      </div>
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-        {/* La vista del flyer, arriba en el celular. */}
-        <div className="space-y-3 lg:order-2">
-          <BarraDeHistorial
-            nombre={producto.nombre}
-            puedeDeshacer={historial.length > 0}
-            puedeRehacer={futuro.length > 0}
-            alDeshacer={deshacer}
-            alRehacer={rehacer}
-            original={{ disponible: Boolean(diseno), alVolver: volverAlOriginal }}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            {uso === 'flyer' && <Boton tamano="sm" onClick={abrirVarita} icono={<span aria-hidden="true">✦</span>}>Varita: sugerir diseños</Boton>}
-            <Boton tamano="sm" variante="secundario" disabled={!diseno} onClick={() => {
-              const nuevo = agregarTexto(diseno!, datos);
-              aplicar(() => nuevo.diseno);
-              setSeleccion(nuevo.id);
-            }} icono={<span aria-hidden="true">T</span>}>Agregar texto</Boton>
-          </div>
-          {sugerencias && uso === 'flyer' && (
-            <div className="space-y-2 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200" role="group" aria-label="Diseños que sugiere la varita">
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-sm">
-                  <span className="font-semibold">Tu producto es {NOMBRE_DE_FORMA[sugerencias.forma]}.</span>{' '}
-                  {sinFondo && recorteDisponible ? 'Estos diseños le quedan mejor:' : 'Estos diseños le quedan mejor. Si le quitas el fondo, la varita propone más.'}
-                </p>
-                <button type="button" aria-label="Cerrar sugerencias" onClick={() => setSugerencias(null)} className="rounded-md px-1.5 text-lg leading-none hover:bg-stone-200">×</button>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {sugerencias.lista.map((s) => (
-                  <MiniaturaDeSugerencia key={s.plantilla} sugerencia={s} recursos={recursos} alElegir={() => usarSugerencia(s)} />
-                ))}
-              </div>
+        {sugerencias && uso === 'flyer' && (
+          <div className="space-y-2 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200" role="group" aria-label="Diseños que sugiere la varita">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-sm">
+                <span className="font-semibold">Tu producto es {NOMBRE_DE_FORMA[sugerencias.forma]}.</span>{' '}
+                {sinFondo && recorteDisponible ? 'Estos diseños le quedan mejor:' : 'Estos diseños le quedan mejor. Si le quitas el fondo, la varita propone más.'}
+              </p>
+              <button type="button" aria-label="Cerrar sugerencias" onClick={() => setSugerencias(null)} className="rounded-md px-1.5 text-lg leading-none hover:bg-stone-200">×</button>
             </div>
-          )}
-          <div className="flex justify-center rounded-2xl bg-stone-100 p-3">
-            <div className="relative w-full select-none" style={{ maxWidth: formato === 'historia' ? 320 : formato === 'ficha' ? 420 : 480, aspectRatio: `${W} / ${H}` }}>
-              <canvas
-                ref={lienzo}
-                width={W}
-                height={H}
-                role="img"
-                aria-label={`${uso === 'flyer' ? 'Flyer' : uso === 'perfil' ? 'Imagen de perfil' : 'Ficha del catálogo'} de ${producto.nombre}. Toca una parte para elegirla.`}
-                className="h-full w-full cursor-pointer touch-none rounded-lg shadow-sm"
-                onPointerDown={tocar}
-                onPointerMove={arrastrar}
-                onPointerUp={soltar}
-                onPointerCancel={soltar}
-              />
-              {marcoSeleccion && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute outline outline-2 outline-offset-2 outline-sky-500"
-                  style={{ left: `${(marcoSeleccion.x / W) * 100}%`, top: `${(marcoSeleccion.y / H) * 100}%`, width: `${(marcoSeleccion.ancho / W) * 100}%`, height: `${(marcoSeleccion.alto / H) * 100}%` }}
-                >
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-label="Cambiar el tamaño"
-                    className="pointer-events-auto absolute -bottom-3 -right-3 h-6 w-6 cursor-nwse-resize touch-none rounded-full border-2 border-white bg-sky-500 shadow"
-                    onPointerDown={tomarEsquina}
-                    onPointerMove={arrastrar}
-                    onPointerUp={soltar}
-                    onPointerCancel={soltar}
-                  />
-                </div>
-              )}
-              {marcoSeleccion && capa && (
-                // La papelera flota sobre la capa elegida, o debajo si la capa está muy arriba.
+            <div className="grid grid-cols-3 gap-2">
+              {sugerencias.lista.map((s) => (
+                <MiniaturaDeSugerencia key={s.plantilla} sugerencia={s} recursos={recursos} alElegir={() => usarSugerencia(s)} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="flex justify-center rounded-2xl bg-stone-200/70 p-3 ring-1 ring-black/5 sm:p-6" style={{ backgroundImage: 'radial-gradient(rgba(0,0,0,0.07) 1px, transparent 1px)', backgroundSize: '14px 14px' }}>
+          <div className="relative w-full select-none" style={{ maxWidth: formato === 'historia' ? 320 : formato === 'ficha' ? 420 : 480, aspectRatio: `${W} / ${H}` }}>
+            <canvas
+              ref={lienzo}
+              width={W}
+              height={H}
+              role="img"
+              aria-label={`${uso === 'flyer' ? 'Flyer' : uso === 'perfil' ? 'Imagen de perfil' : 'Ficha del catálogo'} de ${producto.nombre}. Toca una parte para elegirla.`}
+              className="h-full w-full cursor-pointer touch-none rounded-lg shadow-sm"
+              onPointerDown={tocar}
+              onPointerMove={arrastrar}
+              onPointerUp={soltar}
+              onPointerCancel={soltar}
+            />
+            {marcoSeleccion && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute outline outline-2 outline-offset-2 outline-sky-500"
+                style={{ left: `${(marcoSeleccion.x / W) * 100}%`, top: `${(marcoSeleccion.y / H) * 100}%`, width: `${(marcoSeleccion.ancho / W) * 100}%`, height: `${(marcoSeleccion.alto / H) * 100}%` }}
+              >
                 <button
                   type="button"
-                  aria-label={`Eliminar ${capa.nombre}`}
-                  title="Eliminar (Suprimir)"
-                  aria-keyshortcuts="Delete Backspace"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={eliminarSeleccion}
-                  className="absolute z-10 inline-flex h-11 w-11 -translate-x-full items-center justify-center rounded-full bg-white text-red-700 shadow-md ring-1 ring-black/10 hover:bg-red-50 sm:h-9 sm:w-9"
-                  style={{
-                    left: `${((marcoSeleccion.x + marcoSeleccion.ancho) / W) * 100}%`,
-                    top: marcoSeleccion.y > H * 0.12
-                      ? `calc(${(marcoSeleccion.y / H) * 100}% - 3.25rem)`
-                      : `calc(${((marcoSeleccion.y + marcoSeleccion.alto) / H) * 100}% + 0.75rem)`,
-                  }}
-                >
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
-                  </svg>
-                </button>
-              )}
-              {!diseno && <p className="absolute inset-0 flex items-center justify-center text-sm text-stone-500">Armando tu flyer…</p>}
-            </div>
-          </div>
-          <Boton
-            className="w-full"
-            disabled={!diseno || ocupado !== null}
-            cargando={ocupado === clave}
-            onClick={() => {
-              if (!diseno) return;
-              alDescargar(producto, formato, () => exportarFlyer(diseno, recursos), uso);
-              const maqueta = alGuardarMaqueta && recetaDesdeDiseno(diseno);
-              if (maqueta) alGuardarMaqueta!(maqueta);
-            }}
-          >
-            {ocupado === clave ? 'Armando…' : `Descargar ${QUE_SE_DESCARGA[uso]} (${MEDIDA_DE_FLYER[formato].nombre.toLowerCase()}, JPG)`}
-          </Boton>
-        </div>
-
-        <div className="space-y-4 lg:order-1">
-          <div className={`grid gap-3 ${productoElegido === undefined ? 'sm:grid-cols-2' : ''}`}>
-            {productoElegido === undefined && (
-              <label className="etiqueta">Producto o servicio
-                <select className="campo" value={producto.id} onChange={(e) => setProductoId(e.target.value)}>
-                  {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
-                </select>
-              </label>
+                  tabIndex={-1}
+                  aria-label="Cambiar el tamaño"
+                  className="pointer-events-auto absolute -bottom-3 -right-3 h-6 w-6 cursor-nwse-resize touch-none rounded-full border-2 border-white bg-sky-500 shadow"
+                  onPointerDown={tomarEsquina}
+                  onPointerMove={arrastrar}
+                  onPointerUp={soltar}
+                  onPointerCancel={soltar}
+                />
+              </div>
             )}
-            <label className="etiqueta">Medida
-              <select className="campo" value={formato} onChange={(e) => aplicar((d) => cambiarFormato(d, e.target.value as FormatoDeFlyer))}>
-                {FORMATOS_DE_FLYER.map((f) => <option key={f} value={f}>{MEDIDA_DE_FLYER[f].nombre} ({MEDIDA_DE_FLYER[f].detalle})</option>)}
-              </select>
+            {marcoSeleccion && capa && (
+              // La papelera flota sobre la capa elegida, o debajo si la capa está muy arriba.
+              <button
+                type="button"
+                aria-label={`Eliminar ${capa.nombre}`}
+                title="Eliminar (Suprimir)"
+                aria-keyshortcuts="Delete Backspace"
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={eliminarSeleccion}
+                className="absolute z-10 inline-flex h-11 w-11 -translate-x-full items-center justify-center rounded-full bg-white text-red-700 shadow-md ring-1 ring-black/10 hover:bg-red-50 sm:h-9 sm:w-9"
+                style={{
+                  left: `${((marcoSeleccion.x + marcoSeleccion.ancho) / W) * 100}%`,
+                  top: marcoSeleccion.y > H * 0.12
+                    ? `calc(${(marcoSeleccion.y / H) * 100}% - 3.25rem)`
+                    : `calc(${((marcoSeleccion.y + marcoSeleccion.alto) / H) * 100}% + 0.75rem)`,
+                }}
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+                </svg>
+              </button>
+            )}
+            {!diseno && <p className="absolute inset-0 flex items-center justify-center text-sm text-stone-500">Armando tu flyer…</p>}
+          </div>
+        </div>
+        <Boton
+          className="w-full"
+          disabled={!diseno || ocupado !== null}
+          cargando={ocupado === clave}
+          onClick={() => {
+            if (!diseno) return;
+            alDescargar(producto, formato, () => exportarFlyer(diseno, recursos), uso);
+            const maqueta = alGuardarMaqueta && recetaDesdeDiseno(diseno);
+            if (maqueta) alGuardarMaqueta!(maqueta);
+          }}
+        >
+          {ocupado === clave ? 'Armando…' : `Descargar ${QUE_SE_DESCARGA[uso]} (${MEDIDA_DE_FLYER[formato].nombre.toLowerCase()}, JPG)`}
+        </Boton>
+        {aviso && (
+          <div role="status" className="flex items-start gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-950 ring-1 ring-emerald-200">
+            <p className="flex-1">{aviso}</p>
+            <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso(null)} className="rounded-md px-1.5 text-lg leading-none hover:bg-emerald-100">×</button>
+          </div>
+        )}
+        {error && <Aviso tono="error" role="alert">{error}</Aviso>}
+      </div>
+
+      {/* Las herramientas, como en el editor de la imagen: tarjetas que se pliegan. */}
+      <div className="min-w-0 space-y-2 rounded-2xl bg-white p-3 ring-1 ring-black/10 lg:self-start">
+        <p className="hidden px-1 text-xs font-semibold uppercase tracking-[0.18em] text-stone-500 lg:block">Herramientas</p>
+        {productoElegido === undefined && (
+          <label className="etiqueta">Producto o servicio
+            <select className="campo" value={producto.id} onChange={(e) => setProductoId(e.target.value)}>
+              {productos.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="etiqueta">Medida
+          <select className="campo" value={formato} onChange={(e) => aplicar((d) => cambiarFormato(d, e.target.value as FormatoDeFlyer))}>
+            {FORMATOS_DE_FLYER.map((f) => <option key={f} value={f}>{MEDIDA_DE_FLYER[f].nombre} ({MEDIDA_DE_FLYER[f].detalle})</option>)}
+          </select>
+        </label>
+
+        <ListaDeCapas
+          diseno={diseno}
+          seleccion={seleccion}
+          alElegir={setSeleccion}
+          alCambiar={(id, cambio) => aplicar((d) => cambiarCapa(d, id, cambio))}
+        />
+
+        {capa ? (
+          <PanelDeCapa
+            key={capa.id}
+            capa={capa}
+            marca={marca}
+            formato={formato}
+            logo={{ propio: Boolean(logoPropio), delNegocio: Boolean(negocio.logoUrl), alSubir: (e) => void subirLogo(e), alVolver: volverAlLogoDelNegocio }}
+            alCambiar={cambiar}
+            alEscalar={(factor) => aplicar((d) => escalarCapa(d, capa.id, factor))}
+            alMover={(dx, dy) => aplicar((d) => moverCapa(d, capa.id, dx, dy))}
+            alOrdenar={(dir) => aplicar((d) => reordenarCapa(d, capa.id, dir))}
+            alQuitar={() => { aplicar((d) => quitarCapa(d, capa.id)); setSeleccion(null); }}
+            alCerrar={() => setSeleccion(null)}
+          />
+        ) : (
+          <p className="px-1 text-xs text-stone-500">Toca una parte del diseño, o una capa, para cambiar su texto, tamaño, color, fuente o el logo.</p>
+        )}
+
+        <Tarjeta titulo="Imagen del producto" resumen={NOMBRE_DE_ORIGEN[origen]} abierta>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="De dónde sale la imagen">
+            {origenes.map((o) => (
+              <button key={o} type="button" role="radio" aria-checked={origen === o}
+                disabled={o === 'subida' && !subida}
+                onClick={() => elegirOrigen(o)}
+                className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ${origen === o ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-300 hover:bg-stone-100'} ${o === 'subida' && !subida ? 'hidden' : ''}`}>
+                {NOMBRE_DE_ORIGEN[o]}
+              </button>
+            ))}
+            <label className="cursor-pointer rounded-full bg-white px-3 py-1.5 text-sm font-medium ring-1 ring-stone-300 hover:bg-stone-100">
+              Subir otra imagen
+              <input type="file" accept="image/*" className="sr-only" onChange={subirImagen} />
             </label>
           </div>
-
-          <fieldset className="space-y-2 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
-            <legend className="sr-only">Imagen del producto</legend>
-            <p aria-hidden="true" className="text-sm font-semibold">Imagen del producto</p>
-            <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="De dónde sale la imagen">
-              {origenes.map((o) => (
-                <button key={o} type="button" role="radio" aria-checked={origen === o}
-                  disabled={o === 'subida' && !subida}
-                  onClick={() => elegirOrigen(o)}
-                  className={`rounded-full px-3 py-1.5 text-sm font-medium ring-1 ${origen === o ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-300 hover:bg-stone-100'} ${o === 'subida' && !subida ? 'hidden' : ''}`}>
-                  {NOMBRE_DE_ORIGEN[o]}
-                </button>
-              ))}
-              <label className="cursor-pointer rounded-full bg-white px-3 py-1.5 text-sm font-medium ring-1 ring-stone-300 hover:bg-stone-100">
-                Subir otra imagen
-                <input type="file" accept="image/*" className="sr-only" onChange={subirImagen} />
-              </label>
+          {origen === 'foto' && producto.ilustrativa && (
+            <p className="text-xs text-stone-500">Esta foto es de la marca que lo fabrica: el flyer dice “Imagen ilustrativa”.</p>
+          )}
+          {!base ? (
+            <p className="text-sm text-amber-800">Este producto no tiene foto. Sube una imagen para tu flyer.</p>
+          ) : quitando ? (
+            <div className="space-y-1">
+              <p className="text-sm" aria-live="polite">{quitando.texto}</p>
+              <BarraDeAvance valor={quitando.progreso} etiqueta={`Quitando el fondo de ${producto.nombre}`} />
             </div>
-            {origen === 'foto' && producto.ilustrativa && (
-              <p className="text-xs text-stone-500">Esta foto es de la marca que lo fabrica: el flyer dice “Imagen ilustrativa”.</p>
-            )}
-            {!base ? (
-              <p className="text-sm text-amber-800">Este producto no tiene foto. Sube una imagen para tu flyer.</p>
-            ) : quitando ? (
-              <div className="space-y-1">
-                <p className="text-sm" aria-live="polite">{quitando.texto}</p>
-                <BarraDeAvance valor={quitando.progreso} etiqueta={`Quitando el fondo de ${producto.nombre}`} />
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-2">
-                {recorteDisponible ? (
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={sinFondo} onChange={(e) => ponerSinFondo(e.target.checked)} />
-                    Sin el fondo de la foto
-                  </label>
-                ) : (
-                  <Boton tamano="sm" variante="secundario" onClick={() => void quitarFondo()} icono={<span aria-hidden="true">✂</span>}>Quitar fondo</Boton>
-                )}
-                <span className="text-xs text-stone-500">Se hace en tu navegador, sin costo.</span>
-              </div>
-            )}
-          </fieldset>
-
-          {<ReferenciasDeDiseno
-            familia={familia}
-            maquetas={maquetas}
-            internet={internet}
-            puedeBuscar={Boolean(alPedirInspiracion)}
-            alBuscar={() => void buscarEnInternet()}
-            formato={formato}
-            datos={datos}
-            conFondo={!(sinFondo && recorteDisponible)}
-            escena={origen === 'escena'}
-            recursos={recursos}
-            puedeSubir={Boolean(alLeerReferencia)}
-            leyendo={leyendo}
-            referenciaSubida={referenciaSubida}
-            alElegir={(receta, nombre) => usarReceta(receta, `Usaste ${nombre}, con tu marca y tus datos. Toca cualquier parte del diseño para cambiarla.`, false)}
-            alSubir={(e) => void subirReferencia(e)}
-          />}
-
-          <ListaDeCapas
-            diseno={diseno}
-            seleccion={seleccion}
-            alElegir={setSeleccion}
-            alCambiar={(id, cambio) => aplicar((d) => cambiarCapa(d, id, cambio))}
-          />
-
-          {capa ? (
-            <PanelDeCapa
-              key={capa.id}
-              capa={capa}
-              marca={marca}
-              formato={formato}
-              logo={{ propio: Boolean(logoPropio), delNegocio: Boolean(negocio.logoUrl), alSubir: (e) => void subirLogo(e), alVolver: volverAlLogoDelNegocio }}
-              alCambiar={cambiar}
-              alEscalar={(factor) => aplicar((d) => escalarCapa(d, capa.id, factor))}
-              alMover={(dx, dy) => aplicar((d) => moverCapa(d, capa.id, dx, dy))}
-              alOrdenar={(dir) => aplicar((d) => reordenarCapa(d, capa.id, dir))}
-              alQuitar={() => { aplicar((d) => quitarCapa(d, capa.id)); setSeleccion(null); }}
-              alCerrar={() => setSeleccion(null)}
-            />
           ) : (
-            <p className="rounded-xl bg-stone-50 p-3 text-sm text-stone-600 ring-1 ring-stone-200">
-              Toca una parte del diseño, o elígela en la lista de capas, para cambiar su texto, tamaño, color, fuente o el logo.
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {recorteDisponible ? (
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={sinFondo} onChange={(e) => ponerSinFondo(e.target.checked)} />
+                  Sin el fondo de la foto
+                </label>
+              ) : (
+                <Boton tamano="sm" variante="secundario" onClick={() => void quitarFondo()} icono={<span aria-hidden="true">✂</span>}>Quitar fondo</Boton>
+              )}
+              <span className="text-xs text-stone-500">Se hace en tu navegador, sin costo.</span>
+            </div>
           )}
+        </Tarjeta>
 
-          <div className="flex flex-wrap gap-2">
-            <Boton tamano="sm" variante="fantasma" onClick={refrescarDatos}>Poner otra vez los datos del negocio</Boton>
-          </div>
-          {!negocio.contacto.direccion && (
-            <p className="text-xs text-stone-500">¿Quieres tu dirección en el flyer? Agrégala en “Tus contactos en las piezas”.</p>
-          )}
-        </div>
+        <ReferenciasDeDiseno
+          familia={familia}
+          maquetas={maquetas}
+          internet={internet}
+          puedeBuscar={Boolean(alPedirInspiracion)}
+          alBuscar={() => void buscarEnInternet()}
+          formato={formato}
+          datos={datos}
+          conFondo={!(sinFondo && recorteDisponible)}
+          escena={origen === 'escena'}
+          recursos={recursos}
+          puedeSubir={Boolean(alLeerReferencia)}
+          leyendo={leyendo}
+          referenciaSubida={referenciaSubida}
+          alElegir={(receta, nombre) => usarReceta(receta, `Usaste ${nombre}, con tu marca y tus datos. Toca cualquier parte del diseño para cambiarla.`, false)}
+          alSubir={(e) => void subirReferencia(e)}
+        />
+
+        <Boton tamano="sm" variante="fantasma" onClick={refrescarDatos}>Poner otra vez los datos del negocio</Boton>
+        {!negocio.contacto.direccion && (
+          <p className="px-1 text-xs text-stone-500">¿Quieres tu dirección en el flyer? Agrégala en “Tus contactos en las piezas”.</p>
+        )}
       </div>
-      {aviso && (
-        <div role="status" className="flex items-start gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-950 ring-1 ring-emerald-200">
-          <p className="flex-1">{aviso}</p>
-          <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso(null)} className="rounded-md px-1.5 text-lg leading-none hover:bg-emerald-100">×</button>
-        </div>
-      )}
-      {error && <Aviso tono="error" role="alert">{error}</Aviso>}
     </section>
   );
 }
@@ -970,12 +944,13 @@ function ReferenciasDeDiseno({ familia, formato, datos, conFondo, escena, recurs
     vista: vista(x.receta, `Puesto ${x.posicion} en internet`, `Estructura de un flyer de ${x.dominio}.`),
   })), [internet.inspiraciones, vista]);
   const grilla = (lista: { id: string; receta: Receta; alUsar: string; vista: ReturnType<typeof vista> }[], etiqueta: string) => (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label={etiqueta}>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2" role="group" aria-label={etiqueta}>
       {lista.map((x) => <MiniaturaDeSugerencia key={x.id} sugerencia={x.vista} recursos={recursos} alElegir={() => alElegir(x.receta, x.alUsar)} />)}
     </div>
   );
   return (
-    <fieldset className="space-y-4 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
+    <Tarjeta titulo="Referencias de diseño" resumen="sugerencias para tu rubro" abierta={Boolean(referenciaSubida) || leyendo}>
+    <fieldset className="min-w-0 space-y-4">
       <legend className="sr-only">Referencias de diseño</legend>
       <div>
         <p className="text-sm font-semibold">Sugerencias para {NOMBRE_DE_FAMILIA[familia]}</p>
@@ -1044,6 +1019,7 @@ function ReferenciasDeDiseno({ familia, formato, datos, conFondo, escena, recurs
         </details>
       )}
     </fieldset>
+    </Tarjeta>
   );
 }
 
@@ -1092,9 +1068,8 @@ function ListaDeCapas({ diseno, seleccion, alElegir, alCambiar }: {
   // De arriba hacia abajo, como se ven: la última capa pintada va primero.
   const capas = [...diseno.capas].reverse();
   return (
-    <details className="rounded-xl ring-1 ring-stone-200" open>
-      <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">Capas ({capas.length})</summary>
-      <ul className="max-h-56 space-y-0.5 overflow-y-auto px-2 pb-2" aria-label="Capas del flyer">
+    <Tarjeta titulo="Capas" resumen={String(capas.length)} abierta>
+      <ul className="-mx-1.5 max-h-56 space-y-0.5 overflow-y-auto" aria-label="Capas del flyer">
         {capas.map((c) => (
           <li key={c.id} className={`flex items-center gap-2 rounded-lg px-1.5 py-1 ${c.id === seleccion ? 'bg-sky-50 ring-1 ring-sky-300' : ''}`}>
             <span aria-hidden="true" className="w-5 text-center text-stone-500">{ICONO_DE_CAPA[c.tipo]}</span>
@@ -1109,6 +1084,22 @@ function ListaDeCapas({ diseno, seleccion, alElegir, alCambiar }: {
           </li>
         ))}
       </ul>
+    </Tarjeta>
+  );
+}
+
+/** Una tarjeta del panel de herramientas que se pliega, para que el panel no se haga largo. */
+export function Tarjeta({ titulo, resumen, abierta = false, children }: { titulo: string; resumen?: string; abierta?: boolean; children: ReactNode }) {
+  return (
+    <details className="group min-w-0 rounded-xl bg-stone-50 ring-1 ring-stone-200" open={abierta}>
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 truncate">
+          {titulo}
+          {resumen && <span className="font-normal text-stone-500"> · {resumen}</span>}
+        </span>
+        <span aria-hidden="true" className="text-lg leading-none text-stone-500 transition group-open:rotate-180">⌄</span>
+      </summary>
+      <div className="space-y-2 px-3 pb-3">{children}</div>
     </details>
   );
 }

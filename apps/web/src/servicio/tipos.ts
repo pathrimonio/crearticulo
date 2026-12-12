@@ -1,6 +1,8 @@
 import type { Acceso } from './acceso.ts';
+import type { RespuestaDelJefe } from './jefe.ts';
+import type { CambioEntendido, ContextoDelCambio, EncargoEntendido } from '@crearticulo/agents';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, FormatoDeEscena, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, ResultadoDeBusquedaDeFotos, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, EstiloCreativo, FormatoDeEscena, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, ResultadoDeBusquedaDeFotos, ResultadoDeFotosParaNuevo, FotoParaNuevo, TipoDeExportacion } from '@crearticulo/agents';
 
 /** La estructura de un flyer, sin la descripción del modelo. */
 export type MaquetaDeFlyer = InspiracionWeb['receta'];
@@ -18,6 +20,18 @@ export interface ProductoGuardado {
   foto_ilustrativa?: boolean;
   /** Un aviso corto que el dueño pone en la tarjeta del catálogo, como "Nuevo" u "Oferta". */
   insignia?: string | null;
+  /** Las otras fotos de internet que eligió al agregarlo: se ven en su ficha. La principal es foto_url. */
+  galeria?: FotoDeGaleria[];
+}
+
+/** Una foto de la galería de un producto, con el crédito de dónde salió. */
+export interface FotoDeGaleria {
+  url: string;
+  dominio: string | null;
+  pagina_url: string | null;
+  fuente: 'tavily' | 'serper' | 'pixabay' | 'openverse' | null;
+  licencia: string | null;
+  autor: string | null;
 }
 
 /** Un producto o servicio que el dueño registra desde el catálogo. */
@@ -30,6 +44,19 @@ export interface ProductoNuevo {
   /** La sección del catálogo donde va; sin ella, queda en "Sin sección". */
   categoria_id?: string | null;
   foto?: File | null;
+  /** La foto de internet que eligió en el formulario (si no subió la suya). */
+  foto_encontrada?: FotoParaNuevo | null;
+  /** Las otras fotos de internet que eligió: van a la galería de su ficha. */
+  fotos_extra?: FotoParaNuevo[];
+  /** No subió ni eligió una: la foto se crea con IA con el nombre y la descripción. */
+  foto_con_ia?: boolean;
+}
+
+/** Lo que se busca para encontrar la foto de un producto que todavía no está guardado. */
+export interface BusquedaDeFotoNueva {
+  nombre: string;
+  notas?: string;
+  consulta?: string;
 }
 
 /** Lo que el dueño cambia en la etiqueta de un producto en el catálogo (el nombre va por la ficha). */
@@ -64,6 +91,17 @@ export interface CategoriaGuardada {
   nombre: string;
   orden: number;
   padre_id: string | null;
+}
+
+/** Lo más largo que puede ser el nombre de una sección del catálogo. */
+export const LARGO_DE_SECCION = 60;
+
+/** El nombre de una sección nueva, sin espacios de más. Avisa si está vacío o es muy largo. */
+export function nombreDeSeccion(nombre: string): string {
+  const limpio = nombre.trim().replace(/\s+/g, ' ');
+  if (!limpio) throw new Error('Escribe el nombre de la sección nueva.');
+  if (limpio.length > LARGO_DE_SECCION) throw new Error(`El nombre de la sección admite hasta ${LARGO_DE_SECCION} caracteres.`);
+  return limpio;
 }
 
 /** HU06 y N1: secciones, la ficha vigente de cada producto y sus tags. */
@@ -180,7 +218,8 @@ export interface Servicio extends Acceso {
    * hay, y lo manda por el mismo camino que los demás: el Redactor escribe su
    * ficha y el Diseñador prepara su imagen. Devuelve el producto guardado.
    */
-  agregarProducto(negocioId: string, nuevo: ProductoNuevo): Promise<ProductoGuardado>;
+  /** aviso: el producto quedó guardado pero algo de su foto no salió (se arregla desde Imágenes). */
+  agregarProducto(negocioId: string, nuevo: ProductoNuevo): Promise<ProductoGuardado & { aviso?: string }>;
   /** El orden de los productos en el catálogo, en las descargas y en el PDF: todos los ids, en el orden nuevo. */
   ordenarProductos(negocioId: string, productoIds: string[]): Promise<void>;
   /** Cambia el precio y la insignia de un producto. */
@@ -197,6 +236,8 @@ export interface Servicio extends Acceso {
   editarFicha(negocioId: string, productoId: string, ficha: FichaContenido): Promise<void>;
   /** HU06: el dueño cambia un producto de sección. */
   moverProducto(negocioId: string, productoId: string, categoriaId: string): Promise<void>;
+  /** Crea una sección nueva del catálogo (o devuelve la que ya tiene ese nombre), para mover ahí un producto. */
+  crearSeccion(negocioId: string, nombre: string): Promise<CategoriaGuardada>;
   /** US-CRE-21: usar o descartar una foto que encontró el Buscador. Usarla la copia a las fotos del negocio. */
   decidirImagenEncontrada(negocioId: string, imagenId: string, decision: DecisionDeImagenEncontrada): Promise<void>;
   /** El dueño da por revisadas las fichas y sigue la etapa de imágenes. */
@@ -218,7 +259,7 @@ export interface Servicio extends Acceso {
   /** Genera una escena con IA del producto (se cobra; tope de 3 por producto). */
   /** Genera una imagen con el nivel elegido en ese momento; ese nivel queda como el último usado. */
   /** formato: dónde se va a usar (catálogo, post, post vertical o historia); elige la proporción y el estilo. Sin dato, el catálogo. */
-  generarEscena(negocioId: string, productoId: string, idea?: string, nivel?: NivelDeDetalle, formato?: FormatoDeEscena): Promise<void>;
+  generarEscena(negocioId: string, productoId: string, idea?: string, nivel?: NivelDeDetalle, formato?: FormatoDeEscena, estiloCreativo?: EstiloCreativo): Promise<void>;
   /**
    * Lee el estilo de un flyer de referencia (Gemini con la clave gratuita) y
    * devuelve su receta: plantilla, fondo, posiciones, adornos y letras. La
@@ -247,6 +288,10 @@ export interface Servicio extends Acceso {
   usarFotoEncontrada(negocioId: string, imagenId: string): Promise<ResultadoDeFoto>;
   /** Sube una foto del dueño para un producto que no tenía y la usa para la imagen de catálogo. */
   subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
+  /** Al agregar un producto: fotos de internet con su nombre y descripción, para elegir una antes de guardarlo. */
+  buscarFotosParaNuevo(negocioId: string, busqueda: BusquedaDeFotoNueva): Promise<ResultadoDeFotosParaNuevo>;
+  /** Catalia: el dueño eligió en la conversación una foto de internet para un producto recién creado (antes de sus fichas). */
+  elegirFotoDeInternet(negocioId: string, productoId: string, foto: FotoParaNuevo): Promise<void>;
   /** Usa como foto del producto una imagen que creó con IA (para un producto sin foto). */
   usarEscenaComoFoto(negocioId: string, escenaId: string): Promise<ResultadoDeFoto>;
   /** US-CRE-22: las notas que el dueño les puso a sus piezas por plataforma. */
@@ -255,4 +300,8 @@ export interface Servicio extends Acceso {
   calificarPieza(negocioId: string, calificacion: CalificacionDePieza): Promise<void>;
   /** US-CRE-22: los promedios de otros negocios de su rubro (solo con 3 negocios o más). */
   estructurasDelRubro(negocioId: string): Promise<EstructuraDelRubro[]>;
+  /** El Jefe de equipo entiende la instrucción inicial (y mira las fotos) para armar el alta. Nunca falla: sin modelo, usa sus reglas. */
+  entenderEncargo(texto: string, fotos: File[]): Promise<RespuestaDelJefe<EncargoEntendido>>;
+  /** El Jefe de equipo reparte un pedido de cambio en acciones para el agente que toca. Nunca falla: sin modelo, usa sus reglas. */
+  entenderCambio(negocioId: string, texto: string, contexto: ContextoDelCambio): Promise<RespuestaDelJefe<CambioEntendido>>;
 }

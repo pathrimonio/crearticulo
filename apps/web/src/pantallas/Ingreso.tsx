@@ -228,22 +228,25 @@ export function NuevaContrasena({ servicio, alTerminar }: { servicio: Servicio; 
 
 /** Lo que se gana con Crearticulo, a la vista mientras se entra. */
 const BENEFICIOS = [
-  { titulo: 'Tu marca, lista para aprobar', texto: 'Colores, tipografías y tono pensados para tu rubro. La ajustas a mano si algo no te gusta.' },
-  { titulo: 'Fichas que venden', texto: 'Cada producto con su descripción, su precio y lo que lo hace especial.' },
-  { titulo: 'Todo listo para compartir', texto: 'Catálogo en PDF, imágenes para redes con tu WhatsApp y un plan de dos semanas de publicaciones.' },
+  { titulo: 'Lo cuentas en una frase', texto: 'Cómo se llama tu negocio, qué vendes y a qué precio, como se lo contarías a un amigo. Si tienes fotos, súbelas.' },
+  { titulo: 'Tu equipo de IA trabaja solo', texto: 'Cinco ayudantes se pasan el trabajo: tu marca, el orden, las fichas, las imágenes y el catálogo. Tú solo eliges fotos y colores.' },
+  { titulo: 'Listo para tu primer cliente', texto: 'Catálogo en PDF con tu WhatsApp, imágenes para tus redes y un plan de publicaciones.' },
 ];
 
 /** Lo que hace Crearticulo, dicho en una línea: lo que tú das y lo que recibes. */
-const PROMESA = 'Tú subes las fotos de tus productos. Crearticulo arma tu marca, escribe tus fichas y te entrega el catálogo listo para compartir.';
+const PROMESA = 'Cuéntale a Catalia qué vendes. Su equipo arma tu marca, escribe tus fichas, prepara tus imágenes y te entrega el catálogo listo para mandar.';
+
+/** El titular, igual en escritorio y en el celular. */
+const TITULAR = 'Escribe qué vendes y recibe tu catálogo terminado.';
 
 function Marco({ children }: { children: ReactNode }) {
   return (
     <div className="grid min-h-screen lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-      <aside className="puntos relative hidden overflow-hidden bg-stone-950 p-12 text-white lg:flex lg:flex-col lg:justify-between">
+      <aside className="puntos relative hidden overflow-hidden bg-stone-950 p-12 text-white lg:flex lg:flex-col lg:justify-between lg:gap-12">
         <MarcaCrearticulo claro />
         <div className="relative space-y-8">
           <div className="max-w-md space-y-4">
-            <p className="font-display text-4xl font-semibold leading-[1.08] tracking-tight xl:text-[3.4rem]">De tus fotos a tu catálogo, con marca propia.</p>
+            <p className="font-display text-4xl font-semibold leading-[1.08] tracking-tight xl:text-[3.4rem]">{TITULAR}</p>
             <p className="text-pretty text-base leading-relaxed text-stone-300">{PROMESA}</p>
           </div>
           <ul className="max-w-md space-y-4">
@@ -264,7 +267,7 @@ function Marco({ children }: { children: ReactNode }) {
         <div className="mx-auto w-full max-w-sm space-y-6">
           <div className="space-y-2 lg:hidden">
             <MarcaCrearticulo />
-            <p className="font-display text-2xl font-semibold leading-tight tracking-tight">De tus fotos a tu catálogo, con marca propia.</p>
+            <p className="font-display text-2xl font-semibold leading-tight tracking-tight">{TITULAR}</p>
             <p className="text-pretty text-sm leading-relaxed text-stone-600">{PROMESA}</p>
           </div>
           <h1 className="sr-only">Crearticulo</h1>
@@ -281,7 +284,7 @@ function Marco({ children }: { children: ReactNode }) {
 /** Una vista decorativa de lo que se obtiene: dos fichas de catálogo de ejemplo. */
 function MuestraDeCatalogo() {
   return (
-    <div aria-hidden="true" className="relative flex gap-4">
+    <div aria-hidden="true" className="relative flex gap-4 pb-4 [@media(max-height:880px)]:hidden">
       {[
         { nombre: 'Torta de fudge', precio: 'S/ 75.00', fondo: '#7C2D12', claro: '#FED7AA' },
         { nombre: 'Pie de manzana', precio: 'S/ 48.00', fondo: '#14532D', claro: '#BBF7D0' },

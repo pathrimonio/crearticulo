@@ -32,7 +32,7 @@ export function Costos({ servicio, negocioId, pasosListos }: { servicio: Servici
     <section aria-label="Costos" className="space-y-4 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-black/10 sm:p-6">
       <header>
         <h2 className="text-lg font-semibold">Lo que va costando tu catálogo</h2>
-        <p className="text-sm text-stone-600">Cada vez que un agente usa Gemini o busca con Tavily, anotamos lo que costó.</p>
+        <p className="text-sm text-stone-600">Cada vez que un agente usa Gemini o busca en internet, anotamos lo que costó. Las búsquedas gratis quedan en 0.</p>
       </header>
 
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}

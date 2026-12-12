@@ -455,6 +455,250 @@ export async function buscarEnTavily(
 }
 
 // ---------------------------------------------------------------------------
+// Serper: imágenes de Google
+// ---------------------------------------------------------------------------
+
+/**
+ * Serper (serper.dev) devuelve las imágenes de Google con la página de donde
+ * salen. Se usa además de Tavily para la foto de un producto nuevo; regala
+ * créditos al registrarse, así que se anota con costo 0.
+ */
+export const URL_SERPER_IMAGENES = 'https://google.serper.dev/images';
+export const ESPERA_DE_SERPER_MS = 15_000;
+export const IMAGENES_DE_SERPER = 10;
+
+const RespuestaSerper = z.object({
+  images: z.array(z.object({
+    title: z.string().optional(),
+    imageUrl: z.string(),
+    link: z.string().optional(),
+    domain: z.string().optional(),
+  }).passthrough()).optional().default([]),
+  credits: z.number().optional(),
+}).passthrough();
+
+export interface ResultadoDeSerper {
+  imagenes: ImagenDeBusqueda[];
+  /** Los créditos que usó el pedido (1 si Serper no lo dice). */
+  creditos: number;
+}
+
+/** Lee la respuesta de Serper: solo fotos públicas en https, cada una con su página. */
+export function leerRespuestaSerper(json: unknown): ResultadoDeSerper {
+  const lectura = RespuestaSerper.safeParse(json);
+  if (!lectura.success) return { imagenes: [], creditos: 1 };
+  const imagenes: ImagenDeBusqueda[] = [];
+  for (const imagen of lectura.data.images) {
+    const url = imagen.imageUrl;
+    if (!esUrlPublica(url) || !pareceFotoDeProducto(url)) continue;
+    const pagina = imagen.link && esUrlPublica(imagen.link) ? imagen.link : url;
+    imagenes.push({
+      imagen_url: url,
+      pagina_url: pagina,
+      pagina_titulo: (imagen.title ?? '').slice(0, 200),
+      dominio: dominioDe(pagina),
+    });
+  }
+  return { imagenes, creditos: lectura.data.credits ?? 1 };
+}
+
+export async function buscarEnSerper(
+  consulta: string,
+  opciones: { clave: string; fetch?: typeof fetch; esperaMs?: number },
+): Promise<ResultadoDeSerper> {
+  const pedir = opciones.fetch ?? fetch;
+  let respuesta: Response;
+  try {
+    respuesta = await pedir(URL_SERPER_IMAGENES, {
+      method: 'POST',
+      signal: AbortSignal.timeout(opciones.esperaMs ?? ESPERA_DE_SERPER_MS),
+      headers: { 'x-api-key': opciones.clave, 'content-type': 'application/json' },
+      body: JSON.stringify({ q: consulta, gl: 'pe', hl: 'es', num: IMAGENES_DE_SERPER }),
+    });
+  } catch (e) {
+    const nombre = (e as Error)?.name;
+    if (nombre === 'TimeoutError' || nombre === 'AbortError') throw new Error('Serper tardó demasiado en responder');
+    throw e;
+  }
+  if (!respuesta.ok) {
+    const motivo = respuesta.status === 401 || respuesta.status === 403
+      ? 'la clave de Serper no es válida o se acabaron sus créditos'
+      : respuesta.status === 429
+        ? 'Serper recibió demasiados pedidos seguidos'
+        : `Serper respondió ${respuesta.status}`;
+    throw new Error(motivo);
+  }
+  return leerRespuestaSerper(await respuesta.json());
+}
+
+// ---------------------------------------------------------------------------
+// Fotos libres: Pixabay (con clave gratis) y Openverse (sin clave)
+// ---------------------------------------------------------------------------
+
+/** Una foto de un banco de fotos libres: trae su licencia y su autor. */
+export interface ImagenLibre extends ImagenDeBusqueda {
+  licencia: string;
+  autor: string;
+  /** La versión grande para guardar en el bucket (la de imagen_url es la de la vista previa). */
+  descarga_url?: string;
+}
+
+/**
+ * Pixabay pide guardar sus respuestas 24 horas y no enlazar sus fotos de
+ * forma permanente: la vista previa se muestra mientras se elige y la elegida
+ * se copia al bucket.
+ */
+export const URL_PIXABAY = 'https://pixabay.com/api/';
+export const ESPERA_DE_FOTOS_LIBRES_MS = 12_000;
+export const CACHE_DE_PIXABAY_HORAS = 24;
+export const LICENCIA_DE_PIXABAY = 'Licencia de Pixabay';
+
+const RespuestaPixabay = z.object({
+  hits: z.array(z.object({
+    pageURL: z.string(),
+    webformatURL: z.string(),
+    largeImageURL: z.string().optional(),
+    tags: z.string().optional(),
+    user: z.string().optional(),
+  }).passthrough()).optional().default([]),
+}).passthrough();
+
+export function leerRespuestaPixabay(json: unknown): ImagenLibre[] {
+  const lectura = RespuestaPixabay.safeParse(json);
+  if (!lectura.success) return [];
+  const imagenes: ImagenLibre[] = [];
+  for (const h of lectura.data.hits) {
+    if (!esUrlPublica(h.webformatURL) || !esUrlPublica(h.pageURL)) continue;
+    imagenes.push({
+      imagen_url: h.webformatURL,
+      descarga_url: h.largeImageURL && esUrlPublica(h.largeImageURL) ? h.largeImageURL : undefined,
+      pagina_url: h.pageURL,
+      pagina_titulo: (h.tags ?? '').slice(0, 200),
+      dominio: dominioDe(h.pageURL),
+      licencia: LICENCIA_DE_PIXABAY,
+      autor: (h.user ?? '').slice(0, 120),
+    });
+  }
+  return imagenes;
+}
+
+/** La consulta tal como se guarda en la caché de Pixabay: en minúsculas y sin espacios de más. */
+export function consultaParaCache(consulta: string): string {
+  return consulta.trim().replace(/\s+/g, ' ').toLowerCase().slice(0, 100);
+}
+
+export async function buscarEnPixabay(
+  consulta: string,
+  opciones: { clave: string; fetch?: typeof fetch; esperaMs?: number },
+): Promise<ImagenLibre[]> {
+  const pedir = opciones.fetch ?? fetch;
+  const url = new URL(URL_PIXABAY);
+  url.searchParams.set('key', opciones.clave);
+  url.searchParams.set('q', consultaParaCache(consulta));
+  url.searchParams.set('lang', 'es');
+  url.searchParams.set('image_type', 'photo');
+  url.searchParams.set('safesearch', 'true');
+  url.searchParams.set('per_page', '10');
+  let respuesta: Response;
+  try {
+    respuesta = await pedir(url.toString(), { signal: AbortSignal.timeout(opciones.esperaMs ?? ESPERA_DE_FOTOS_LIBRES_MS) });
+  } catch (e) {
+    const nombre = (e as Error)?.name;
+    if (nombre === 'TimeoutError' || nombre === 'AbortError') throw new Error('Pixabay tardó demasiado en responder');
+    throw e;
+  }
+  if (!respuesta.ok) {
+    throw new Error(respuesta.status === 400 || respuesta.status === 401
+      ? 'la clave de Pixabay no es válida'
+      : respuesta.status === 429 ? 'Pixabay recibió demasiados pedidos seguidos' : `Pixabay respondió ${respuesta.status}`);
+  }
+  return leerRespuestaPixabay(await respuesta.json());
+}
+
+/** Openverse no pide clave; se le pide solo lo que se puede usar para vender y retocar. */
+export const URL_OPENVERSE = 'https://api.openverse.org/v1/images/';
+
+const RespuestaOpenverse = z.object({
+  results: z.array(z.object({
+    url: z.string(),
+    foreign_landing_url: z.string().nullish(),
+    title: z.string().nullish(),
+    creator: z.string().nullish(),
+    license: z.string(),
+    license_version: z.string().nullish(),
+  }).passthrough()).optional().default([]),
+}).passthrough();
+
+/** "by" y "4.0" → "CC BY 4.0"; "cc0" → "CC0, dominio público". */
+export function nombreDeLicencia(licencia: string, version?: string | null): string {
+  const codigo = licencia.trim().toLowerCase();
+  if (codigo === 'cc0') return 'CC0, dominio público';
+  if (codigo === 'pdm') return 'Dominio público';
+  return `CC ${codigo.toUpperCase()}${version ? ` ${version}` : ''}`.slice(0, 120);
+}
+
+export function leerRespuestaOpenverse(json: unknown): ImagenLibre[] {
+  const lectura = RespuestaOpenverse.safeParse(json);
+  if (!lectura.success) return [];
+  const imagenes: ImagenLibre[] = [];
+  for (const r of lectura.data.results) {
+    if (!esUrlPublica(r.url) || !pareceFotoDeProducto(r.url)) continue;
+    const pagina = r.foreign_landing_url && esUrlPublica(r.foreign_landing_url) ? r.foreign_landing_url : r.url;
+    imagenes.push({
+      imagen_url: r.url,
+      pagina_url: pagina,
+      pagina_titulo: (r.title ?? '').slice(0, 200),
+      dominio: dominioDe(pagina),
+      licencia: nombreDeLicencia(r.license, r.license_version),
+      autor: (r.creator ?? '').slice(0, 120),
+    });
+  }
+  return imagenes;
+}
+
+export async function buscarEnOpenverse(
+  consulta: string,
+  opciones: { fetch?: typeof fetch; esperaMs?: number } = {},
+): Promise<ImagenLibre[]> {
+  const pedir = opciones.fetch ?? fetch;
+  const url = new URL(URL_OPENVERSE);
+  url.searchParams.set('q', consulta.slice(0, 200));
+  url.searchParams.set('page_size', '10');
+  url.searchParams.set('license_type', 'commercial,modification');
+  url.searchParams.set('mature', 'false');
+  let respuesta: Response;
+  try {
+    respuesta = await pedir(url.toString(), {
+      signal: AbortSignal.timeout(opciones.esperaMs ?? ESPERA_DE_FOTOS_LIBRES_MS),
+      headers: { 'user-agent': AGENTE_DE_USUARIO, accept: 'application/json' },
+    });
+  } catch (e) {
+    const nombre = (e as Error)?.name;
+    if (nombre === 'TimeoutError' || nombre === 'AbortError') throw new Error('Openverse tardó demasiado en responder');
+    throw e;
+  }
+  if (!respuesta.ok) {
+    throw new Error(respuesta.status === 429 ? 'Openverse recibió demasiados pedidos seguidos' : `Openverse respondió ${respuesta.status}`);
+  }
+  return leerRespuestaOpenverse(await respuesta.json());
+}
+
+/** Junta listas de fotos sin repetir la misma imagen; se queda con la primera que aparece. */
+export function combinarImagenes<T extends ImagenDeBusqueda>(...listas: T[][]): T[] {
+  const vistas = new Set<string>();
+  const juntas: T[] = [];
+  for (const lista of listas) {
+    for (const imagen of lista) {
+      const clave = imagen.imagen_url.trim();
+      if (vistas.has(clave)) continue;
+      vistas.add(clave);
+      juntas.push(imagen);
+    }
+  }
+  return juntas;
+}
+
+// ---------------------------------------------------------------------------
 // Elegir la página y las fotos
 // ---------------------------------------------------------------------------
 

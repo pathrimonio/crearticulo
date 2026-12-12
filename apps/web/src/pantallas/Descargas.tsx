@@ -1,5 +1,5 @@
 import { Aviso, BarraDeAvance, Boton, clasesDeBoton } from '../componentes/ui.tsx';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { strToU8, zipSync } from 'fflate';
 import {
   composicionOriginal,
@@ -17,7 +17,6 @@ import {
   hojaDelPlan,
   hojasDelCatalogo,
   nombreDeArchivo,
-  porPaginaDe,
   revisarCatalogo,
   todosLosProductos,
   type CatalogoExportable,
@@ -28,11 +27,16 @@ import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
 import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/formatos.ts';
 import type { EtiquetaDeProducto, NegocioGuardado, ProductoGuardado, ProductoNuevo, Servicio, Situacion } from '../servicio/tipos.ts';
 import { Entrega } from './Entrega.tsx';
+import { WhatsappParaLaEntrega } from '../componentes/WhatsappParaLaEntrega.tsx';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
 import { ExportarParaRedes } from './ExportarParaRedes.tsx';
+import { TextosParaRedes } from './TextosParaRedes.tsx';
 import { PlanDeDifusion } from './PlanDeDifusion.tsx';
 import { RevisionDelCatalogo } from './Revision.tsx';
-import { guardarEntregas, leerEntregas, type EleccionDeEntregas, type Entregable } from '../preferencias.ts';
+import { coloresDeMarca } from '../componentes/MiniaturaDeDiseno.tsx';
+import { EVENTO_VER_CATALOGO, VistaDelCatalogo, type PedidoDeVista } from '../componentes/VistaDelCatalogo.tsx';
+import { type Entregable } from '../preferencias.ts';
+import { useEntregas } from '../useEntregas.ts';
 
 const LADO_EN_PDF = 720;
 
@@ -42,28 +46,6 @@ const IMAGENES: { entregable: Entregable; formato: FormatoDePieza }[] = [
   { entregable: 'historias', formato: 'historia' },
   { entregable: 'fichas', formato: 'ficha' },
 ];
-const EVENTO_ENTREGAS = 'crearticulo:entregas';
-
-/**
- * FIA-9: lo que el dueño eligió recibir. Las dos vistas de descargas están en
- * la misma página; al cambiarlo en una, la otra se entera.
- */
-function useEntregas(negocioId: string): [EleccionDeEntregas, (e: EleccionDeEntregas) => void] {
-  const [eleccion, setEleccion] = useState<EleccionDeEntregas>(() => leerEntregas(negocioId));
-  useEffect(() => {
-    setEleccion(leerEntregas(negocioId));
-    const alCambiar = () => setEleccion(leerEntregas(negocioId));
-    window.addEventListener(EVENTO_ENTREGAS, alCambiar);
-    return () => window.removeEventListener(EVENTO_ENTREGAS, alCambiar);
-  }, [negocioId]);
-  const cambiar = (nueva: EleccionDeEntregas) => {
-    guardarEntregas(negocioId, nueva);
-    setEleccion(leerEntregas(negocioId));
-    window.dispatchEvent(new Event(EVENTO_ENTREGAS));
-  };
-  return [eleccion, cambiar];
-}
-
 const MIME: Record<TipoDeExportacion, string> = {
   pdf: 'application/pdf',
   jpg: 'image/jpeg',
@@ -114,6 +96,34 @@ function PieDePublicacion({ titulo, texto }: { titulo: string; texto: string }) 
  * ya aprobó; cada descarga queda registrada con la versión de su marca. Los
  * pies de publicación se pueden copiar uno por uno.
  */
+/** Íconos propios de cada descarga, con un mismo trazo: hoja con portada, imágenes y tabla. */
+function IconoDeFormato({ clave }: { clave: 'pdf' | 'zip' | 'xlsx' }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+      {clave === 'pdf' && (
+        <>
+          <path d="M6 3h8l4 4v14H6z" />
+          <path d="M14 3v4h4" />
+          <path d="M9 12h6M9 16h4" />
+        </>
+      )}
+      {clave === 'zip' && (
+        <>
+          <rect x="3" y="5" width="14" height="12" rx="2" />
+          <path d="M7 21h12a2 2 0 0 0 2-2V9" />
+          <path d="M3 14l4-4 4 4 2-2 4 4" />
+        </>
+      )}
+      {clave === 'xlsx' && (
+        <>
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <path d="M4 10h16M4 15h16M10 4v16" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default function Descargas({ servicio, negocio, situacion, alGuardarRedes, vista = 'completa', alAgregarProducto, alEditarEtiqueta }: {
   servicio: Servicio;
   negocio: NegocioGuardado;
@@ -122,7 +132,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   alGuardarRedes: (redes: RedesSociales) => Promise<void>;
   /** entrega: lo esencial en tres botones y lo de esta semana; completa: todas las descargas. */
   vista?: 'entrega' | 'completa';
-  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<void>;
+  alAgregarProducto?: (nuevo: ProductoNuevo) => Promise<string | void>;
   alEditarEtiqueta?: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
 }) {
   const { ejecucion, catalogo, piezas, pies } = situacion;
@@ -131,6 +141,17 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [entregas, cambiarEntregas] = useEntregas(negocio.id);
+  // "Visualizar catálogo": se abre desde su botón o desde la conversación con Catalia.
+  const [vistaDelPdf, setVistaDelPdf] = useState<PedidoDeVista | null>(null);
+  const sinFotoDelPdf = useRef(0);
+  useEffect(() => {
+    if (vista !== 'entrega') return;
+    const abrir = (e: Event) => setVistaDelPdf((e as CustomEvent<PedidoDeVista>).detail ?? { empezar: 'diseno' });
+    window.addEventListener(EVENTO_VER_CATALOGO, abrir);
+    return () => window.removeEventListener(EVENTO_VER_CATALOGO, abrir);
+  }, [vista]);
+  // Se pidió el WhatsApp en la entrega: el aviso de que quedó guardado sigue a la vista.
+  const [pidioWhatsapp, setPidioWhatsapp] = useState(false);
 
   // El aviso de una descarga se va solo, para no tapar la página.
   useEffect(() => {
@@ -229,7 +250,8 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
     }
   }
 
-  const pdf = () => descargar('pdf', 'pdf', nombreDeArchivo(negocio.nombre, 'pdf'), async () => {
+  /** El PDF con el diseño elegido; lo usan la descarga directa y "Visualizar catálogo". */
+  async function armarPdf() {
     const imagenes: Record<string, Uint8Array> = {};
     let sinFoto = 0;
     for (const p of productos) {
@@ -238,8 +260,10 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
       if (sin_foto) sinFoto += 1;
     }
     const porPagina = entregas.paginas === 0 ? null : entregas.paginas;
-    return { bytes: await construirPdf(exportable, { imagenes, logo: await logoEnPng(negocio.logo_url), porPagina }), sinFoto };
-  });
+    return { bytes: await construirPdf(exportable!, { imagenes, logo: await logoEnPng(negocio.logo_url), diseno: entregas.diseno, porPagina }), sinFoto };
+  }
+  const archivoPdf = nombreDeArchivo(negocio.nombre, 'pdf');
+  const pdf = () => descargar('pdf', 'pdf', archivoPdf, armarPdf);
 
   /** Las imágenes elegidas (post, historia, ficha) de cada producto, con los textos, en un .zip. */
   const formatosElegidos = IMAGENES.filter((i) => entregas.entregables.includes(i.entregable)).map((i) => i.formato);
@@ -309,9 +333,9 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   }
 
   const formatos = [
-    { clave: 'pdf', icono: '▤', titulo: 'Catálogo en PDF', detalle: 'Portada, secciones y una ficha por producto, listo para enviar por WhatsApp o imprimir.', accion: pdf, texto: 'Descargar catálogo en PDF', armando: 'Armando el PDF…', principal: true },
-    { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Las imágenes que elegiste de cada producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: () => zip(), texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
-    { clave: 'xlsx', icono: '▥', titulo: 'Lista en Excel', detalle: 'Nombre, precio, sección y tags de cada producto, para tu inventario o tienda en línea.', accion: xlsx, texto: 'Descargar lista en Excel', armando: 'Armando el Excel…', principal: false },
+    { clave: 'pdf', titulo: 'Catálogo en PDF', detalle: 'Portada, secciones y una ficha por producto, listo para enviar por WhatsApp o imprimir.', accion: pdf, texto: 'Descargar catálogo en PDF', armando: 'Armando el PDF…', principal: true },
+    { clave: 'zip', titulo: 'Imágenes para redes', detalle: 'Las imágenes que elegiste de cada producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: () => zip(), texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
+    { clave: 'xlsx', titulo: 'Lista en Excel', detalle: 'Nombre, precio, sección y tags de cada producto, para tu inventario o tienda en línea.', accion: xlsx, texto: 'Descargar lista en Excel', armando: 'Armando el Excel…', principal: false },
   ] as const;
   const avisos = (
     <>
@@ -337,8 +361,13 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   );
 
   if (vista === 'entrega') {
+    // Sin WhatsApp, el catálogo no le dice al cliente cómo pedir: se pide antes de las descargas.
+    const sinWhatsapp = !exportable.negocio.contacto.some((l) => l.red === 'whatsapp');
     return (
-      <>
+      <div className="space-y-4">
+        {(sinWhatsapp || pidioWhatsapp) && (
+          <WhatsappParaLaEntrega redes={negocio.redes} alGuardar={async (r) => { setPidioWhatsapp(true); await alGuardarRedes(r); }} />
+        )}
         <Entrega
           negocio={negocio}
           exportable={exportable}
@@ -348,8 +377,8 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           Pie={PieDePublicacion}
           entregas={entregas}
           alCambiarEntregas={cambiarEntregas}
-          delEquipo={porPaginaDe(exportable.marca.presentacion?.estilo)}
-          alDescargarPdf={() => void pdf()}
+          estilo={exportable.marca.presentacion?.estilo ?? 'editorial'}
+          alVisualizarPdf={() => setVistaDelPdf({ empezar: 'diseno' })}
           alDescargarImagenes={() => void zip()}
           alDescargarExcel={() => void xlsx()}
           alDescargarPlan={(plan) => void imagenesDelPlan(plan)}
@@ -357,10 +386,29 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           alDescargarCalendario={calendario}
           armarPieza={async (id, formato) => (await piezaDe(id, formato)).blob}
           alAgregarProducto={alAgregarProducto}
+          buscarFotosParaNuevo={(busqueda) => servicio.buscarFotosParaNuevo(negocio.id, busqueda)}
+          crearSeccion={(nombre) => servicio.crearSeccion(negocio.id, nombre)}
           alEditarEtiqueta={alEditarEtiqueta}
         />
+        <VistaDelCatalogo
+          pedido={vistaDelPdf}
+          alCerrar={() => setVistaDelPdf(null)}
+          eleccion={entregas}
+          alCambiar={cambiarEntregas}
+          rubro={exportable.negocio.rubro}
+          estilo={exportable.marca.presentacion?.estilo ?? 'editorial'}
+          colores={coloresDeMarca(exportable)}
+          archivo={archivoPdf}
+          armar={async () => {
+            const { bytes, sinFoto } = await armarPdf();
+            sinFotoDelPdf.current = sinFoto;
+            return new Blob([bytes as BlobPart], { type: MIME.pdf });
+          }}
+          alDescargar={(blob) => descargar('pdf', 'pdf', archivoPdf, async () => ({ bytes: blob, sinFoto: sinFotoDelPdf.current }))}
+          descargando={ocupado === 'pdf'}
+        />
         {avisos}
-      </>
+      </div>
     );
   }
 
@@ -379,7 +427,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
       <ul className="grid gap-3 md:grid-cols-3">
         {formatos.map((f) => (
           <li key={f.clave} className={`flex flex-col gap-3 rounded-2xl p-4 shadow-sm ring-1 sm:p-5 ${f.principal ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white text-stone-900 ring-black/10'}`}>
-            <span aria-hidden="true" className={`inline-flex h-10 w-10 items-center justify-center rounded-xl text-xl ${f.principal ? 'bg-white/10' : 'bg-stone-100'}`}>{f.icono}</span>
+            <span aria-hidden="true" className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${f.principal ? 'bg-white/10' : 'bg-stone-100'}`}><IconoDeFormato clave={f.clave} /></span>
             <div className="flex-1 space-y-1">
               <h3 className="font-semibold">{f.titulo}</h3>
               <p className={`text-sm ${f.principal ? 'text-stone-300' : 'text-stone-600'}`}>{f.detalle}</p>
@@ -451,20 +499,18 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
         {exportable.origen_de_pies === 'respaldo' && (
           <p className="text-sm text-stone-500">Algunos textos salieron de una plantilla porque no pudimos escribirlos a tiempo. Revísalos antes de publicar.</p>
         )}
-        <PieDePublicacion titulo="Portada del catálogo" texto={exportable.portada.pie} />
-        {exportable.secciones.map((seccion) => (
-          <section key={seccion.id} aria-label={`Textos de ${seccion.nombre}`} className="space-y-3 border-t border-stone-100 pt-3">
-            <PieDePublicacion titulo={`Página de ${seccion.nombre}`} texto={seccion.pie} />
-            {seccion.productos.map((p) => (
-              <article key={p.id} aria-label={`Texto de ${p.nombre}`} className="space-y-1 pl-3">
-                <PieDePublicacion titulo={p.nombre} texto={p.pie} />
-                <Boton tamano="sm" variante="secundario" cargando={ocupado === `jpg-${p.id}`} disabled={ocupado !== null} onClick={() => void jpg(p.id, p.nombre)}>
-                  {ocupado === `jpg-${p.id}` ? 'Armando…' : 'Descargar su JPG'}
-                </Boton>
-              </article>
-            ))}
-          </section>
-        ))}
+        <TextosParaRedes
+          catalogo={exportable}
+          perfil={{
+            usuario: exportable.negocio.contacto.find((l) => l.red === 'instagram')?.texto.trim().replace(/^@/, '') || negocio.nombre,
+            logoUrl: negocio.logo_url,
+            color: aprobada.paleta.find((c) => c.rol === 'primario')?.hex ?? aprobada.paleta[0]?.hex ?? '#1C1917',
+          }}
+          armar={async (id) => (await piezaDe(id, 'post')).blob}
+          ocupado={ocupado}
+          alDescargar={(p) => void jpg(p.id, p.nombre)}
+          Pie={PieDePublicacion}
+        />
       </div>
     </section>
   );

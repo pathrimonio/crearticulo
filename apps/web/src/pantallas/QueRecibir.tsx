@@ -1,4 +1,7 @@
-import { ENTREGABLES, type EleccionDeEntregas, type Entregable, type PaginasDelCatalogo } from '../preferencias.ts';
+import { type EstiloDePresentacion } from '@crearticulo/agents';
+import { ENTREGABLES, type EleccionDeEntregas, type Entregable } from '../preferencias.ts';
+import { COLORES_NEUTROS, type ColoresDeMiniatura } from '../componentes/MiniaturaDeDiseno.tsx';
+import { EleccionDeDiseno } from '../componentes/EleccionDeDiseno.tsx';
 
 /** Cómo se nombra cada entregable para alguien que no es diseñador. */
 export const DATOS_DE_ENTREGABLE: Record<Entregable, { titulo: string; detalle: string; icono: string }> = {
@@ -10,25 +13,24 @@ export const DATOS_DE_ENTREGABLE: Record<Entregable, { titulo: string; detalle: 
   plan: { titulo: 'Plan de la semana', detalle: 'Qué publicar cada día, con su imagen y su texto.', icono: '▣' },
 };
 
-/** Una página en miniatura con sus productos, para elegir sin leer. */
-function Miniatura({ cuantos }: { cuantos: 2 | 3 | 4 }) {
-  return (
-    <span aria-hidden="true" className={`grid h-12 w-9 gap-0.5 rounded-sm bg-white p-1 ring-1 ring-stone-300 ${cuantos === 4 ? 'grid-cols-2 grid-rows-2' : cuantos === 3 ? 'grid-rows-3' : 'grid-rows-2'}`}>
-      {Array.from({ length: cuantos }, (_, i) => <span key={i} className="rounded-[2px] bg-stone-400" />)}
-    </span>
-  );
-}
-
 /**
  * FIA-9: el dueño marca qué quiere que su equipo le entregue y, si pide el
- * catálogo en PDF, cuántos productos van en cada página. Se usa en el pedido
- * y en "Tu catálogo está listo", para cambiarlo cuando quiera.
+ * catálogo en PDF, elige su diseño entre los tres que el equipo le sugiere
+ * por su rubro y su marca (o entre todos), y cuántos productos van en cada
+ * página de ese diseño. Se usa en el pedido y en "Tu catálogo está listo",
+ * para cambiarlo cuando quiera.
  */
-export function QueRecibir({ eleccion, alCambiar, delEquipo }: {
+export function QueRecibir({ eleccion, alCambiar, rubro, estilo, colores = COLORES_NEUTROS, conDiseno = true }: {
   eleccion: EleccionDeEntregas;
   alCambiar: (eleccion: EleccionDeEntregas) => void;
-  /** Cuántos productos por página puso el equipo según la marca, si ya la hizo. */
-  delEquipo?: 2 | 3 | 4;
+  /** El rubro del negocio, para sugerir los diseños. */
+  rubro: string;
+  /** La presentación que el equipo eligió para la marca; en el pedido todavía no hay. */
+  estilo?: EstiloDePresentacion;
+  /** Los colores de la marca para las miniaturas, si ya la hizo. */
+  colores?: ColoresDeMiniatura;
+  /** false: el diseño del PDF se elige en "Visualizar catálogo", no aquí. */
+  conDiseno?: boolean;
 }) {
   const marcado = (e: Entregable) => eleccion.entregables.includes(e);
   function alternar(e: Entregable) {
@@ -36,13 +38,6 @@ export function QueRecibir({ eleccion, alCambiar, delEquipo }: {
     // Siempre queda algo que entregar.
     if (entregables.length > 0) alCambiar({ ...eleccion, entregables });
   }
-  const opcionesDePaginas: { valor: PaginasDelCatalogo; titulo: string }[] = [
-    { valor: 0, titulo: delEquipo ? `Como lo armó tu equipo (${delEquipo} por página)` : 'Que lo elija mi equipo' },
-    { valor: 2, titulo: '2 productos grandes' },
-    { valor: 3, titulo: '3 por página' },
-    { valor: 4, titulo: '4 por página' },
-  ];
-
   return (
     <div className="space-y-4">
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -73,20 +68,11 @@ export function QueRecibir({ eleccion, alCambiar, delEquipo }: {
         })}
       </ul>
 
-      {marcado('pdf') && (
-        <fieldset className="space-y-2 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
-          <legend className="px-1 text-sm font-semibold">¿Cuántos productos van en cada página del PDF?</legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {opcionesDePaginas.map((o) => (
-              <label key={o.valor} className={`flex cursor-pointer items-center gap-2 rounded-lg p-2 text-sm ring-1 focus-within:ring-2 focus-within:ring-orange-400 ${eleccion.paginas === o.valor ? 'bg-white font-semibold ring-stone-900' : 'bg-white/60 ring-stone-200 hover:ring-stone-300'}`}>
-                <input type="radio" name="paginas-del-catalogo" className="sr-only" checked={eleccion.paginas === o.valor} onChange={() => alCambiar({ ...eleccion, paginas: o.valor })} />
-                {o.valor === 0
-                  ? <span aria-hidden="true" className="inline-flex h-12 w-9 items-center justify-center rounded-sm bg-white text-lg ring-1 ring-stone-300">★</span>
-                  : <Miniatura cuantos={o.valor} />}
-                <span className="leading-tight">{o.titulo}</span>
-              </label>
-            ))}
-          </div>
+      {marcado('pdf') && conDiseno && (
+        <fieldset className="space-y-3 rounded-xl bg-stone-50 p-3 ring-1 ring-stone-200">
+          <legend className="px-1 text-sm font-semibold">¿Cómo quieres tu catálogo en PDF?</legend>
+          <p className="text-sm text-stone-600">Tu equipo te sugiere estos para tu negocio, con tus colores y tu logo. Toca uno.</p>
+          <EleccionDeDiseno eleccion={eleccion} alCambiar={alCambiar} rubro={rubro} estilo={estilo} colores={colores} grupo="diseno-del-catalogo" />
         </fieldset>
       )}
     </div>

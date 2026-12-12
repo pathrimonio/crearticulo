@@ -2,7 +2,9 @@ import {
   appendBezierCurve,
   clip,
   closePath,
+  degrees,
   endPath,
+  lineTo,
   moveTo,
   PDFDocument,
   popGraphicsState,
@@ -20,6 +22,7 @@ import { colorPorRol, contraste, textoLegibleSobre, type EstiloDePresentacion } 
 import type { CatalogoExportable, ProductoExportable } from './exportable.ts';
 import { esTipografiaSerif, monograma, numeroDeRevista } from './index.ts';
 import { contactoEnUnaLinea } from './contacto.ts';
+import { disenoDelCatalogo, type DisenoDeCatalogo, type IdDeDiseno } from './disenos.ts';
 
 /**
  * HU10 c1: el catálogo en PDF, con portada, índice y una sección por
@@ -135,6 +138,8 @@ interface Lienzo {
   fuentes: Fuentes;
   paleta: Paleta;
   estilo: EstiloDePresentacion;
+  /** FIA-9: el diseño del catálogo (portada, páginas y aperturas). */
+  diseno: DisenoDeCatalogo;
   /** El logo del negocio, si lo subió al iniciar. Es el sello de la marca; sin él, sus iniciales. */
   logo?: PDFImage;
 }
@@ -255,18 +260,118 @@ function imagenEnCaja(pagina: PDFPage, l: Lienzo, imagen: PDFImage | undefined, 
   pagina.drawText(inicial, { x: x + (lado - ancho) / 2, y: y + lado * 0.32, size: tamano, font: l.fuentes.titulos, color: l.paleta.sobreSuave });
 }
 
+/** Texto en versalitas espaciadas, centrado en la página. */
+function espaciadoCentrado(pagina: PDFPage, texto: string, y: number, fuente: PDFFont, tamano: number, tinta: RGB, espacio = 1.6) {
+  const limpio = aTextoDelPdf(texto).toUpperCase();
+  const ancho = fuente.widthOfTextAtSize(limpio, tamano) + espacio * Math.max(0, limpio.length - 1);
+  espaciado(pagina, texto, (ANCHO - ancho) / 2, y, fuente, tamano, tinta, espacio);
+}
+
+/** Líneas ya cortadas, centradas en el ancho. Devuelve dónde iría la siguiente. */
+function centrarLineas(pagina: PDFPage, lineas: string[], y: number, fuente: PDFFont, tamano: number, tinta: RGB, x0 = MARGEN, ancho = ANCHO - 2 * MARGEN, interlinea = 1.2): number {
+  for (const [i, linea] of lineas.entries()) {
+    const w = fuente.widthOfTextAtSize(linea, tamano);
+    pagina.drawText(linea, { x: x0 + (ancho - w) / 2, y: y - i * tamano * interlinea, size: tamano, font: fuente, color: tinta });
+  }
+  return y - lineas.length * tamano * interlinea;
+}
+
+/** El contorno de un rectángulo redondeado, para recortar una imagen. */
+function trazoRedondeado(x: number, y: number, ancho: number, alto: number, radio: number) {
+  const r = Math.min(radio, ancho / 2, alto / 2);
+  const k = r * 0.5523;
+  return [
+    moveTo(x + r, y),
+    lineTo(x + ancho - r, y),
+    appendBezierCurve(x + ancho - r + k, y, x + ancho, y + r - k, x + ancho, y + r),
+    lineTo(x + ancho, y + alto - r),
+    appendBezierCurve(x + ancho, y + alto - r + k, x + ancho - r + k, y + alto, x + ancho - r, y + alto),
+    lineTo(x + r, y + alto),
+    appendBezierCurve(x + r - k, y + alto, x, y + alto - r + k, x, y + alto - r),
+    lineTo(x, y + r),
+    appendBezierCurve(x, y + r - k, x + r - k, y, x + r, y),
+    closePath(),
+  ];
+}
+
+/** La imagen del producto con esquinas redondeadas (o un recuadro redondeado con su inicial). */
+function imagenRedondeada(pagina: PDFPage, l: Lienzo, imagen: PDFImage | undefined, nombre: string, x: number, y: number, lado: number, radio: number) {
+  if (!imagen) {
+    rectanguloRedondo(pagina, x, y, lado, lado, radio, l.paleta.fondo);
+    const inicial = aTextoDelPdf(nombre.trim().charAt(0).toUpperCase()) || '·';
+    const tamano = lado * 0.5;
+    const ancho = l.fuentes.titulos.widthOfTextAtSize(inicial, tamano);
+    pagina.drawText(inicial, { x: x + (lado - ancho) / 2, y: y + lado * 0.32, size: tamano, font: l.fuentes.titulos, color: l.paleta.primarioLegible });
+    return;
+  }
+  pagina.pushOperators(pushGraphicsState(), ...trazoRedondeado(x, y, lado, lado, radio), clip(), endPath());
+  pagina.drawImage(imagen, { x, y, width: lado, height: lado });
+  pagina.pushOperators(popGraphicsState());
+}
+
+/** Una imagen cuadrada recortada en círculo; sin imagen, un círculo de color. */
+function imagenEnCirculo(pagina: PDFPage, imagen: PDFImage | undefined, cx: number, cy: number, radio: number, relleno: RGB, opacidad = 1) {
+  if (!imagen) {
+    pagina.drawCircle({ x: cx, y: cy, size: radio, color: relleno, opacity: opacidad });
+    return;
+  }
+  pagina.pushOperators(pushGraphicsState(), ...trazoDelSello(cx, cy, radio, false), clip(), endPath());
+  pagina.drawImage(imagen, { x: cx - radio, y: cy - radio, width: 2 * radio, height: 2 * radio });
+  pagina.pushOperators(popGraphicsState());
+}
+
+/** Cubre un rectángulo con una imagen cuadrada, recortando lo que sobra. */
+function cubrir(pagina: PDFPage, imagen: PDFImage, x: number, y: number, ancho: number, alto: number) {
+  const lado = Math.max(ancho, alto);
+  pagina.pushOperators(pushGraphicsState(), rectangle(x, y, ancho, alto), clip(), endPath());
+  pagina.drawImage(imagen, { x: x + (ancho - lado) / 2, y: y + (alto - lado) / 2, width: lado, height: lado });
+  pagina.pushOperators(popGraphicsState());
+}
+
+/** Figuras para adornar: estrella de cinco puntas, rombo y flor. */
+function estrella(pagina: PDFPage, cx: number, cy: number, radio: number, tinta: RGB, opacidad = 1) {
+  const puntos = Array.from({ length: 10 }, (_, i) => {
+    const angulo = -Math.PI / 2 + (i * Math.PI) / 5;
+    const r = i % 2 === 0 ? radio : radio * 0.45;
+    return `${(Math.cos(angulo) * r).toFixed(2)} ${(Math.sin(angulo) * r).toFixed(2)}`;
+  });
+  pagina.drawSvgPath(`M ${puntos.join(' L ')} Z`, { x: cx, y: cy, color: tinta, opacity: opacidad, borderWidth: 0 });
+}
+
+function rombo(pagina: PDFPage, cx: number, cy: number, radio: number, tinta: RGB) {
+  pagina.drawSvgPath(`M 0 ${-radio} L ${radio * 0.7} 0 L 0 ${radio} L ${-radio * 0.7} 0 Z`, { x: cx, y: cy, color: tinta, borderWidth: 0 });
+}
+
+function flor(pagina: PDFPage, cx: number, cy: number, radio: number, petalos: RGB, centro: RGB) {
+  for (let i = 0; i < 5; i += 1) {
+    const angulo = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
+    pagina.drawCircle({ x: cx + Math.cos(angulo) * radio * 0.55, y: cy + Math.sin(angulo) * radio * 0.55, size: radio * 0.45, color: petalos });
+  }
+  pagina.drawCircle({ x: cx, y: cy, size: radio * 0.32, color: centro });
+}
+
+const cuentaDe = (catalogo: CatalogoExportable) => {
+  const total = catalogo.secciones.reduce((n, s) => n + s.productos.length, 0);
+  return `${total} ${total === 1 ? 'producto o servicio' : 'productos y servicios'}`;
+};
+
 // ---------------------------------------------------------------------------
 // Portada
 
 function dibujarPortada(doc: PDFDocument, l: Lienzo, fecha: string, portada: PDFImage[]) {
   const pagina = doc.addPage([ANCHO, ALTO]);
+  const nueva = PORTADAS_NUEVAS[l.diseno.portada as keyof typeof PORTADAS_NUEVAS];
+  if (nueva) {
+    nueva(pagina, l, fecha, portada);
+    return;
+  }
   const { catalogo, fuentes, paleta } = l;
   const { nombre, frase, rubro } = catalogo.negocio;
   const total = catalogo.secciones.reduce((n, s) => n + s.productos.length, 0);
   const cuenta = `${total} ${total === 1 ? 'producto o servicio' : 'productos y servicios'}`;
   const anchoUtil = ANCHO - 2 * MARGEN;
 
-  if (l.estilo === 'editorial') {
+  if (l.diseno.portada === 'editorial') {
     fondo(pagina, paleta.primario);
     espaciado(pagina, `Catálogo · ${fecha}`, MARGEN, ALTO - 64, fuentes.negrita, 10, paleta.sobrePrimario, 2.4);
     pagina.drawRectangle({ x: MARGEN, y: ALTO - 76, width: anchoUtil, height: 1, color: paleta.sobrePrimario, opacity: 0.5 });
@@ -288,7 +393,7 @@ function dibujarPortada(doc: PDFDocument, l: Lienzo, fecha: string, portada: PDF
     return;
   }
 
-  if (l.estilo === 'vitrina') {
+  if (l.diseno.portada === 'vitrina') {
     fondo(pagina, paleta.fondo);
     pagina.drawRectangle({ x: 0, y: ALTO - 230, width: ANCHO, height: 230, color: paleta.primario });
     espaciado(pagina, 'Catálogo', MARGEN, ALTO - 60, fuentes.negrita, 11, paleta.sobrePrimario, 2.4);
@@ -315,7 +420,7 @@ function dibujarPortada(doc: PDFDocument, l: Lienzo, fecha: string, portada: PDF
     return;
   }
 
-  if (l.estilo === 'tecnico') {
+  if (l.diseno.portada === 'tecnico') {
     fondo(pagina, paleta.fondo);
     const barra = 120;
     pagina.drawRectangle({ x: 0, y: 0, width: barra, height: ALTO, color: paleta.primario });
@@ -365,6 +470,171 @@ function dibujarPortada(doc: PDFDocument, l: Lienzo, fecha: string, portada: PDF
   if (contacto(l)) centrar(pagina, contacto(l), 64, fuentes.normal, 11, paleta.texto, anchoTarjeta, margen + 30);
 }
 
+// Las portadas de los diseños nuevos (FIA-9). Son composiciones propias que
+// toman de la marca los colores, la letra, el logo y las fotos.
+
+/** Letras grandes: el nombre enorme sobre el color de la marca, con la foto de fondo apenas visible. */
+function portadaLetras(pagina: PDFPage, l: Lienzo, fecha: string, portada: PDFImage[]) {
+  const { catalogo, fuentes, paleta } = l;
+  const { nombre, frase, rubro } = catalogo.negocio;
+  const tinta = paleta.sobrePrimario;
+  const anchoUtil = ANCHO - 2 * MARGEN;
+  fondo(pagina, paleta.primario);
+  if (portada[0]) {
+    cubrir(pagina, portada[0], 0, 0, ANCHO, ALTO);
+    pagina.drawRectangle({ x: 0, y: 0, width: ANCHO, height: ALTO, color: paleta.primario, opacity: 0.84 });
+  }
+  espaciado(pagina, `Catálogo · ${fecha}`, MARGEN, ALTO - 70, fuentes.negrita, 10, tinta, 2.4);
+  const mayusculas = aTextoDelPdf(nombre).toUpperCase();
+  const tamano = tamanoQueEntra(mayusculas, fuentes.titulos, anchoUtil, 104, 34, 3);
+  const lineas = partirEnLineas(mayusculas, fuentes.titulos, tamano, anchoUtil).slice(0, 3);
+  const primera = ALTO / 2 + ((lineas.length - 1) * tamano * 0.95) / 2 + 40;
+  const siguiente = escribir(pagina, lineas, MARGEN, primera, fuentes.titulos, tamano, tinta, 0.95);
+  const regla = siguiente + tamano * 0.95 - 24;
+  pagina.drawRectangle({ x: MARGEN, y: regla, width: 80, height: 5, color: paleta.acento });
+  escribir(pagina, partirEnLineas(frase, fuentes.normal, 15, anchoUtil * 0.85).slice(0, 3), MARGEN, regla - 28, fuentes.normal, 15, tinta);
+  pagina.drawLine({ start: { x: MARGEN, y: 112 }, end: { x: ANCHO - MARGEN, y: 112 }, thickness: 0.8, color: tinta, opacity: 0.5 });
+  sello(pagina, l, MARGEN + 26, 68, 26);
+  espaciado(pagina, rubro, MARGEN + 66, 80, fuentes.negrita, 9, tinta, 1.8);
+  pagina.drawText(aTextoDelPdf(cuentaDe(catalogo)), { x: MARGEN + 66, y: 63, size: 11, font: fuentes.normal, color: tinta });
+  if (contacto(l)) pagina.drawText(contacto(l), { x: MARGEN + 66, y: 47, size: 10, font: fuentes.negrita, color: tinta });
+}
+
+/** Ordenada: el nombre arriba a la izquierda y una foto que ocupa la mitad de abajo. */
+function portadaCorporativa(pagina: PDFPage, l: Lienzo, fecha: string, portada: PDFImage[]) {
+  const { catalogo, fuentes, paleta } = l;
+  const { nombre, frase, rubro } = catalogo.negocio;
+  const anchoUtil = ANCHO - 2 * MARGEN;
+  const corte = ALTO * 0.45;
+  fondo(pagina, paleta.fondo);
+  if (portada[0]) {
+    cubrir(pagina, portada[0], 0, 0, ANCHO, corte);
+  } else {
+    pagina.drawRectangle({ x: 0, y: 0, width: ANCHO, height: corte, color: paleta.primario });
+    sello(pagina, l, ANCHO / 2, corte / 2 + 30, 80);
+  }
+  pagina.drawRectangle({ x: 0, y: 0, width: ANCHO, height: 70, color: paleta.primario, opacity: 0.94 });
+  const conContacto = Boolean(contacto(l));
+  pagina.drawText(aTextoDelPdf(`${cuentaDe(catalogo)} · ${fecha}`), { x: MARGEN, y: conContacto ? 40 : 30, size: 12, font: fuentes.negrita, color: paleta.sobrePrimario });
+  if (conContacto) pagina.drawText(contacto(l), { x: MARGEN, y: 22, size: 10, font: fuentes.normal, color: paleta.sobrePrimario });
+  // Arriba: el sello, el rubro y tres cuadros de color de la marca.
+  sello(pagina, l, MARGEN + 22, ALTO - 70, 22, true);
+  espaciado(pagina, rubro, MARGEN + 56, ALTO - 74, fuentes.negrita, 9, paleta.primarioLegible, 1.8);
+  [paleta.primario, paleta.acento, paleta.suave].forEach((tinta, i) => {
+    pagina.drawRectangle({ x: ANCHO - MARGEN - 18 - i * 24, y: ALTO - 80, width: 18, height: 18, color: tinta });
+  });
+  espaciado(pagina, 'Catálogo de productos', MARGEN, ALTO - 170, fuentes.negrita, 10, paleta.primarioLegible, 2.2);
+  const tamano = tamanoQueEntra(nombre, fuentes.titulos, anchoUtil, 60, 28, 3);
+  let y = escribir(pagina, partirEnLineas(nombre, fuentes.titulos, tamano, anchoUtil).slice(0, 3), MARGEN, ALTO - 184 - tamano, fuentes.titulos, tamano, paleta.texto, 1.02);
+  pagina.drawRectangle({ x: MARGEN, y: y + tamano * 0.5, width: 60, height: 5, color: paleta.acento });
+  y = escribir(pagina, partirEnLineas(frase, fuentes.normal, 14, anchoUtil * 0.8).slice(0, 3), MARGEN, y - 6, fuentes.normal, 14, paleta.texto);
+}
+
+/** Entre líneas: el nombre centrado entre dos filetes, con las fotos en círculos alrededor. */
+function portadaEntreLineas(pagina: PDFPage, l: Lienzo, fecha: string, portada: PDFImage[]) {
+  const { catalogo, fuentes, paleta } = l;
+  const { nombre, frase } = catalogo.negocio;
+  fondo(pagina, paleta.fondo);
+  const circulos: [number, number, number][] = [[120, ALTO - 130, 92], [ANCHO - 110, ALTO - 175, 80], [112, 190, 84], [ANCHO - 124, 160, 96]];
+  circulos.forEach(([cx, cy, r], i) => imagenEnCirculo(pagina, portada[i], cx, cy, r, i % 2 === 0 ? paleta.suave : paleta.acento, portada[i] ? 1 : 0.55));
+  const ancho = 300;
+  const x0 = (ANCHO - ancho) / 2;
+  const tamano = tamanoQueEntra(nombre, fuentes.titulos, ancho, 46, 22, 3);
+  const lineas = partirEnLineas(nombre, fuentes.titulos, tamano, ancho).slice(0, 3);
+  const frases = partirEnLineas(frase, fuentes.cursiva, 13, ancho).slice(0, 3);
+  const alto = 40 + lineas.length * tamano * 1.15 + 24 + frases.length * 16;
+  let y = ALTO / 2 + alto / 2 + 10;
+  pagina.drawLine({ start: { x: x0, y }, end: { x: x0 + ancho, y }, thickness: 1, color: paleta.texto, opacity: 0.7 });
+  espaciadoCentrado(pagina, `Catálogo · ${fecha}`, y - 22, fuentes.negrita, 9, paleta.primarioLegible, 2.4);
+  y = centrarLineas(pagina, lineas, y - 40 - tamano * 0.8, fuentes.titulos, tamano, paleta.texto, x0, ancho, 1.15);
+  const filete = y + tamano * 1.15 - 18;
+  pagina.drawLine({ start: { x: x0, y: filete }, end: { x: x0 + ancho, y: filete }, thickness: 1, color: paleta.texto, opacity: 0.7 });
+  centrarLineas(pagina, frases, filete - 22, fuentes.cursiva, 13, paleta.texto, x0, ancho, 1.25);
+  sello(pagina, l, ANCHO / 2, 116, 22);
+  if (contacto(l)) centrarLineas(pagina, [contacto(l)], 70, fuentes.normal, 10, paleta.texto, x0 - 20, ancho + 40);
+}
+
+/** Etiqueta alegre: un rótulo redondeado sobre el color suave, con estrellas y flores dibujadas. */
+function portadaEtiqueta(pagina: PDFPage, l: Lienzo, fecha: string, portada: PDFImage[]) {
+  const { catalogo, fuentes, paleta } = l;
+  const { nombre, frase } = catalogo.negocio;
+  fondo(pagina, paleta.suave);
+  const estrellas: [number, number, number][] = [[72, ALTO - 78, 15], [ANCHO - 96, ALTO - 128, 19], [86, 268, 13], [ANCHO - 66, 318, 16], [ANCHO - 150, ALTO - 300, 9], [58, ALTO - 420, 11], [ANCHO / 2 - 150, 205, 8]];
+  estrellas.forEach(([x, y, r], i) => estrella(pagina, x, y, r, i % 2 === 0 ? paleta.acento : paleta.primario));
+  const flores: [number, number, number][] = [[ANCHO - 70, ALTO - 58, 17], [66, 150, 19], [ANCHO - 118, 116, 14], [40, ALTO - 250, 12]];
+  flores.forEach(([x, y, r], i) => flor(pagina, x, y, r, i % 2 === 0 ? paleta.primario : paleta.fondo, paleta.acento));
+  for (const [x, y] of [[150, ALTO - 60], [ANCHO - 190, ALTO - 70], [40, 330], [ANCHO - 40, 210], [150, 130]] as const) {
+    pagina.drawCircle({ x, y, size: 4, color: paleta.primario, opacity: 0.6 });
+  }
+  const x0 = 80;
+  const ancho = ANCHO - 2 * x0;
+  const tamano = tamanoQueEntra(nombre, fuentes.titulos, ancho - 40, 44, 22, 3);
+  const lineas = partirEnLineas(nombre, fuentes.titulos, tamano, ancho - 40).slice(0, 3);
+  const frases = partirEnLineas(frase, fuentes.cursiva, 13, ancho - 40).slice(0, 2);
+  const arriba = ALTO - 150;
+  const alto = 64 + lineas.length * tamano * 1.15 + frases.length * 17 + 18;
+  rectanguloRedondo(pagina, x0, arriba - alto, ancho, alto, 40, paleta.fondo);
+  sello(pagina, l, ANCHO / 2, arriba, 30);
+  espaciadoCentrado(pagina, 'Catálogo', arriba - 46, fuentes.negrita, 9, paleta.primarioLegible, 2.4);
+  const y = centrarLineas(pagina, lineas, arriba - 54 - tamano * 0.85, fuentes.titulos, tamano, paleta.primarioLegible, x0 + 20, ancho - 40, 1.15);
+  centrarLineas(pagina, frases, y + tamano * 1.15 - tamano * 0.3 - 14, fuentes.cursiva, 13, paleta.texto, x0 + 20, ancho - 40, 1.3);
+  const lado = Math.min(280, arriba - alto - 150);
+  if (lado > 100) imagenRedondeada(pagina, l, portada[0], nombre, (ANCHO - lado) / 2, arriba - alto - 24 - lado, lado, 28);
+  const pastilla = aTextoDelPdf(`${cuentaDe(catalogo)} · ${fecha}`);
+  const anchoPastilla = fuentes.negrita.widthOfTextAtSize(pastilla, 12) + 36;
+  rectanguloRedondo(pagina, (ANCHO - anchoPastilla) / 2, 82, anchoPastilla, 30, 15, paleta.primario);
+  pagina.drawText(pastilla, { x: (ANCHO - anchoPastilla) / 2 + 18, y: 92, size: 12, font: fuentes.negrita, color: paleta.sobrePrimario });
+  if (contacto(l)) centrarLineas(pagina, [contacto(l)], 58, fuentes.normal, 10, paleta.sobreSuave);
+}
+
+/** De temporada: un borde de figuras alrededor de la página, como una guirnalda. */
+function portadaFestiva(pagina: PDFPage, l: Lienzo, fecha: string, portada: PDFImage[]) {
+  const { catalogo, fuentes, paleta } = l;
+  const { nombre, frase } = catalogo.negocio;
+  fondo(pagina, paleta.fondo);
+  const borde = 30;
+  const paso = 34;
+  const posiciones: [number, number][] = [];
+  for (let x = borde; x <= ANCHO - borde + 1; x += (ANCHO - 2 * borde) / Math.round((ANCHO - 2 * borde) / paso)) {
+    posiciones.push([x, ALTO - borde], [x, borde]);
+  }
+  const vertical = (ALTO - 2 * borde) / Math.round((ALTO - 2 * borde) / paso);
+  for (let y = borde + vertical; y < ALTO - borde - 1; y += vertical) posiciones.push([borde, y], [ANCHO - borde, y]);
+  posiciones.forEach(([x, y], i) => {
+    const forma = i % 3;
+    const tinta = Math.floor(i / 2) % 2 === 0 ? paleta.primario : paleta.acento;
+    if (forma === 0) estrella(pagina, x, y, 11, tinta);
+    else if (forma === 1) pagina.drawCircle({ x, y, size: 7, color: tinta });
+    else rombo(pagina, x, y, 10, tinta);
+  });
+  pagina.drawRectangle({ x: 56, y: 56, width: ANCHO - 112, height: ALTO - 112, borderColor: paleta.primario, borderWidth: 1, borderOpacity: 0.6 });
+  const ancho = ANCHO - 170;
+  const x0 = (ANCHO - ancho) / 2;
+  espaciadoCentrado(pagina, `Catálogo · ${fecha}`, ALTO - 130, fuentes.negrita, 10, paleta.primarioLegible, 2.4);
+  const tamano = tamanoQueEntra(nombre, fuentes.titulos, ancho, 52, 24, 3);
+  let y = centrarLineas(pagina, partirEnLineas(nombre, fuentes.titulos, tamano, ancho).slice(0, 3), ALTO - 150 - tamano, fuentes.titulos, tamano, paleta.texto, x0, ancho, 1.1);
+  y = centrarLineas(pagina, partirEnLineas(frase, fuentes.cursiva, 14, ancho).slice(0, 2), y + tamano * 1.1 - 32, fuentes.cursiva, 14, paleta.texto, x0, ancho, 1.3);
+  const radio = Math.min(150, (y - 210) / 2);
+  if (radio > 50) {
+    pagina.drawCircle({ x: ANCHO / 2, y: y - 24 - radio, size: radio + 8, color: paleta.acento });
+    if (portada[0]) imagenEnCirculo(pagina, portada[0], ANCHO / 2, y - 24 - radio, radio, paleta.suave);
+    else sello(pagina, l, ANCHO / 2, y - 24 - radio, radio);
+  }
+  const pastilla = aTextoDelPdf(cuentaDe(catalogo));
+  const anchoPastilla = fuentes.negrita.widthOfTextAtSize(pastilla, 12) + 36;
+  rectanguloRedondo(pagina, (ANCHO - anchoPastilla) / 2, 118, anchoPastilla, 30, 15, paleta.primario);
+  pagina.drawText(pastilla, { x: (ANCHO - anchoPastilla) / 2 + 18, y: 128, size: 12, font: fuentes.negrita, color: paleta.sobrePrimario });
+  if (contacto(l)) centrarLineas(pagina, [contacto(l)], 90, fuentes.normal, 10, paleta.texto, x0, ancho);
+}
+
+const PORTADAS_NUEVAS = {
+  letras: portadaLetras,
+  corporativa: portadaCorporativa,
+  entrelineas: portadaEntreLineas,
+  etiqueta: portadaEtiqueta,
+  festiva: portadaFestiva,
+} satisfies Record<string, (pagina: PDFPage, l: Lienzo, fecha: string, portada: PDFImage[]) => void>;
+
 // ---------------------------------------------------------------------------
 // Índice
 
@@ -400,7 +670,25 @@ function aperturaDeSeccion(pagina: PDFPage, l: Lienzo, nombre: string, indice: n
   const { fuentes, paleta } = l;
   const numero = numeroDeRevista(indice + 1);
   const texto = aTextoDelPdf(nombre);
-  switch (l.estilo) {
+  switch (l.diseno.apertura) {
+    case 'centrada': {
+      const lineaArriba = ALTO - MARGEN - 20;
+      pagina.drawLine({ start: { x: MARGEN, y: lineaArriba }, end: { x: ANCHO - MARGEN, y: lineaArriba }, thickness: 0.8, color: paleta.texto, opacity: 0.4 });
+      espaciadoCentrado(pagina, `Sección ${numero}`, lineaArriba - 22, fuentes.negrita, 9, paleta.primarioLegible, 2.2);
+      const tamano = tamanoQueEntra(texto, fuentes.titulos, ANCHO - 2 * MARGEN, 30, 18, 1);
+      centrarLineas(pagina, partirEnLineas(texto, fuentes.titulos, tamano, ANCHO - 2 * MARGEN).slice(0, 1), lineaArriba - 30 - tamano, fuentes.titulos, tamano, paleta.texto);
+      const lineaAbajo = lineaArriba - 50 - tamano;
+      pagina.drawLine({ start: { x: MARGEN, y: lineaAbajo }, end: { x: ANCHO - MARGEN, y: lineaAbajo }, thickness: 0.8, color: paleta.texto, opacity: 0.4 });
+      return lineaAbajo - 18;
+    }
+    case 'banda': {
+      pagina.drawText(numero, { x: MARGEN, y: ALTO - MARGEN - 40, size: 40, font: fuentes.titulos, color: paleta.acento });
+      const x = MARGEN + fuentes.titulos.widthOfTextAtSize(numero, 40) + 14;
+      const tamano = tamanoQueEntra(texto, fuentes.titulos, ANCHO - MARGEN - x, 28, 16, 1);
+      pagina.drawText(partirEnLineas(texto, fuentes.titulos, tamano, ANCHO - MARGEN - x)[0] ?? '', { x, y: ALTO - MARGEN - 34, size: tamano, font: fuentes.titulos, color: paleta.primarioLegible });
+      pagina.drawRectangle({ x: MARGEN, y: ALTO - MARGEN - 58, width: ANCHO - 2 * MARGEN, height: 2, color: paleta.primario });
+      return ALTO - MARGEN - 76;
+    }
     case 'editorial': {
       pagina.drawRectangle({ x: 0, y: ALTO - 150, width: ANCHO, height: 150, color: paleta.primario });
       pagina.drawText(numero, { x: MARGEN, y: ALTO - 118, size: 72, font: fuentes.titulos, color: paleta.acento });
@@ -544,29 +832,114 @@ function fichaVitrina(pagina: PDFPage, l: Lienzo, producto: ProductoExportable, 
   espaciado(pagina, producto.tipo === 'servicio' ? 'Desde' : 'Precio', caja.x + 10, caja.y + 9, fuentes.negrita, 7, paleta.sobreAcento, 1.2);
 }
 
-/** Cuántos productos por página puede elegir el dueño para su catálogo. */
-export const PRODUCTOS_POR_PAGINA = [2, 3, 4] as const;
-export type ProductosPorPagina = (typeof PRODUCTOS_POR_PAGINA)[number];
-
-/** Cuántos productos por página pone la presentación que eligió el Estratega. */
-export const porPaginaDe = (estilo: EstiloDePresentacion = 'editorial'): ProductosPorPagina => POR_PAGINA[estilo] as ProductosPorPagina;
-
-/**
- * FIA-9: el dueño elige 2, 3 o 4 productos por página. Las fichas toman el
- * dibujo que corresponde a esa cantidad (2 grandes como revista, 3 en lista,
- * 4 en vitrina); la portada, el índice y las aperturas siguen con la
- * presentación de la marca. Si no elige, queda la de la marca.
- */
-export function estiloDeLasFichas(estilo: EstiloDePresentacion, porPagina?: ProductosPorPagina | null): EstiloDePresentacion {
-  if (!porPagina || POR_PAGINA[estilo] === porPagina) return estilo;
-  if (porPagina === 2) return 'editorial';
-  if (porPagina === 4) return 'vitrina';
-  return 'cercano';
+/** Carta: foto pequeña, nombre y descripción corta, y el precio a la derecha. */
+function fichaLista(pagina: PDFPage, l: Lienzo, producto: ProductoExportable, caja: Caja, imagen: PDFImage | undefined) {
+  const { fuentes, paleta } = l;
+  const arriba = caja.y + caja.alto;
+  const lado = Math.min(caja.alto - 14, 70);
+  imagenRedondeada(pagina, l, imagen, producto.nombre, caja.x, arriba - lado, lado, 6);
+  const xTexto = caja.x + lado + 10;
+  const ancho = caja.x + caja.ancho - xTexto;
+  const precio = aTextoDelPdf(producto.precio_texto);
+  const anchoPrecio = fuentes.titulos.widthOfTextAtSize(precio, 12);
+  pagina.drawText(precio, { x: caja.x + caja.ancho - anchoPrecio, y: arriba - 12, size: 12, font: fuentes.titulos, color: paleta.primarioLegible });
+  let y = escribir(pagina, partirEnLineas(producto.nombre, fuentes.negrita, 11, ancho - anchoPrecio - 8).slice(0, 2), xTexto, arriba - 12, fuentes.negrita, 11, paleta.texto, 1.15);
+  if (producto.tipo === 'servicio') {
+    espaciado(pagina, 'Servicio', xTexto, y + 2, fuentes.negrita, 6.5, paleta.primarioLegible, 1);
+    y -= 9;
+  }
+  const caben = Math.min(3, Math.floor((y - caja.y - 8) / 10.5) + 1);
+  escribir(pagina, recortar(partirEnLineas(producto.descripcion, fuentes.normal, 8.5, ancho), caben), xTexto, y, fuentes.normal, 8.5, paleta.texto, 1.25);
+  pagina.drawLine({ start: { x: caja.x, y: caja.y + 2 }, end: { x: caja.x + caja.ancho, y: caja.y + 2 }, thickness: 0.6, color: paleta.texto, opacity: 0.3, dashArray: [1, 3] });
 }
 
-/** Las páginas que ocupa cada sección según la presentación: el título va en la primera. */
-export function paginasPorSeccion(productos: number, estilo: EstiloDePresentacion = 'editorial'): number {
-  return Math.max(1, Math.ceil(productos / POR_PAGINA[estilo]));
+/** Mosaico: tarjeta con el nombre arriba, la foto, unas líneas y el precio en pastilla. */
+function fichaTarjeta(pagina: PDFPage, l: Lienzo, producto: ProductoExportable, caja: Caja, imagen: PDFImage | undefined) {
+  const { fuentes, paleta } = l;
+  const arriba = caja.y + caja.alto;
+  pagina.drawRectangle({ x: caja.x, y: caja.y, width: caja.ancho, height: caja.alto, color: paleta.fondo, borderColor: paleta.texto, borderWidth: 0.5, borderOpacity: 0.25 });
+  const ancho = caja.ancho - 16;
+  let y = escribir(pagina, partirEnLineas(producto.nombre, fuentes.titulos, 11.5, ancho).slice(0, 2), caja.x + 8, arriba - 18, fuentes.titulos, 11.5, paleta.texto, 1.1);
+  const lado = Math.max(40, Math.min(ancho, y - caja.y - 66));
+  imagenEnCaja(pagina, l, imagen, producto.nombre, caja.x + (caja.ancho - lado) / 2, y - lado + 4, lado);
+  y = y - lado - 8;
+  const caben = Math.floor((y - (caja.y + 34)) / 10) + 1;
+  escribir(pagina, recortar(partirEnLineas(producto.descripcion, fuentes.normal, 8, ancho), caben), caja.x + 8, y, fuentes.normal, 8, paleta.texto, 1.2);
+  const precio = aTextoDelPdf(producto.precio_texto);
+  const anchoPrecio = fuentes.negrita.widthOfTextAtSize(precio, 10.5) + 20;
+  rectanguloRedondo(pagina, caja.x + 8, caja.y + 8, Math.min(anchoPrecio, ancho), 20, 10, paleta.acento);
+  pagina.drawText(precio, { x: caja.x + 18, y: caja.y + 14, size: 10.5, font: fuentes.negrita, color: paleta.sobreAcento });
+}
+
+/** La banda vertical del mosaico, con el nombre de la sección girado. */
+function bandaLateral(pagina: PDFPage, l: Lienzo, nombre: string, x: number, abajo: number, alto: number, ancho: number) {
+  const { fuentes, paleta } = l;
+  pagina.drawRectangle({ x, y: abajo, width: ancho, height: alto, color: paleta.primario });
+  const texto = recortar(partirEnLineas(aTextoDelPdf(nombre).toUpperCase(), fuentes.negrita, 12, alto - 28), 1)[0] ?? '';
+  pagina.pushOperators(setCharacterSpacing(2));
+  pagina.drawText(texto, { x: x + ancho / 2 + 4, y: abajo + 16, size: 12, font: fuentes.negrita, color: paleta.sobrePrimario, rotate: degrees(90) });
+  pagina.pushOperators(setCharacterSpacing(0));
+}
+
+/** Bandas: el texto a la izquierda y la foto grande a la derecha, con franjas que alternan. */
+function fichaBanda(pagina: PDFPage, l: Lienzo, producto: ProductoExportable, caja: Caja, imagen: PDFImage | undefined, alterna: boolean) {
+  const { fuentes, paleta } = l;
+  const tinta = alterna ? paleta.sobreSuave : paleta.texto;
+  if (alterna) pagina.drawRectangle({ x: 0, y: caja.y, width: ANCHO, height: caja.alto, color: paleta.suave });
+  const lado = Math.min(caja.alto - 24, 210);
+  imagenRedondeada(pagina, l, imagen, producto.nombre, caja.x + caja.ancho - lado, caja.y + (caja.alto - lado) / 2, lado, 12);
+  const ancho = caja.ancho - lado - 26;
+  const arriba = caja.y + caja.alto - 22;
+  espaciado(pagina, `${producto.seccion}${producto.tipo === 'servicio' ? ' · servicio' : ''}`, caja.x, arriba, fuentes.negrita, 7.5, tinta, 1.6);
+  let y = escribir(pagina, partirEnLineas(producto.nombre, fuentes.titulos, 20, ancho).slice(0, 2), caja.x, arriba - 26, fuentes.titulos, 20, tinta, 1.08);
+  pagina.drawRectangle({ x: caja.x, y: y + 8, width: 36, height: 3, color: paleta.acento });
+  const limite = caja.y + 46;
+  const lineas = cuerpoDeFicha(producto, fuentes, 9.5, ancho, () => '· ');
+  escribir(pagina, recortar(lineas, Math.floor((y - 6 - limite) / 12.5) + 1), caja.x, y - 8, fuentes.normal, 9.5, tinta, 1.3);
+  const precio = aTextoDelPdf(producto.precio_texto);
+  const anchoPrecio = fuentes.titulos.widthOfTextAtSize(precio, 15) + 24;
+  rectanguloRedondo(pagina, caja.x, caja.y + 14, anchoPrecio, 26, 13, paleta.acento);
+  pagina.drawText(precio, { x: caja.x + 12, y: caja.y + 22, size: 15, font: fuentes.titulos, color: paleta.sobreAcento });
+}
+
+/** Redondas: tarjeta de bordes suaves con la foto redondeada arriba y el precio en pastilla. */
+function fichaRedonda(pagina: PDFPage, l: Lienzo, producto: ProductoExportable, caja: Caja, imagen: PDFImage | undefined) {
+  const { fuentes, paleta } = l;
+  const arriba = caja.y + caja.alto;
+  rectanguloRedondo(pagina, caja.x, caja.y, caja.ancho, caja.alto, 18, paleta.suave);
+  const lado = Math.max(40, Math.min(caja.ancho - 24, caja.alto - 92));
+  imagenRedondeada(pagina, l, imagen, producto.nombre, caja.x + (caja.ancho - lado) / 2, arriba - 12 - lado, lado, 14);
+  if (producto.tipo === 'servicio') {
+    rectanguloRedondo(pagina, caja.x + 20, arriba - 32, 62, 16, 8, paleta.primario);
+    espaciado(pagina, 'Servicio', caja.x + 27, arriba - 27, fuentes.negrita, 7, paleta.sobrePrimario, 1);
+  }
+  const ancho = caja.ancho - 28;
+  let y = escribir(pagina, partirEnLineas(producto.nombre, fuentes.titulos, 13, ancho).slice(0, 2), caja.x + 14, arriba - lado - 30, fuentes.titulos, 13, paleta.sobreSuave, 1.1);
+  const caben = Math.floor((y - (caja.y + 40)) / 10.5) + 1;
+  y = escribir(pagina, recortar(partirEnLineas(producto.descripcion, fuentes.normal, 8.5, ancho), caben), caja.x + 14, y, fuentes.normal, 8.5, paleta.sobreSuave, 1.25);
+  const precio = aTextoDelPdf(producto.precio_texto);
+  const anchoPrecio = fuentes.negrita.widthOfTextAtSize(precio, 11) + 22;
+  rectanguloRedondo(pagina, caja.x + 14, caja.y + 12, Math.min(anchoPrecio, ancho), 22, 11, paleta.primario);
+  pagina.drawText(precio, { x: caja.x + 25, y: caja.y + 19, size: 11, font: fuentes.negrita, color: paleta.sobrePrimario });
+}
+
+/** Cuántos productos por página pone la presentación que eligió el Estratega. */
+export const porPaginaDe = (estilo: EstiloDePresentacion = 'editorial'): number => POR_PAGINA[estilo];
+
+/**
+ * Las páginas que ocupa cada sección: el título va en la primera. Recibe la
+ * presentación de la marca o directamente cuántos productos van por página.
+ */
+export function paginasPorSeccion(productos: number, estiloOCantidad: EstiloDePresentacion | number = 'editorial'): number {
+  const porPagina = typeof estiloOCantidad === 'number' ? estiloOCantidad : POR_PAGINA[estiloOCantidad];
+  return Math.max(1, Math.ceil(productos / porPagina));
+}
+
+/** Columnas de las páginas en cuadrícula; las demás van una ficha por fila. */
+function columnasDe(diseno: DisenoDeCatalogo, porPagina: number): number {
+  if (diseno.pagina === 'lista' || diseno.pagina === 'vitrina' || diseno.pagina === 'redondas') return 2;
+  if (diseno.pagina === 'tarjetas') return porPagina >= 6 ? 3 : 2;
+  return 1;
 }
 
 export interface OpcionesDePdf {
@@ -576,8 +949,10 @@ export interface OpcionesDePdf {
   fecha?: string;
   /** El logo del negocio en PNG o JPEG. Si no llega o no se puede leer, el sello lleva las iniciales. */
   logo?: Uint8Array | null;
-  /** FIA-9: cuántos productos por página eligió el dueño; sin elegir, los de la presentación de la marca. */
-  porPagina?: ProductosPorPagina | null;
+  /** FIA-9: el diseño que eligió el dueño; sin elegir, el de la presentación de la marca. */
+  diseno?: IdDeDiseno | null;
+  /** FIA-9: cuántos productos por página, si el diseño lo ofrece; si no, los del diseño. */
+  porPagina?: number | null;
 }
 
 /** Incrusta el logo, sea PNG o JPEG. Un logo que no se puede leer no frena el catálogo. */
@@ -610,11 +985,11 @@ export async function construirPdf(catalogo: CatalogoExportable, opciones: Opcio
   doc.setProducer('Crearticulo');
   doc.setLanguage('es');
   const estilo = catalogo.marca.presentacion?.estilo ?? 'editorial';
+  const { diseno, porPagina } = disenoDelCatalogo(estilo, opciones.diseno, opciones.porPagina);
   const l: Lienzo = {
-    catalogo, fuentes: await fuentesDe(doc, catalogo), paleta: paletaDe(catalogo), estilo, logo: await incrustarLogo(doc, opciones.logo),
+    catalogo, fuentes: await fuentesDe(doc, catalogo), paleta: paletaDe(catalogo), estilo, diseno, logo: await incrustarLogo(doc, opciones.logo),
   };
   const fecha = opciones.fecha ?? new Date().toLocaleDateString('es-PE', { year: 'numeric', month: 'long' });
-  const fichas = estiloDeLasFichas(estilo, opciones.porPagina);
 
   const incrustadas = new Map<string, PDFImage>();
   for (const [id, bytes] of Object.entries(opciones.imagenes ?? {})) {
@@ -635,15 +1010,16 @@ export async function construirPdf(catalogo: CatalogoExportable, opciones: Opcio
   let numero = 3;
   for (const seccion of catalogo.secciones) {
     paginasDeSeccion.push(numero);
-    numero += paginasPorSeccion(seccion.productos.length, fichas);
+    numero += paginasPorSeccion(seccion.productos.length, porPagina);
   }
   dibujarIndice(indice, l, paginasDeSeccion);
   piePagina(indice, 2, l);
 
-  const porPagina = POR_PAGINA[fichas];
+  const columnas = columnasDe(diseno, porPagina);
+  const filas = Math.ceil(porPagina / columnas);
   let numeroDeFicha = 0;
   catalogo.secciones.forEach((seccion, s) => {
-    const paginas = paginasPorSeccion(seccion.productos.length, fichas);
+    const paginas = paginasPorSeccion(seccion.productos.length, porPagina);
     for (let p = 0; p < paginas; p += 1) {
       const pagina = doc.addPage([ANCHO, ALTO]);
       fondo(pagina, l.paleta.fondo);
@@ -656,28 +1032,33 @@ export async function construirPdf(catalogo: CatalogoExportable, opciones: Opcio
       }
       const deLaPagina = seccion.productos.slice(p * porPagina, (p + 1) * porPagina);
       const abajo = 48;
-      const ancho = ANCHO - 2 * MARGEN;
-      if (fichas === 'vitrina') {
-        const separacion = 14;
-        const anchoCaja = (ancho - separacion) / 2;
-        const altoCaja = (y - abajo - separacion) / 2;
-        deLaPagina.forEach((producto, i) => {
-          numeroDeFicha += 1;
-          const caja = { x: MARGEN + (i % 2) * (anchoCaja + separacion), y: y - (Math.floor(i / 2) + 1) * altoCaja - Math.floor(i / 2) * separacion, ancho: anchoCaja, alto: altoCaja };
-          fichaVitrina(pagina, l, producto, caja, incrustadas.get(producto.id));
-        });
-      } else {
-        const separacion = fichas === 'editorial' ? 30 : 14;
-        const alto = (y - abajo - separacion * (porPagina - 1)) / porPagina;
-        deLaPagina.forEach((producto, i) => {
-          numeroDeFicha += 1;
-          const caja = { x: MARGEN, y: y - (i + 1) * alto - i * separacion, ancho, alto };
-          const imagen = incrustadas.get(producto.id);
-          if (fichas === 'editorial') fichaEditorial(pagina, l, producto, caja, imagen, i % 2 === 1, numeroDeFicha);
-          else if (fichas === 'tecnico') fichaTecnica(pagina, l, producto, caja, imagen, numeroDeFicha);
-          else fichaCercana(pagina, l, producto, caja, imagen);
-        });
+      let x0 = MARGEN;
+      let ancho = ANCHO - 2 * MARGEN;
+      if (diseno.pagina === 'tarjetas') {
+        bandaLateral(pagina, l, seccion.nombre, MARGEN, abajo, y - abajo, 32);
+        x0 += 46;
+        ancho -= 46;
       }
+      const separacion = diseno.pagina === 'bandas' ? 0 : diseno.pagina === 'editorial' ? 30 : diseno.pagina === 'lista' ? 18 : 14;
+      const altoCaja = (y - abajo - separacion * (filas - 1)) / filas;
+      const anchoCaja = (ancho - separacion * (columnas - 1)) / columnas;
+      deLaPagina.forEach((producto, i) => {
+        numeroDeFicha += 1;
+        const columna = i % columnas;
+        const fila = Math.floor(i / columnas);
+        const caja = { x: x0 + columna * (anchoCaja + separacion), y: y - (fila + 1) * altoCaja - fila * separacion, ancho: anchoCaja, alto: altoCaja };
+        const imagen = incrustadas.get(producto.id);
+        switch (diseno.pagina) {
+          case 'editorial': fichaEditorial(pagina, l, producto, caja, imagen, i % 2 === 1, numeroDeFicha); break;
+          case 'tecnico': fichaTecnica(pagina, l, producto, caja, imagen, numeroDeFicha); break;
+          case 'cercano': fichaCercana(pagina, l, producto, caja, imagen); break;
+          case 'vitrina': fichaVitrina(pagina, l, producto, caja, imagen); break;
+          case 'lista': fichaLista(pagina, l, producto, caja, imagen); break;
+          case 'tarjetas': fichaTarjeta(pagina, l, producto, caja, imagen); break;
+          case 'bandas': fichaBanda(pagina, l, producto, caja, imagen, i % 2 === 1); break;
+          case 'redondas': fichaRedonda(pagina, l, producto, caja, imagen); break;
+        }
+      });
       piePagina(pagina, paginasDeSeccion[s]! + p, l);
     }
   });

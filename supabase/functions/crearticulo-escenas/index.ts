@@ -179,7 +179,7 @@ Deno.serve(async (req) => {
   if (cuerpo.accion !== 'generar') return error('Acción desconocida');
   const pedido = PedidoDeEscena.safeParse(cuerpo);
   if (!pedido.success) return error(pedido.error.issues[0]?.message ?? 'Pedido no válido');
-  const { negocio_id: negocioId, producto_id: productoId, idea, nivel: nivelPedido, formato } = pedido.data;
+  const { negocio_id: negocioId, producto_id: productoId, idea, nivel: nivelPedido, formato, estilo_creativo: estiloCreativo } = pedido.data;
 
   // RLS: solo el dueño ve su negocio.
   const { data: negocio } = await usuario.from('negocios').select('id, nombre, rubro, frase, nivel_detalle').eq('id', negocioId).maybeSingle();
@@ -242,6 +242,7 @@ Deno.serve(async (req) => {
     formato,
     estiloFotografico,
     conReferenciaDeEstilo: Boolean(deEstilo),
+    estiloCreativo,
   });
   // La base vuelve a revisar el tope: dos pedidos a la vez no lo pasan.
   const { data: fila, error: e7 } = await db.from('escenas').insert({

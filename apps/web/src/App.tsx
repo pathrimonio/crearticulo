@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Aviso, Boton, Cargando, MarcaCrearticulo } from './componentes/ui.tsx';
+import { MaquetaDelPanel } from './componentes/MaquetaDelPanel.tsx';
+import { Aviso, Boton, MarcaCrearticulo } from './componentes/ui.tsx';
 import { AltaNegocio } from './pantallas/AltaNegocio.tsx';
+import { Encargo } from './pantallas/Encargo.tsx';
 import { Ingreso, NuevaContrasena } from './pantallas/Ingreso.tsx';
 import { Panel } from './pantallas/Panel.tsx';
 import { elegirServicio } from './servicio/index.ts';
@@ -45,6 +47,10 @@ function BarraDeCuenta({ correo, alSalir }: { correo: string; alSalir: () => voi
 
 export function App() {
   const [pantalla, setPantalla] = useState<Pantalla>({ tipo: 'cargando' });
+  // Se empieza con una sola instrucción al Jefe de equipo; el formulario queda para quien lo prefiera.
+  const [conFormulario, setConFormulario] = useState(() => {
+    try { return localStorage.getItem('crearticulo:entrada') === 'formulario'; } catch { return false; }
+  });
 
   const cargar = useCallback(async () => {
     try {
@@ -85,9 +91,9 @@ export function App() {
         <BarraDeCuenta correo={pantalla.correo} alSalir={salir} />
       )}
       <main id="contenido" tabIndex={-1} className="outline-none">
-        {/* Cada pantalla nueva entra con un fundido corto: el paso de una a otra no es un salto. */}
-        <div key={pantalla.tipo} className="animate-entrar">
-        {pantalla.tipo === 'cargando' && <Cargando texto="Preparando tu espacio…" />}
+        {/* Cada pantalla nueva entra con un fundido corto. La maqueta y el panel no: el panel se encarga de pasar de una al otro sin salto. */}
+        <div key={pantalla.tipo} className={pantalla.tipo === 'cargando' || pantalla.tipo === 'panel' ? '' : 'animate-entrar'}>
+        {pantalla.tipo === 'cargando' && <MaquetaDelPanel conBarra={servicio.modo !== 'demo'} />}
         {pantalla.tipo === 'error' && (
           <div className="mx-auto max-w-md space-y-4 px-4 py-24">
             <MarcaCrearticulo />
@@ -104,7 +110,14 @@ export function App() {
         )}
         {pantalla.tipo === 'ingreso' && <Ingreso servicio={servicio} alEntrar={() => void cargar()} />}
         {pantalla.tipo === 'nueva_contrasena' && <NuevaContrasena servicio={servicio} alTerminar={() => void cargar()} />}
-        {pantalla.tipo === 'alta' && (
+        {pantalla.tipo === 'alta' && !conFormulario && (
+          <Encargo
+            servicio={servicio}
+            alCrear={(negocio) => setPantalla({ tipo: 'panel', negocio, correo: pantalla.correo })}
+            alUsarFormulario={() => setConFormulario(true)}
+          />
+        )}
+        {pantalla.tipo === 'alta' && conFormulario && (
           <AltaNegocio servicio={servicio} alCrear={(negocio) => setPantalla({ tipo: 'panel', negocio, correo: pantalla.correo })} />
         )}
         {pantalla.tipo === 'panel' && <Panel servicio={servicio} negocio={pantalla.negocio} />}

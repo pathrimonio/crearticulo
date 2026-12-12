@@ -44,16 +44,41 @@ test('el equipo trabaja solo, se ve quién hace qué y entrega todo sin paradas'
   // Sin aprobar nada a mano, el catálogo queda listo.
   const catalogo = page.getByRole('region', { name: 'Tu catálogo' });
   await expect(catalogo).toContainText('Tu catálogo está listo', { timeout: 20_000 });
+  // Al terminar, la tarjeta del equipo se achica a una línea, sin repetir el título; el detalle se abre aparte.
+  await expect(equipo).toContainText('Tu equipo terminó los 5 pasos');
+  await expect(equipo.getByRole('heading', { name: 'Tu catálogo está listo' })).toHaveCount(0);
+  await expect(equipo.getByRole('listitem')).toHaveCount(0);
+  await equipo.getByRole('button', { name: 'Ver detalle' }).click();
   await expect(equipo.getByRole('listitem', { name: 'Diseña tu marca' })).toContainText('Le pasó tu marca a «Ordena tus productos».');
   await expect(equipo.getByRole('listitem', { name: 'Arma tu catálogo' })).toContainText('Listo. Tu catálogo quedó armado.');
   await expect(catalogo).toContainText('Tu equipo recuerda tu marca, tus colores y lo que aprobaste.');
   // El detalle queda aparte, plegado.
   await expect(page.getByRole('tablist', { name: 'Cambiar algo' })).toBeHidden();
 
+  // Lo que se lleva va primero; el catálogo armado queda debajo.
+  const fichas = page.getByRole('region', { name: 'Catálogo', exact: true });
+  expect((await catalogo.boundingBox())!.y).toBeLessThan((await fichas.boundingBox())!.y);
+  // Sin WhatsApp, el catálogo no dice cómo pedir: se pide antes de descargar.
+  const whatsapp = page.getByRole('region', { name: '¿A qué WhatsApp te escriben tus clientes?' });
+  await expect(whatsapp).toBeVisible();
+  await whatsapp.getByRole('button', { name: 'Ponerlo en mi catálogo' }).click();
+  await expect(whatsapp.getByRole('alert')).toContainText('Escribe tu número completo');
+  await whatsapp.getByLabel('Tu número de WhatsApp').fill('987 654 321');
+  await whatsapp.getByRole('button', { name: 'Ponerlo en mi catálogo' }).click();
+  await expect(page.getByText('Listo: tu WhatsApp 987 654 321 ya sale en tu catálogo y en tus imágenes.')).toBeVisible();
+
   // Tres botones grandes.
-  const [pdf] = await Promise.all([page.waitForEvent('download'), catalogo.getByRole('button', { name: 'Descargar catálogo', exact: true }).click()]);
+  // "Visualizar catálogo": primero el diseño, luego la vista previa con su botón de descarga.
+  await catalogo.getByRole('button', { name: 'Visualizar catálogo', exact: true }).click();
+  const vista = page.getByRole('dialog', { name: 'Tu catálogo en PDF' });
+  await expect(vista.getByRole('heading', { name: '¿Cómo quieres tu catálogo en PDF?' })).toBeVisible();
+  await vista.getByRole('button', { name: 'Ver mi catálogo' }).click();
+  await expect(vista.locator('object[aria-label="Vista previa de catalogo-panaderia-rosa.pdf"]')).toBeAttached({ timeout: 20_000 });
+  const [pdf] = await Promise.all([page.waitForEvent('download'), vista.getByRole('button', { name: 'Descargar catálogo', exact: true }).click()]);
   expect(pdf.suggestedFilename()).toBe('catalogo-panaderia-rosa.pdf');
   expect((await readFile((await pdf.path())!)).subarray(0, 5).toString()).toBe('%PDF-');
+  await vista.getByRole('button', { name: 'Cerrar' }).click();
+  await expect(vista).toBeHidden();
   await expect(catalogo.getByRole('button', { name: 'Descargar imágenes', exact: true })).toBeEnabled();
   await expect(catalogo.getByRole('button', { name: 'Descargar plan de la semana' })).toBeEnabled();
 });
@@ -84,6 +109,8 @@ test('cada semana: oferta con su imagen y texto, plan de 7 días y productos nue
   const formulario = semana.getByRole('form', { name: 'Agregar un producto o servicio' });
   await formulario.getByLabel('Nombre').fill('Croissant de mantequilla');
   await formulario.getByLabel('Precio').fill('6');
+  await formulario.getByRole('button', { name: 'No tengo foto: búscala' }).click();
+  await formulario.getByRole('list', { name: 'Fotos encontradas' }).getByRole('button').first().click();
   await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();
   await expect(catalogo).toContainText('3 productos', { timeout: 20_000 });
 });

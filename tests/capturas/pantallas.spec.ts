@@ -379,12 +379,15 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await page.getByRole('button', { name: 'Guardar contactos' }).click();
 
     await page.getByRole('link', { name: 'Ir a la edición por capas' }).click();
+    // El selector de arriba (perfil, flyer o ficha) y, debajo, el editor de lo elegido.
+    const zona = page.locator('#edicion-por-capas');
+    const usos = page.getByRole('radiogroup', { name: 'Para usar en' });
+    await usos.getByRole('radio', { name: /^Flyer/ }).click();
     const editor = page.getByRole('region', { name: 'Edición por capas' });
-    await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Flyer/ }).click();
     await editor.getByRole('button', { name: 'Poner otra vez los datos del negocio' }).click();
-    await editor.scrollIntoViewIfNeeded();
+    await zona.scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
-    await editor.screenshot({ path: `capturas/FIA-9-10-editor-flyer-${dispositivo}.png` });
+    await zona.screenshot({ path: `capturas/FIA-9-10-editor-flyer-${dispositivo}.png` });
 
     await editor.getByRole('button', { name: 'Varita: sugerir diseños' }).click();
     await page.waitForTimeout(500);
@@ -395,6 +398,8 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await page.waitForTimeout(300);
     await editor.screenshot({ path: `capturas/FIA-9-12-capa-precio-${dispositivo}.png` });
 
+    // Las referencias de diseño son una tarjeta plegada del panel de herramientas.
+    await editor.locator('summary', { hasText: 'Referencias de diseño' }).click();
     const referencias = editor.getByRole('group', { name: 'Referencias de tu rubro' });
     await referencias.scrollIntoViewIfNeeded();
     await referencias.getByRole('button').first().click();
@@ -409,18 +414,24 @@ for (const [dispositivo, ancho, alto] of [['escritorio', 1280, 900], ['celular',
     await page.waitForTimeout(500);
     await editor.screenshot({ path: `capturas/FIA-9-14-sugerencias-internet-${dispositivo}.png` });
 
-    // Para qué sale: la imagen de perfil con un fondo de marca.
-    await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Perfil/ }).click();
+    // El flyer con un fondo de marca.
     const capas = editor.getByRole('list', { name: 'Capas del flyer' });
     await capas.getByRole('button', { name: /^Fondo/ }).first().click();
     await editor.getByLabel('Estilo').selectOption('marca');
     await editor.getByRole('radiogroup', { name: 'Fondo de marca' }).getByRole('radio', { name: 'Formas' }).click();
-    await editor.scrollIntoViewIfNeeded();
+    await zona.scrollIntoViewIfNeeded();
     await page.waitForTimeout(500);
-    await editor.screenshot({ path: `capturas/FIA-9-15-perfil-fondo-formas-${dispositivo}.png` });
-    await editor.getByRole('radiogroup', { name: 'Para usar en' }).getByRole('radio', { name: /^Ficha del catálogo/ }).click();
+    await zona.screenshot({ path: `capturas/FIA-9-15-flyer-fondo-formas-${dispositivo}.png` });
+    // La ficha del catálogo, en el mismo lugar.
+    await usos.getByRole('radio', { name: /^Ficha del catálogo/ }).click();
+    await expect(page.getByRole('article', { name: /^Ficha de .+ en el editor$/ })).toBeVisible();
     await page.waitForTimeout(500);
-    await editor.screenshot({ path: `capturas/FIA-9-16-ficha-del-catalogo-${dispositivo}.png` });
+    await zona.screenshot({ path: `capturas/FIA-9-16-ficha-del-catalogo-${dispositivo}.png` });
+    // El perfil: la imagen del producto de siempre, con sus herramientas.
+    await usos.getByRole('radio', { name: /^Perfil/ }).click();
+    await expect(editor).toBeHidden();
+    await page.waitForTimeout(500);
+    await zona.screenshot({ path: `capturas/FIA-9-17-perfil-${dispositivo}.png` });
   });
 }
 
