@@ -27,6 +27,7 @@ import { dibujarPieza, logoEnPng } from '../plantillas/lienzo.ts';
 import { dibujarFormato, FORMATO, type FormatoDePieza } from '../plantillas/formatos.ts';
 import type { EtiquetaDeProducto, NegocioGuardado, ProductoGuardado, ProductoNuevo, Servicio, Situacion } from '../servicio/tipos.ts';
 import { Entrega } from './Entrega.tsx';
+import { WhatsappParaLaEntrega } from '../componentes/WhatsappParaLaEntrega.tsx';
 import { ContactosDelNegocio, PiezasDeUnProducto } from './PiezasParaRedes.tsx';
 import { ExportarParaRedes } from './ExportarParaRedes.tsx';
 import { TextosParaRedes } from './TextosParaRedes.tsx';
@@ -114,6 +115,34 @@ function PieDePublicacion({ titulo, texto }: { titulo: string; texto: string }) 
  * ya aprobó; cada descarga queda registrada con la versión de su marca. Los
  * pies de publicación se pueden copiar uno por uno.
  */
+/** Íconos propios de cada descarga, con un mismo trazo: hoja con portada, imágenes y tabla. */
+function IconoDeFormato({ clave }: { clave: 'pdf' | 'zip' | 'xlsx' }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
+      {clave === 'pdf' && (
+        <>
+          <path d="M6 3h8l4 4v14H6z" />
+          <path d="M14 3v4h4" />
+          <path d="M9 12h6M9 16h4" />
+        </>
+      )}
+      {clave === 'zip' && (
+        <>
+          <rect x="3" y="5" width="14" height="12" rx="2" />
+          <path d="M7 21h12a2 2 0 0 0 2-2V9" />
+          <path d="M3 14l4-4 4 4 2-2 4 4" />
+        </>
+      )}
+      {clave === 'xlsx' && (
+        <>
+          <rect x="4" y="4" width="16" height="16" rx="2" />
+          <path d="M4 10h16M4 15h16M10 4v16" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export default function Descargas({ servicio, negocio, situacion, alGuardarRedes, vista = 'completa', alAgregarProducto, alEditarEtiqueta }: {
   servicio: Servicio;
   negocio: NegocioGuardado;
@@ -131,6 +160,8 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   const [aviso, setAviso] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [entregas, cambiarEntregas] = useEntregas(negocio.id);
+  // Se pidió el WhatsApp en la entrega: el aviso de que quedó guardado sigue a la vista.
+  const [pidioWhatsapp, setPidioWhatsapp] = useState(false);
 
   // El aviso de una descarga se va solo, para no tapar la página.
   useEffect(() => {
@@ -309,9 +340,9 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   }
 
   const formatos = [
-    { clave: 'pdf', icono: '▤', titulo: 'Catálogo en PDF', detalle: 'Portada, secciones y una ficha por producto, listo para enviar por WhatsApp o imprimir.', accion: pdf, texto: 'Descargar catálogo en PDF', armando: 'Armando el PDF…', principal: true },
-    { clave: 'zip', icono: '▦', titulo: 'Imágenes para redes', detalle: 'Las imágenes que elegiste de cada producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: () => zip(), texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
-    { clave: 'xlsx', icono: '▥', titulo: 'Lista en Excel', detalle: 'Nombre, precio, sección y tags de cada producto, para tu inventario o tienda en línea.', accion: xlsx, texto: 'Descargar lista en Excel', armando: 'Armando el Excel…', principal: false },
+    { clave: 'pdf', titulo: 'Catálogo en PDF', detalle: 'Portada, secciones y una ficha por producto, listo para enviar por WhatsApp o imprimir.', accion: pdf, texto: 'Descargar catálogo en PDF', armando: 'Armando el PDF…', principal: true },
+    { clave: 'zip', titulo: 'Imágenes para redes', detalle: 'Las imágenes que elegiste de cada producto, con tu logo y tus contactos, y los textos para publicar, en un .zip.', accion: () => zip(), texto: 'Descargar imágenes (JPG)', armando: 'Armando las imágenes…', principal: false },
+    { clave: 'xlsx', titulo: 'Lista en Excel', detalle: 'Nombre, precio, sección y tags de cada producto, para tu inventario o tienda en línea.', accion: xlsx, texto: 'Descargar lista en Excel', armando: 'Armando el Excel…', principal: false },
   ] as const;
   const avisos = (
     <>
@@ -337,8 +368,13 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
   );
 
   if (vista === 'entrega') {
+    // Sin WhatsApp, el catálogo no le dice al cliente cómo pedir: se pide antes de las descargas.
+    const sinWhatsapp = !exportable.negocio.contacto.some((l) => l.red === 'whatsapp');
     return (
-      <>
+      <div className="space-y-4">
+        {(sinWhatsapp || pidioWhatsapp) && (
+          <WhatsappParaLaEntrega redes={negocio.redes} alGuardar={async (r) => { setPidioWhatsapp(true); await alGuardarRedes(r); }} />
+        )}
         <Entrega
           negocio={negocio}
           exportable={exportable}
@@ -362,7 +398,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           alEditarEtiqueta={alEditarEtiqueta}
         />
         {avisos}
-      </>
+      </div>
     );
   }
 
@@ -381,7 +417,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
       <ul className="grid gap-3 md:grid-cols-3">
         {formatos.map((f) => (
           <li key={f.clave} className={`flex flex-col gap-3 rounded-2xl p-4 shadow-sm ring-1 sm:p-5 ${f.principal ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white text-stone-900 ring-black/10'}`}>
-            <span aria-hidden="true" className={`inline-flex h-10 w-10 items-center justify-center rounded-xl text-xl ${f.principal ? 'bg-white/10' : 'bg-stone-100'}`}>{f.icono}</span>
+            <span aria-hidden="true" className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${f.principal ? 'bg-white/10' : 'bg-stone-100'}`}><IconoDeFormato clave={f.clave} /></span>
             <div className="flex-1 space-y-1">
               <h3 className="font-semibold">{f.titulo}</h3>
               <p className={`text-sm ${f.principal ? 'text-stone-300' : 'text-stone-600'}`}>{f.detalle}</p>

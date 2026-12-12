@@ -55,6 +55,18 @@ test('el equipo trabaja solo, se ve quién hace qué y entrega todo sin paradas'
   // El detalle queda aparte, plegado.
   await expect(page.getByRole('tablist', { name: 'Cambiar algo' })).toBeHidden();
 
+  // Lo que se lleva va primero; el catálogo armado queda debajo.
+  const fichas = page.getByRole('region', { name: 'Catálogo', exact: true });
+  expect((await catalogo.boundingBox())!.y).toBeLessThan((await fichas.boundingBox())!.y);
+  // Sin WhatsApp, el catálogo no dice cómo pedir: se pide antes de descargar.
+  const whatsapp = page.getByRole('region', { name: '¿A qué WhatsApp te escriben tus clientes?' });
+  await expect(whatsapp).toBeVisible();
+  await whatsapp.getByRole('button', { name: 'Ponerlo en mi catálogo' }).click();
+  await expect(whatsapp.getByRole('alert')).toContainText('Escribe tu número completo');
+  await whatsapp.getByLabel('Tu número de WhatsApp').fill('987 654 321');
+  await whatsapp.getByRole('button', { name: 'Ponerlo en mi catálogo' }).click();
+  await expect(page.getByText('Listo: tu WhatsApp 987 654 321 ya sale en tu catálogo y en tus imágenes.')).toBeVisible();
+
   // Tres botones grandes.
   const [pdf] = await Promise.all([page.waitForEvent('download'), catalogo.getByRole('button', { name: 'Descargar catálogo', exact: true }).click()]);
   expect(pdf.suggestedFilename()).toBe('catalogo-panaderia-rosa.pdf');
