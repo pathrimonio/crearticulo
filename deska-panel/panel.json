@@ -9,7 +9,7 @@
   "category": "productivity",
   "permissions": ["agent", "notify", "clipboard-write"],
   "network": [],
-  "sdk": 8,
+  "sdk": 4,
   "contributes": {
     "panel": {
       "entry": "index.html",
@@ -18,7 +18,6 @@
     }
   },
   "agent": {
-    "summary": "Arma el catálogo de un pequeño negocio: los agentes cargan el negocio, los productos con foto y la marca; la persona aprueba la marca y guarda el catálogo.",
     "actions": [
       {
         "name": "set_business",

@@ -57,7 +57,7 @@ npm run test:e2e    # Playwright contra la web en modo demo
 
 Aprobar la marca y guardar los archivos los hace solo la persona, desde el panel.
 
-**Cómo instalarlo.** Hace falta Deska 2.9.0 o posterior.
+**Cómo instalarlo.** Hace falta un Deska que acepte paneles con acciones para agentes (`"sdk": 4`).
 
 1. Descarga este repositorio (en GitHub: **Code › Download ZIP**) y descomprímelo. Solo necesitas la carpeta `deska-panel/`.
 2. En Deska abre **Marketplace › Yours › My panels › Create a panel** (Build a panel) y elige **Load a folder**.
