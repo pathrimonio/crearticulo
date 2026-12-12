@@ -38,22 +38,71 @@
   input[type='radio'] {
     accent-color: #1c1917;
   }
+  /*
+   * Movimiento: curvas compartidas y una sola regla para "reducir movimiento".
+   * Con esa preferencia nada se desplaza (las entradas solo funden), los brillos
+   * que recorren una barra se quedan quietos y los botones no se hunden; los
+   * cambios de color y de estado se siguen viendo.
+   */
+  :root {
+    --ease-salida: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-mover: cubic-bezier(0.77, 0, 0.175, 1);
+    --m-dist: 1;
+  }
   @media (prefers-reduced-motion: reduce) {
-    *,
-    ::before,
-    ::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
+    :root {
+      --m-dist: 0;
     }
+    html {
+      scroll-behavior: auto;
+    }
+    .animate-relevo {
+      animation: none !important;
+      opacity: 0;
+    }
+    .animate-sello {
+      animation-name: desvanecer !important;
+    }
+    .animate-spin {
+      animation-duration: 1.6s !important;
+    }
+    /* La barra que no sabe cuánto falta deja de correr de lado y solo late. */
+    .barra-indeterminada {
+      width: 100% !important;
+      animation: respirar 1.8s ease-in-out infinite !important;
+    }
+  }
+
+  /* Al tocar, el botón se hunde un poco: el dueño sabe que su toque llegó. */
+  :where(button, summary) {
+    transition: scale 160ms var(--ease-salida);
+  }
+  :where(button:not(:disabled):not(.touch-none)):active {
+    scale: 0.97;
+  }
+  :where(summary):active {
+    scale: 0.985;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :where(button, summary):active {
+      scale: none;
+    }
+  }
+
+  /* Al cambiar de pestaña, el contenido nuevo funde en vez de saltar. */
+  [role='tabpanel']:not([hidden]) {
+    animation: desvanecer 180ms var(--ease-salida);
+  }
+  /* Lo que se despliega baja un poco y aparece, sin dejar transformaciones puestas al terminar. */
+  details[open] > summary ~ * {
+    animation: aparecer 240ms var(--ease-salida);
   }
 }
 
 @layer components {
   /* Los campos de los formularios: grandes para el dedo en el celular. */
   .campo {
-    @apply mt-1.5 block w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-base text-stone-900 shadow-sm ring-1 ring-inset ring-stone-300 transition placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-stone-900;
+    @apply mt-1.5 block w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-base text-stone-900 shadow-sm ring-1 ring-inset ring-stone-300 transition-shadow placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-stone-900;
   }
   .campo[aria-invalid='true'] {
     @apply ring-2 ring-red-500;
@@ -103,4 +152,106 @@
   line-height: 0.82;
   padding: 0.06em 0.12em 0 0;
   color: var(--color-primario-legible, var(--color-primario));
+}
+
+/* La etiqueta de vidrio del mosaico: casi opaca en el celular, esmerilada en pantallas grandes. */
+.vidrio {
+  background: color-mix(in srgb, var(--color-fondo) 84%, transparent);
+}
+@media (min-width: 640px) {
+  .vidrio {
+    background: color-mix(in srgb, var(--color-fondo) 68%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+}
+
+/* La hoja de una ficha sube desde abajo en el celular y aparece al centro en pantallas grandes. */
+.hoja-animada[open] {
+  animation: subir-hoja 420ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+.hoja-animada[open]::backdrop {
+  animation: desvanecer 300ms ease-out;
+}
+@media (min-width: 640px) {
+  .hoja-animada[open] {
+    animation: aparecer-al-centro 260ms var(--ease-salida);
+  }
+}
+@keyframes subir-hoja {
+  from {
+    transform: translateY(calc(100% * var(--m-dist, 1)));
+    opacity: calc(1 - var(--m-dist, 1));
+  }
+}
+@keyframes aparecer-al-centro {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - 0.03 * var(--m-dist, 1)));
+  }
+}
+
+/* Los "huesos" de la maqueta mientras carga: un brillo los recorre como si se estuviera dibujando. */
+.maqueta-hueso {
+  position: relative;
+  overflow: hidden;
+  background: rgb(28 25 23 / 0.07);
+}
+.maqueta-hueso::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
+  transform: translateX(-100%);
+  animation: maqueta-brillo 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.maqueta-hueso--oscuro {
+  background: rgb(255 255 255 / 0.12);
+}
+.maqueta-hueso--oscuro::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.14), transparent);
+}
+@keyframes maqueta-brillo {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maqueta-hueso::after {
+    display: none;
+  }
+  .maqueta-hueso {
+    animation: respirar 1.8s ease-in-out infinite;
+  }
+}
+
+/* En la maqueta de index.html: la franja del modo demo o la barra de la cuenta, según la dirección. */
+.maqueta-solo-demo,
+.maqueta-demo .maqueta-sin-demo {
+  display: none;
+}
+.maqueta-demo .maqueta-solo-demo {
+  display: flex;
+}
+
+/* Los fundidos que usan las reglas de arriba (Tailwind solo escribe los que usa una clase). */
+@keyframes desvanecer {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(calc(6px * var(--m-dist, 1)));
+  }
+}
+@keyframes respirar {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }

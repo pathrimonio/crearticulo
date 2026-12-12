@@ -136,9 +136,10 @@ export function BarraDeAvance({ valor, etiqueta, className = '' }: { valor: numb
       aria-valuenow={valor === null ? undefined : Math.round(valor * 100)}
       className={`h-2 w-full overflow-hidden rounded-full bg-black/10 ${className}`}
     >
+      {/* Crece con transform (no con el ancho) para que no trabe a los celulares sencillos. */}
       <div
-        className={`h-full rounded-full bg-current transition-[width] duration-500 ${valor === null ? 'w-1/3 animate-[deslizar_1.2s_ease-in-out_infinite]' : ''}`}
-        style={valor === null ? undefined : { width: `${Math.max(4, Math.round(valor * 100))}%` }}
+        className={`h-full rounded-full bg-current ${valor === null ? 'barra-indeterminada w-1/3 animate-[deslizar_1.2s_ease-in-out_infinite]' : 'w-full origin-left transition-transform duration-500 ease-salida'}`}
+        style={valor === null ? undefined : { transform: `scaleX(${Math.max(0.04, valor)})` }}
       />
     </div>
   );
