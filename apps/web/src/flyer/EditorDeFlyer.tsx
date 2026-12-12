@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as EventoDePuntero, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type PointerEvent as EventoDePuntero, type ReactNode } from 'react';
 import { FONDOS_DE_RECORTE, NOMBRE_DE_FONDO, type InspiracionWeb, type PropuestaMarca, type RecetaDeFlyer, type RespuestaDeInspiracion } from '@crearticulo/agents';
 import { disenoDeRecorte } from '@crearticulo/templates';
 import { recortarProducto, type AvanceDelRecorte, type MetodoDeRecorte } from '../recorte/recortar.ts';
@@ -85,7 +85,7 @@ const LADO_DE_REFERENCIA = 1024;
 /** Lado del logo que el dueño sube solo para sus diseños: nítido y liviano para el navegador. */
 const LADO_DEL_LOGO = 512;
 const claveDelLogo = (negocioId: string) => `crearticulo:logo-flyer:${negocioId}`;
-const QUE_SE_DESCARGA: Record<Uso, string> = { perfil: 'la imagen de perfil', flyer: 'el flyer', catalogo: 'la ficha del catálogo' };
+const QUE_SE_DESCARGA: Record<Uso, string> = { perfil: 'imagen de perfil', flyer: 'flyer', catalogo: 'ficha del catálogo' };
 
 type Origen = 'foto' | 'escena' | 'subida';
 const NOMBRE_DE_ORIGEN: Record<Origen, string> = { foto: 'Foto del catálogo', escena: 'Escena con IA', subida: 'Imagen que subiste' };
@@ -126,6 +126,7 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
   etiqueta?: string;
 }) {
   const [uso, setUso] = useState<Uso>(usoInicial);
+  const idDelUso = useId();
   /** El logo que el dueño subió solo para sus diseños, en lugar del de su negocio. */
   const [logoPropio, setLogoPropio] = useState<string | null>(() => {
     try {
@@ -565,8 +566,8 @@ export function EditorDeFlyer({ negocio, marca, productos, metodoDeRecorte, ocup
       </div>
 
       <div className="space-y-1.5">
-        <p className="text-sm font-semibold" id={`${etiqueta}-uso`}>Para usar en</p>
-        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby={`${etiqueta}-uso`}>
+        <p className="text-sm font-semibold" id={idDelUso}>Para usar en</p>
+        <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-labelledby={idDelUso}>
           {USOS.map((u) => (
             <button key={u} type="button" role="radio" aria-checked={uso === u} onClick={() => elegirUso(u)}
               className={`rounded-xl px-2 py-2 text-left ring-1 transition ${uso === u ? 'bg-stone-900 text-white ring-stone-900' : 'bg-white ring-stone-300 hover:bg-stone-100'}`}>
@@ -836,18 +837,18 @@ function ReferenciasDeDiseno({ familia, formato, datos, conFondo, recursos, maqu
   alSubir: (e: ChangeEvent<HTMLInputElement>) => void;
 }) {
   const vista = useCallback((receta: Receta, nombre: string, motivo: string) => ({ nombre, motivo, diseno: disenoDesdeReceta(receta, formato, datos, { conFondo }).diseno }), [formato, datos, conFondo]);
-  const propias = useMemo(() => referenciasDelRubro(familia).map((r) => ({ id: r.id, receta: r.receta, vista: vista(r.receta, r.nombre, r.detalle) })), [familia, vista]);
+  const propias = useMemo(() => referenciasDelRubro(familia).map((r) => ({ id: r.id, receta: r.receta, alUsar: `la referencia ${r.nombre}`, vista: vista(r.receta, r.nombre, r.detalle) })), [familia, vista]);
   const delRubro = useMemo(() => maquetas.slice(0, 4).map((m, i) => ({
-    id: `rubro-${i}`, receta: m.receta,
+    id: `rubro-${i}`, receta: m.receta, alUsar: 'una maqueta de tu rubro',
     vista: vista(m.receta, `Del rubro ${i + 1}`, `Usada por ${m.negocios} negocios de ${NOMBRE_DE_FAMILIA[familia] === 'tu negocio' ? 'tu rubro' : NOMBRE_DE_FAMILIA[familia]}.`),
   })), [maquetas, vista, familia]);
   const deInternet = useMemo(() => internet.inspiraciones.slice(0, 4).map((x) => ({
-    id: `web-${x.posicion}-${x.dominio}`, receta: x.receta,
+    id: `web-${x.posicion}-${x.dominio}`, receta: x.receta, alUsar: `la estructura de un flyer de ${x.dominio}`,
     vista: vista(x.receta, `Puesto ${x.posicion} en internet`, `Estructura de un flyer de ${x.dominio}.`),
   })), [internet.inspiraciones, vista]);
-  const grilla = (lista: { id: string; receta: Receta; vista: ReturnType<typeof vista> }[], etiqueta: string) => (
+  const grilla = (lista: { id: string; receta: Receta; alUsar: string; vista: ReturnType<typeof vista> }[], etiqueta: string) => (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label={etiqueta}>
-      {lista.map((x) => <MiniaturaDeSugerencia key={x.id} sugerencia={x.vista} recursos={recursos} alElegir={() => alElegir(x.receta, `la estructura ${x.vista.nombre.toLowerCase()}`)} />)}
+      {lista.map((x) => <MiniaturaDeSugerencia key={x.id} sugerencia={x.vista} recursos={recursos} alElegir={() => alElegir(x.receta, x.alUsar)} />)}
     </div>
   );
   return (

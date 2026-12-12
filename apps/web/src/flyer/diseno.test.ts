@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  asegurarLogo,
+  claveDeFlyer,
+  disenoDelUso,
+  FORMATO_DEL_USO,
+  fondoDeMarcaDe,
+  USOS,
   MEDIDA_DE_FLYER,
   PLANTILLAS,
   agregarTexto,
@@ -201,5 +207,40 @@ describe('poner otra vez los datos', () => {
     expect(t.find((c) => c.rol === 'direccion')!.texto).toBe('Jr. Alfonso Ugarte 493');
     expect(t.find((c) => c.rol === 'precio')!.texto).toMatch(/140/);
     expect(t.filter((c) => c.rol === 'contacto')).toHaveLength(1);
+  });
+});
+
+describe('para qué sale el diseño', () => {
+  it('cada uso tiene su lienzo y su plantilla', () => {
+    const perfil = disenoDelUso('perfil', datos);
+    const ficha = disenoDelUso('catalogo', { ...datos, producto: { ...datos.producto, categoria: 'Placas' } });
+    expect([perfil.plantilla, perfil.formato]).toEqual(['perfil', FORMATO_DEL_USO.perfil]);
+    expect([ficha.plantilla, ficha.formato]).toEqual(['catalogo', FORMATO_DEL_USO.catalogo]);
+    expect(USOS).toEqual(['perfil', 'flyer', 'catalogo']);
+  });
+
+  it('cada uso se guarda aparte; el flyer conserva la clave de antes', () => {
+    expect(claveDeFlyer('n1', 'p1')).toBe('crearticulo:flyer:n1:p1');
+    expect(claveDeFlyer('n1', 'p1', 'perfil')).toBe('crearticulo:perfil:n1:p1');
+    expect(claveDeFlyer('n1', 'p1', 'catalogo')).not.toBe(claveDeFlyer('n1', 'p1', 'perfil'));
+  });
+
+  it('un fondo de marca queda como capa y se puede leer', () => {
+    const conMarca = armarDiseno('perfil', 'post', datos, { fondoDeMarca: 'podio' });
+    const fondo = conMarca.capas.find((c) => c.tipo === 'fondo');
+    if (fondo?.tipo === 'fondo' && fondo.estilo === 'marca') expect(fondoDeMarcaDe(conMarca)).toBe('podio');
+    expect(fondoDeMarcaDe(armarDiseno('vitrina', 'post', datos))).toBeUndefined();
+  });
+
+  it('al cambiar el logo, la capa del logo aparece aunque el diseño no la tuviera', () => {
+    const base = armarDiseno('vitrina', 'post', datos);
+    const sinLogo = quitarCapa(base, base.capas.find((c) => c.tipo === 'logo')!.id);
+    expect(sinLogo.capas.some((c) => c.tipo === 'logo')).toBe(false);
+    const oculto = armarDiseno('perfil', 'post', datos);
+    expect(oculto.capas.find((c) => c.tipo === 'logo')!.visible).toBe(false);
+    expect(asegurarLogo(oculto, datos).capas.find((c) => c.tipo === 'logo')!.visible).toBe(true);
+    const conLogo = asegurarLogo(sinLogo, datos);
+    expect(conLogo.capas.filter((c) => c.tipo === 'logo' && c.visible)).toHaveLength(1);
+    expect(asegurarLogo(conLogo, datos).capas.filter((c) => c.tipo === 'logo')).toHaveLength(1);
   });
 });

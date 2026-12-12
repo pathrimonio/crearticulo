@@ -105,14 +105,16 @@ insert into crearticulo.maquetas_de_flyer (negocio_id, receta) values
 select set_config('request.jwt.claim.sub', 'aaaaaaaa-2222-0000-0000-000000000004', true);
 do $$
 declare
-  filas record[];
+  total int;
+  primera record;
 begin
-  select array_agg(m) into filas from crearticulo.maquetas_del_rubro('bbbbbbbb-2222-0000-0000-000000000004') m;
-  if coalesce(array_length(filas, 1), 0) <> 2 then
-    raise exception 'FALLA: el rubro no dio 2 maquetas (%)', filas;
+  select count(*) into total from crearticulo.maquetas_del_rubro('bbbbbbbb-2222-0000-0000-000000000004');
+  if total <> 2 then
+    raise exception 'FALLA: el rubro no dio 2 maquetas (%)', total;
   end if;
-  if (filas[1]).negocios <> 3 or (filas[1]).receta->>'plantilla' <> 'vitrina' then
-    raise exception 'FALLA: la maqueta más usada no salió primero (%)', filas[1];
+  select * into primera from crearticulo.maquetas_del_rubro('bbbbbbbb-2222-0000-0000-000000000004') limit 1;
+  if primera.negocios <> 3 or primera.receta->>'plantilla' <> 'vitrina' then
+    raise exception 'FALLA: la maqueta más usada no salió primero (%)', primera;
   end if;
   if exists (select 1 from crearticulo.maquetas_del_rubro('bbbbbbbb-2222-0000-0000-000000000004') m where m.receta->>'plantilla' = 'banda') then
     raise exception 'FALLA: salió una maqueta de otro rubro';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RecetaDeFlyer } from '@crearticulo/agents';
-import { MEDIDA_DE_FLYER, type CapaForma, type CapaTexto, type DatosDelFlyer } from './diseno.ts';
-import { disenoDesdeReceta, familiaDelRubro, REFERENCIAS, referenciasDelRubro, type Receta } from './referencias.ts';
+import { armarDiseno, MEDIDA_DE_FLYER, type CapaForma, type CapaTexto, type DatosDelFlyer } from './diseno.ts';
+import { disenoDesdeReceta, familiaDelRubro, firmaDeReceta, leerReceta, recetaDesdeDiseno, REFERENCIAS, referenciasDelRubro, type Receta } from './referencias.ts';
 
 const datos: DatosDelFlyer = {
   negocio: { nombre: 'Grupo Tecno', frase: 'Tecnología al mejor precio', moneda: 'PEN', tieneLogo: true },
@@ -112,5 +112,39 @@ describe('flyer desde una receta', () => {
     const { diseno } = disenoDesdeReceta({ ...oferta, precio: 'texto' }, 'post', datos, { conFondo: true });
     const titulo = textos(diseno.capas).find((t) => t.rol === 'titulo')!;
     expect(titulo.color.toUpperCase()).not.toBe('#1C1917');
+  });
+});
+
+describe('la maqueta de un diseño', () => {
+  it('describe el diseño como receta, sin textos, fotos ni colores del negocio', () => {
+    const { diseno } = disenoDesdeReceta(oferta, 'post', datos, { conFondo: false });
+    const maqueta = recetaDesdeDiseno(diseno);
+    expect(maqueta).not.toBeNull();
+    expect(RecetaDeFlyer.omit({ descripcion: true }).safeParse(maqueta).success).toBe(true);
+    expect(maqueta!.plantilla).toBe('columna');
+    expect(maqueta!.fondo).toEqual({ tono: 'oscuro', estilo: 'degradado' });
+    expect(maqueta!.precio).toBe('estallido');
+    expect(maqueta!.decoraciones.map((d) => d.figura)).toEqual(['diagonal']);
+    const texto = JSON.stringify(maqueta);
+    for (const dato of ['Placa', 'Grupo Tecno', '924', '#', 'Ugarte', 'http']) expect(texto).not.toContain(dato);
+  });
+
+  it('una plantilla que no es de referencia (perfil, catálogo) sale como vitrina', () => {
+    const maqueta = recetaDesdeDiseno(armarDiseno('perfil', 'post', datos));
+    expect(maqueta?.plantilla).toBe('vitrina');
+  });
+
+  it('al volver a armarla, el título y el producto quedan en el mismo lugar', () => {
+    const { diseno } = disenoDesdeReceta(oferta, 'post', datos, { conFondo: false });
+    const maqueta = recetaDesdeDiseno(diseno)!;
+    expect(maqueta.posiciones.producto).toEqual(oferta.posiciones.producto);
+    expect(maqueta.posiciones.titulo?.x).toBe(oferta.posiciones.titulo!.x);
+    expect(maqueta.posiciones.titulo?.y).toBe(oferta.posiciones.titulo!.y);
+  });
+
+  it('lee una receta de afuera y descarta la que no sirve', () => {
+    expect(leerReceta(oferta)).toEqual(oferta);
+    expect(leerReceta({ plantilla: 'otra' })).toBeNull();
+    expect(firmaDeReceta({ ...oferta, descripcion: 'x' })).toBe(firmaDeReceta(oferta));
   });
 });

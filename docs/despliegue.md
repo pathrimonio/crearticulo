@@ -69,6 +69,14 @@ Qué crea:
   una imagen, vuelve a su foto original o pide otra con un comentario, queda
   una fila con la sección y el tipo del producto. El dueño solo la lee; la
   escribe el coordinador.
+- Maquetas e insignias (`20261212012000_crearticulo_maquetas_e_insignias.sql`):
+  la columna `productos.insignia` (de 1 a 24 letras), la tabla
+  `maquetas_de_flyer` (solo la estructura de un flyer descargado, sin fotos ni
+  textos; un disparador borra cualquier otra clave) con la función
+  `maquetas_del_rubro`, que solo responde cuando hay maquetas de 3 negocios
+  distintos del rubro sin contar el propio, y la tabla `inspiraciones_web`
+  (estructuras leídas de flyers de internet por rubro, 30 días), que solo lee
+  la clave de servicio. Pasa a 23 tablas.
 
 Qué no toca: nada del schema `public`, ni los buckets del portal, ni el alta de
 usuarios (no hay disparadores en `auth.users`). Las pruebas de `tests/db`
@@ -85,6 +93,7 @@ Funciones, con prefijo para no chocar con las del portal:
 - `crearticulo-disenador` (iteración 3): mira la foto original de cada producto y decide el encuadre, la luz, el color y el fondo de la marca, de a 3 a la vez. Solo la llama el coordinador. Usa `MODELO_RAPIDO`, que ve imágenes.
 - `crearticulo-buscador` (US-CRE-21): para cada producto marcado como de marca comercial, lee la página del producto en el sitio de la marca (la que pegó el dueño o, si existe la clave de Tavily, la que encuentra con la marca y el modelo), propone sus fotos con la fuente (las de la página y las que Tavily trae de cada resultado, siempre con su página de origen) y pasa sus datos al Redactor, que los marca por confirmar. Corre junto al Taxónomo; las fichas esperan a los dos. Solo la llama el coordinador. Usa `MODELO_RAPIDO`. Solo pide direcciones https públicas, sigue 3 redirecciones como mucho y no baja páginas de más de 2 MB ni fotos de más de 10 MB.
 - `crearticulo-maquetador` (iteración 4): escribe los pies de publicación de la portada, de cada sección y de cada producto, en una sola llamada. Si el modelo no responde, los arma con una plantilla. Solo la llama el coordinador. Usa `MODELO_MARCA`.
+- `crearticulo-inspiracion`: la llama la web con la sesión del dueño. Busca en Tavily los flyers mejor posicionados del rubro (1 crédito, US$ 0.008 por búsqueda, 3 búsquedas al día por negocio), baja hasta 4 imágenes solo en memoria y Gemini con la clave gratis lee su estructura. No guarda fotos, textos ni logos: solo la estructura, en caché 30 días por rubro. Sin `TAVILY_API_KEY` responde que la búsqueda no está disponible.
 
 La iteración 2 no cambia la base de datos: las tablas de categorías, tags y
 fichas ya estaban en la primera migración. Al desplegarla hay que publicar las
@@ -153,6 +162,8 @@ supabase functions deploy crearticulo-redactor --project-ref bdwaxgeahswmaylyxjo
 supabase functions deploy crearticulo-disenador --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-maquetador --project-ref bdwaxgeahswmaylyxjon
 supabase functions deploy crearticulo-buscador --project-ref bdwaxgeahswmaylyxjon
+supabase functions deploy crearticulo-referencia --project-ref bdwaxgeahswmaylyxjon
+supabase functions deploy crearticulo-inspiracion --project-ref bdwaxgeahswmaylyxjon
 ```
 
 ### Probar que Gemini responde

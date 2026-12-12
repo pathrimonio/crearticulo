@@ -549,6 +549,8 @@ function perfil(datos: DatosDelFlyer, m: Medidas, c: ColoresDelFlyer, cual: Fond
     texto(datos, 'precio', 'Precio', textoDePrecio(datos), {
       x: W * 0.64, y: abajo - alto * 0.05 - W * 0.075, ancho: W * 0.29, tamano: datos.producto.precio === null ? W * 0.034 : W * 0.05, color: sobrePastilla, pastilla, alinear: 'right',
     }),
+    // El contacto y la dirección quedan como capas ocultas, para mostrarlas desde la lista de capas.
+    ...pie(datos, m, arriba + alto * 0.04 + W * 0.13, { fondo: c.primario, tinta: c.sobrePrimario }, W * 0.028).map((capa) => ({ ...capa, visible: false })),
   ];
 }
 
