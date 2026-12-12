@@ -65,7 +65,7 @@ function Miniatura({ pieza, producto }: { pieza: PiezaGuardada | null; producto:
   const url = pieza?.composicion.escena && pieza.escena_url ? pieza.escena_url : sinFoto ? null : producto.foto_url;
   if (url) return <img src={url} alt="" className="h-full w-full object-cover" />;
   return (
-    <span className="flex h-full w-full items-center justify-center text-lg font-semibold" style={{ background: 'var(--color-acento)', color: 'var(--color-sobre-acento)', fontFamily: 'var(--fuente-titulos)' }}>
+    <span aria-hidden="true" className="flex h-full w-full items-center justify-center text-lg font-semibold" style={{ background: 'var(--color-acento)', color: 'var(--color-sobre-acento)', fontFamily: 'var(--fuente-titulos)' }}>
       {producto.nombre.trim().charAt(0).toUpperCase()}
     </span>
   );
