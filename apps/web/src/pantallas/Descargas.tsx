@@ -358,6 +358,7 @@ export default function Descargas({ servicio, negocio, situacion, alGuardarRedes
           armarPieza={async (id, formato) => (await piezaDe(id, formato)).blob}
           alAgregarProducto={alAgregarProducto}
           buscarFotosParaNuevo={(busqueda) => servicio.buscarFotosParaNuevo(negocio.id, busqueda)}
+          crearSeccion={(nombre) => servicio.crearSeccion(negocio.id, nombre)}
           alEditarEtiqueta={alEditarEtiqueta}
         />
         {avisos}

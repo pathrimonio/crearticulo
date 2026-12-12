@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AltaNegocio, busquedasDisponibles, IDEA_MAXIMA, type ResultadoDeFotosParaNuevo, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import { LARGO_DE_INSIGNIA } from './tipos.ts';
+import { LARGO_DE_INSIGNIA, nombreDeSeccion } from './tipos.ts';
 import { leerProductoNuevo } from './productoNuevo.ts';
 import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
@@ -499,6 +499,19 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     async moverProducto(negocioId, productoId, categoriaId) {
       await coordinador({ accion: 'mover_producto', negocio_id: negocioId, producto_id: productoId, categoria_id: categoriaId });
       for (const refrescar of refrescos) refrescar();
+    },
+    async crearSeccion(negocioId, nombre) {
+      const limpio = nombreDeSeccion(nombre);
+      const { data: actuales, error } = await db.from('categorias').select('id, nombre, orden, padre_id').eq('negocio_id', negocioId);
+      if (error) throw new Error('No pudimos leer tus secciones. Intenta de nuevo.');
+      const igual = (actuales ?? []).find((c) => !c.padre_id && c.nombre.trim().toLowerCase() === limpio.toLowerCase());
+      if (igual) return igual as CategoriaGuardada;
+      const orden = Math.max(-1, ...(actuales ?? []).filter((c) => !c.padre_id).map((c) => Number(c.orden))) + 1;
+      const { data: nueva, error: alCrear } = await db.from('categorias')
+        .insert({ negocio_id: negocioId, nombre: limpio, orden, padre_id: null })
+        .select('id, nombre, orden, padre_id').single();
+      if (alCrear || !nueva) throw new Error('No pudimos crear la sección. Intenta de nuevo.');
+      return nueva as CategoriaGuardada;
     },
     async decidirImagenEncontrada(negocioId, imagenId, decision) {
       await coordinador({ accion: 'decidir_imagen', negocio_id: negocioId, imagen_id: imagenId, decision });

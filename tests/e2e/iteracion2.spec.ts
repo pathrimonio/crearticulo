@@ -76,6 +76,17 @@ test('HU06: el dueño mueve un producto de sección y sigue con las imágenes', 
   await expect(page.getByRole('region', { name: 'Imágenes' })).toContainText('Las imágenes están listas para que las revises');
 });
 
+test('HU06: con "Otra…" el dueño crea una sección nueva y mueve ahí el producto', async ({ page }) => {
+  await hastaLasFichas(page);
+  const pie = await ficha(page, 'Pie de manzana');
+  await pie.getByRole('combobox', { name: /^Sección/ }).selectOption({ label: 'Otra…' });
+  await pie.getByLabel('Nombre de la sección nueva').fill('Postres fríos');
+  await pie.getByRole('button', { name: 'Crear sección' }).click();
+  await expect(pie.getByRole('combobox', { name: /^Sección/ }).locator('option:checked')).toHaveText('Postres fríos');
+  await cerrarFicha(page);
+  await expect(page.getByRole('region', { name: 'Sección Postres fríos' })).toContainText('Pie de manzana');
+});
+
 test('US-CRE-12: si una ficha falla, el dueño lo ve y reintenta sin volver a empezar', async ({ page }) => {
   await hastaLasFichas(page, 'velocidad=rapida&simular_fallo=ficha');
   const avance = page.getByRole('region', { name: 'Tu equipo' });

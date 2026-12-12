@@ -5,7 +5,10 @@ import {
 } from '@crearticulo/agents';
 import { leerPrecio } from '../borrador.ts';
 import { Boton } from '../componentes/ui.tsx';
-import type { BusquedaDeFotoNueva, CategoriaGuardada, ProductoNuevo } from '../servicio/tipos.ts';
+import { LARGO_DE_SECCION, nombreDeSeccion as limpiarNombreDeSeccion, type BusquedaDeFotoNueva, type CategoriaGuardada, type ProductoNuevo } from '../servicio/tipos.ts';
+
+/** En el selector de sección: escribir el nombre de una sección nueva. */
+const OTRA_SECCION = '__otra__';
 
 /** De dónde sale la foto del producto nuevo: la que sube, una encontrada o una creada con IA. */
 type FotoElegida =
@@ -21,7 +24,9 @@ type FotoElegida =
  * nombre y la descripción y el dueño elige una con un toque; si no encuentra
  * ninguna, se puede crear con IA.
  */
-export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, alGuardar, alCerrar, buscarFotos }: {
+export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, alGuardar, alCerrar, buscarFotos, crearSeccion }: {
+  /** Crea una sección nueva del catálogo (con "Otra…"); sin ella solo se eligen las que hay. */
+  crearSeccion?: (nombre: string) => Promise<CategoriaGuardada>;
   /** Las secciones y subsecciones del catálogo, en orden. */
   secciones: CategoriaGuardada[];
   nombreDeSeccion: (categoria: CategoriaGuardada) => string;
@@ -39,6 +44,7 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
   const [precio, setPrecio] = useState('');
   const [notas, setNotas] = useState('');
   const [seccion, setSeccion] = useState('');
+  const [seccionNueva, setSeccionNueva] = useState('');
   const [elegida, setElegida] = useState<FotoElegida | null>(null);
   const [vista, setVista] = useState<string | null>(null);
   const foto = elegida?.de === 'archivo' ? elegida.archivo : null;
@@ -105,6 +111,15 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
       nombreRef.current?.focus();
       return;
     }
+    let nombreNuevo: string | null = null;
+    if (seccion === OTRA_SECCION) {
+      try {
+        nombreNuevo = limpiarNombreDeSeccion(seccionNueva);
+      } catch (e) {
+        setError((e as Error).message);
+        return;
+      }
+    }
     if (!elegida) {
       setError(buscarFotos
         ? 'Falta la foto: súbela, o toca "No tengo foto" y elige una de las que encontremos.'
@@ -115,8 +130,10 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
     setGuardando(true);
     setError(null);
     try {
+      // La sección nueva se crea al guardar, para no dejar secciones vacías si el dueño se arrepiente.
+      const categoriaId = nombreNuevo && crearSeccion ? (await crearSeccion(nombreNuevo)).id : seccion === OTRA_SECCION ? null : seccion || null;
       await alGuardar({
-        tipo, nombre: nombre.trim(), precio: numero, notas_dueno: notas.trim() || undefined, categoria_id: seccion || null,
+        tipo, nombre: nombre.trim(), precio: numero, notas_dueno: notas.trim() || undefined, categoria_id: categoriaId,
         foto,
         foto_encontrada: elegida.de === 'internet' ? elegida.foto : null,
         foto_con_ia: elegida.de === 'ia',
@@ -161,14 +178,24 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
         </label>
       </div>
 
-      {secciones.length > 0 && (
-        <label className="block space-y-1 text-sm">
-          <span className="font-medium">Sección</span>
-          <select value={seccion} onChange={(e) => setSeccion(e.target.value)} className={campo}>
-            <option value="">Sin sección por ahora</option>
-            {secciones.map((c) => <option key={c.id} value={c.id}>{nombreDeSeccion(c)}</option>)}
-          </select>
-        </label>
+      {(secciones.length > 0 || crearSeccion) && (
+        <div className="space-y-2">
+          <label className="block space-y-1 text-sm">
+            <span className="font-medium">Sección</span>
+            <select value={seccion} onChange={(e) => setSeccion(e.target.value)} className={campo}>
+              <option value="">Sin sección por ahora</option>
+              {secciones.map((c) => <option key={c.id} value={c.id}>{nombreDeSeccion(c)}</option>)}
+              {crearSeccion && <option value={OTRA_SECCION}>Otra…</option>}
+            </select>
+          </label>
+          {seccion === OTRA_SECCION && (
+            <label className="block space-y-1 text-sm">
+              <span className="font-medium">Nombre de la sección nueva</span>
+              <input value={seccionNueva} onChange={(e) => setSeccionNueva(e.target.value)} maxLength={LARGO_DE_SECCION} autoFocus
+                placeholder="Por ejemplo: Accesorios" className={campo} />
+            </label>
+          )}
+        </div>
       )}
 
       <label className="block space-y-1 text-sm">
