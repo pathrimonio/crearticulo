@@ -191,6 +191,49 @@
   }
 }
 
+/* Los "huesos" de la maqueta mientras carga: un brillo los recorre como si se estuviera dibujando. */
+.maqueta-hueso {
+  position: relative;
+  overflow: hidden;
+  background: rgb(28 25 23 / 0.07);
+}
+.maqueta-hueso::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.65), transparent);
+  transform: translateX(-100%);
+  animation: maqueta-brillo 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+.maqueta-hueso--oscuro {
+  background: rgb(255 255 255 / 0.12);
+}
+.maqueta-hueso--oscuro::after {
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.14), transparent);
+}
+@keyframes maqueta-brillo {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .maqueta-hueso::after {
+    display: none;
+  }
+  .maqueta-hueso {
+    animation: respirar 1.8s ease-in-out infinite;
+  }
+}
+
+/* En la maqueta de index.html: la franja del modo demo o la barra de la cuenta, según la dirección. */
+.maqueta-solo-demo,
+.maqueta-demo .maqueta-sin-demo {
+  display: none;
+}
+.maqueta-demo .maqueta-solo-demo {
+  display: flex;
+}
+
 /* Los fundidos que usan las reglas de arriba (Tailwind solo escribe los que usa una clase). */
 @keyframes desvanecer {
   from {

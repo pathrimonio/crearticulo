@@ -3,9 +3,10 @@ import { ETAPAS, presentacionDe, resumirAvance, type Marca } from '@crearticulo/
 import { Equipo } from '../componentes/Equipo.tsx';
 import { guardarRevisarCadaPaso, revisaCadaPaso } from '../preferencias.ts';
 import { accionAutomatica } from '../servicio/avanceAutomatico.ts';
-import { fondoDePanel, variablesDeMarca } from '@crearticulo/templates';
+import { fondoDePanel, urlDeTipografias, variablesDeMarca } from '@crearticulo/templates';
 import { estadoDeFase, FASES, seccionActual, type Seccion } from '../componentes/Avance.tsx';
 import { Costos } from '../componentes/Costos.tsx';
+import { MaquetaDelPanel } from '../componentes/MaquetaDelPanel.tsx';
 import { idDePanel, idDePestana, Pestanas, type Pestana } from '../componentes/Pestanas.tsx';
 import { Aviso, Boton, Girando } from '../componentes/ui.tsx';
 import { useTipografias } from '../plantillas/Marca.tsx';
@@ -16,7 +17,49 @@ import { Imagenes } from './Imagenes.tsx';
 import { VistaMarca } from './VistaMarca.tsx';
 
 // Las descargas (HU10) cargan pdf-lib: se traen solo al llegar a esa etapa.
-const Descargas = lazy(() => import('./Descargas.tsx'));
+const traerDescargas = () => import('./Descargas.tsx');
+const Descargas = lazy(traerDescargas);
+
+/** Lo más que la maqueta espera a las tipografías y a las descargas antes de mostrar el panel igual. */
+const ESPERA_MAXIMA_DE_LA_MAQUETA_MS = 2500;
+
+/** Las letras de la marca, ya descargadas, para que los títulos no cambien de forma después de mostrarse. */
+async function tipografiasListas(marca: Marca): Promise<void> {
+  const url = urlDeTipografias(marca);
+  let enlace = document.querySelector<HTMLLinkElement>(`link[href="${url}"]`);
+  if (!enlace) {
+    enlace = document.createElement('link');
+    enlace.rel = 'stylesheet';
+    enlace.href = url;
+    document.head.appendChild(enlace);
+  }
+  if (!enlace.sheet) {
+    const hoja = enlace;
+    await new Promise<void>((listo) => {
+      hoja.addEventListener('load', () => listo(), { once: true });
+      hoja.addEventListener('error', () => listo(), { once: true });
+    });
+  }
+  if (!document.fonts) return;
+  await Promise.all(
+    [marca.tipografias.titulos, marca.tipografias.cuerpo].map((familia) => document.fonts.load(`700 1em "${familia}"`).catch(() => undefined)),
+  );
+}
+
+/**
+ * Lo que la primera vista necesita para verse de una vez: las letras de la
+ * marca y, si el catálogo ya está terminado, la parte de las descargas. Si
+ * algo tarda demasiado, el panel se muestra igual.
+ */
+async function primeraVistaLista(marca: Marca | null, terminado: boolean): Promise<void> {
+  const tareas: Promise<unknown>[] = [];
+  if (marca) tareas.push(tipografiasListas(marca));
+  if (terminado) tareas.push(traerDescargas());
+  await Promise.race([
+    Promise.allSettled(tareas),
+    new Promise((listo) => setTimeout(listo, ESPERA_MAXIMA_DE_LA_MAQUETA_MS)),
+  ]);
+}
 
 /** Si un paso sigue en cola este tiempo, se pide relanzarlo (por ejemplo, tras un corte). */
 const ESPERA_ANTES_DE_REANUDAR_MS = 90_000;
@@ -122,7 +165,28 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     await servicio.editarEtiqueta(negocio.id, productoId, etiqueta);
     setEtiquetas((antes) => ({ ...antes, [productoId]: etiqueta }));
   }
-  useEffect(() => servicio.observar(negocio.id, setSituacion), [servicio, negocio.id]);
+  // Hasta tener la primera situación (y las letras de la marca), se ve la maqueta: nunca un panel neutro que luego cambia de colores.
+  const [recibida, setRecibida] = useState(false);
+  const [lista, setLista] = useState(false);
+  const primera = useRef<Situacion | null>(null);
+  useEffect(() => servicio.observar(negocio.id, (s) => {
+    primera.current ??= s;
+    setSituacion(s);
+    setRecibida(true);
+  }), [servicio, negocio.id]);
+  // Se prepara una sola vez, con la primera situación: los avances que llegan mientras tanto no reinician la espera.
+  useEffect(() => {
+    const inicial = primera.current;
+    if (!recibida || !inicial) return;
+    let vigente = true;
+    const terminada = inicial.ejecucion?.etapa === 'terminada' && inicial.ejecucion.estado === 'completada';
+    void primeraVistaLista(marcaDelPanel(inicial.marcas), terminada).then(() => {
+      if (vigente) setLista(true);
+    });
+    return () => {
+      vigente = false;
+    };
+  }, [recibida]);
 
   // Un paso que quedó en cola mucho tiempo se vuelve a lanzar, una vez por carga de la página.
   const reanudado = useRef(false);
@@ -252,8 +316,10 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   const variables = (marca ? variablesDeMarca(marca) : VARIABLES_NEUTRAS) as CSSProperties;
   const fondo = marca ? fondoDePanel(marca) : null;
 
+  if (!lista) return <MaquetaDelPanel />;
+
   return (
-    <div className="marca-panel min-h-screen pb-12" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
+    <div className="marca-panel min-h-screen animate-desvanecer pb-12" style={{ ...variables, background: fondo ?? '#FAFAF9' }}>
       <CabeceraDeMarca
         nombre={negocio.nombre}
         logoUrl={negocio.logo_url}
