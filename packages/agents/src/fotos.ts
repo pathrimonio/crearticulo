@@ -39,8 +39,69 @@ export const FotoParaNuevo = z.object({
   pagina_titulo: z.string().max(300),
   dominio: z.string().max(253),
   de_la_marca: z.boolean().default(false),
+  /** De dónde salió: Google (Serper), el buscador web (Tavily) o un banco de fotos libres. */
+  fuente: z.enum(['tavily', 'serper', 'pixabay', 'openverse']).default('tavily'),
+  /** La licencia que se le muestra al dueño; las de sitios web quedan como del sitio de origen. */
+  licencia: z.string().max(120).default(''),
+  autor: z.string().max(120).default(''),
+  /** La versión grande para guardar (Pixabay); si falta, se guarda imagen_url. */
+  descarga_url: z.string().url().max(2000).refine((u) => u.startsWith('https://'), 'La foto debe venir de una dirección segura').optional(),
 });
 export type FotoParaNuevo = z.infer<typeof FotoParaNuevo>;
+export type FuenteDeFoto = FotoParaNuevo['fuente'];
+
+/** Cómo se llama cada fuente para el dueño. */
+export const NOMBRES_DE_FUENTE: Record<FuenteDeFoto, string> = {
+  serper: 'Google',
+  tavily: 'Web',
+  pixabay: 'Pixabay',
+  openverse: 'Openverse',
+};
+
+/** La licencia de una foto de un sitio web: no es libre, por eso el catálogo la marca como ilustrativa. */
+export const LICENCIA_DEL_SITIO = 'Del sitio de origen';
+
+/** Fuente y licencia en una línea corta: "Pixabay · Licencia de Pixabay". */
+export function etiquetaDeFuente(foto: Pick<FotoParaNuevo, 'fuente' | 'licencia'>): string {
+  return `${NOMBRES_DE_FUENTE[foto.fuente]} · ${foto.licencia || LICENCIA_DEL_SITIO}`;
+}
+
+/** Lugares que se guardan para fotos libres cuando también hay fotos que coinciden con el producto. */
+export const FOTOS_LIBRES_RESERVADAS = 3;
+
+/**
+ * Primero las que coinciden con el producto (Google y el buscador web) y
+ * después las fotos libres, sin repetir. Se guardan unos lugares para las
+ * libres; si faltan de un lado, el otro llena el resto.
+ */
+export function ordenarFotosParaNuevo(
+  coincidentes: FotoParaNuevo[],
+  libres: FotoParaNuevo[],
+  total = FOTOS_PARA_NUEVO,
+): FotoParaNuevo[] {
+  const vistas = new Set<string>();
+  const unicas = (lista: FotoParaNuevo[]) => lista.filter((f) => {
+    if (vistas.has(f.imagen_url)) return false;
+    vistas.add(f.imagen_url);
+    return true;
+  });
+  const primeras = unicas(coincidentes);
+  const despues = unicas(libres);
+  const paraLibres = Math.min(despues.length, FOTOS_LIBRES_RESERVADAS);
+  const deCoincidentes = Math.min(primeras.length, total - paraLibres);
+  const elegidasPrimero = primeras.slice(0, deCoincidentes);
+  return [...elegidasPrimero, ...despues.slice(0, total - elegidasPrimero.length)];
+}
+
+/** Intercala dos listas (una de cada una), para que se vean fotos de los dos bancos. */
+export function intercalar<T>(a: T[], b: T[]): T[] {
+  const juntas: T[] = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (i < a.length) juntas.push(a[i]!);
+    if (i < b.length) juntas.push(b[i]!);
+  }
+  return juntas;
+}
 
 /** Lo que responde la búsqueda de fotos para un producto nuevo. */
 export interface ResultadoDeFotosParaNuevo {
@@ -51,7 +112,7 @@ export interface ResultadoDeFotosParaNuevo {
 }
 
 /** Cuántas fotos se le muestran en el formulario. */
-export const FOTOS_PARA_NUEVO = 6;
+export const FOTOS_PARA_NUEVO = 9;
 
 /**
  * Lo que se busca para un producto nuevo: lo que escribió el dueño en la

@@ -49,7 +49,7 @@ test('el dueño registra un producto nuevo en una sección y recibe su ficha com
   await foto.getByRole('button', { name: 'No tengo foto: búscala' }).click();
   const encontradas = foto.getByRole('list', { name: 'Fotos encontradas' });
   await expect(encontradas.getByRole('button')).toHaveCount(4);
-  await encontradas.getByRole('button', { name: 'Usar la foto 2, de www.ejemplo.com' }).click();
+  await encontradas.getByRole('button', { name: 'Usar la foto 2, de www.ejemplo.com (Google · Del sitio de origen)' }).click();
   await expect(foto).toContainText('Foto de internet, de www.ejemplo.com');
   await expect(foto.getByRole('img', { name: 'Foto de Cheesecake de maracuyá' })).toBeVisible();
   await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();

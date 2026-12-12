@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { CONSULTA_MAXIMA, DESCRIPCION_MAXIMA, problemaDeFotoSubida, type FotoParaNuevo, type ResultadoDeFotosParaNuevo } from '@crearticulo/agents';
+import {
+  CONSULTA_MAXIMA, DESCRIPCION_MAXIMA, etiquetaDeFuente, LICENCIA_DEL_SITIO, NOMBRES_DE_FUENTE, problemaDeFotoSubida,
+  type FotoParaNuevo, type ResultadoDeFotosParaNuevo,
+} from '@crearticulo/agents';
 import { leerPrecio } from '../borrador.ts';
 import { Boton } from '../componentes/ui.tsx';
 import type { BusquedaDeFotoNueva, CategoriaGuardada, ProductoNuevo } from '../servicio/tipos.ts';
@@ -188,7 +191,7 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
             )}
             <p className="min-w-0 flex-1 text-stone-700">
               {elegida.de === 'archivo' && 'Tu foto.'}
-              {elegida.de === 'internet' && <>Foto de internet, de {elegida.foto.dominio}. La usamos como imagen ilustrativa.</>}
+              {elegida.de === 'internet' && <>Foto de internet, de {elegida.foto.dominio} ({etiquetaDeFuente(elegida.foto)}). La usamos como imagen ilustrativa.</>}
               {elegida.de === 'ia' && 'La creamos con IA al agregarlo, con su nombre y su descripción.'}
             </p>
             <Boton tamano="sm" variante="fantasma" onClick={quitarFoto} disabled={guardando}>Cambiar foto</Boton>
@@ -266,17 +269,20 @@ function FotosEncontradas({ resultado, rotas, alRomperse, alElegir, alCrearConIa
           <p className="text-stone-700">Toca la que se parece a tu producto.</p>
           <ul aria-label="Fotos encontradas" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
             {fotos.map((f, i) => (
-              <li key={f.imagen_url}>
-                <button type="button" onClick={() => alElegir(f)} aria-label={`Usar la foto ${i + 1}, de ${f.dominio}`}
+              <li key={f.imagen_url} className="min-w-0">
+                <button type="button" onClick={() => alElegir(f)} aria-label={`Usar la foto ${i + 1}, de ${f.dominio} (${etiquetaDeFuente(f)})`}
                   className="block aspect-square w-full overflow-hidden rounded-lg bg-white ring-1 ring-black/10 hover:ring-2 hover:ring-stone-900 focus-visible:ring-2 focus-visible:ring-stone-900">
                   <img src={f.imagen_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => alRomperse(f.imagen_url)}
                     className="h-full w-full object-cover" />
                 </button>
+                <p className="mt-1 truncate text-[11px] leading-tight text-stone-500" title={etiquetaDeFuente(f)}>
+                  <span className="font-medium text-stone-700">{NOMBRES_DE_FUENTE[f.fuente]}</span> · {f.licencia || LICENCIA_DEL_SITIO}
+                </p>
               </li>
             ))}
           </ul>
           <p className="text-xs text-stone-500">
-            Son fotos de otros sitios: tu catálogo dirá que la imagen es ilustrativa.{' '}
+            Primero van las que se parecen a tu producto. Las de Google y la web son de otros sitios y las de Pixabay y Openverse son libres; en tu catálogo todas dirán que la imagen es ilustrativa.{' '}
             <button type="button" onClick={alCrearConIa} className="font-medium text-stone-800 underline underline-offset-2">Ninguna se parece: créala con IA</button>
           </p>
         </>

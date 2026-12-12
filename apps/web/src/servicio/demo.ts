@@ -64,6 +64,8 @@ import {
   type PasoAgente,
   type PiesDePublicacion,
   type PropuestaMarca,
+  type FotoParaNuevo,
+  LICENCIA_DE_PIXABAY,
 } from '@crearticulo/agents';
 import { crearAccesoDemo } from './acceso-demo.ts';
 import type { CalificacionDePieza } from '@crearticulo/templates/descargas';
@@ -1125,13 +1127,19 @@ export function crearServicioDemo(
       const restantes = busquedasParaNuevosDeHoy(hechas + 1);
       if (simularFallo === 'fotos') return { fotos: [], consulta, restantes };
       // En la demo no se busca en internet: fotos de ejemplo con lo que se buscó.
-      const vistas: [string, string][] = [['opción 1', '#0f766e'], ['opción 2', '#b45309'], ['opción 3', '#6d28d9'], ['opción 4', '#be123c']];
+      // Primero las que coinciden con el producto (Google) y después las fotos libres.
+      const vistas: [string, string, FotoParaNuevo['fuente'], string, string][] = [
+        ['opción 1', '#0f766e', 'serper', 'www.ejemplo.com', ''],
+        ['opción 2', '#b45309', 'serper', 'www.ejemplo.com', ''],
+        ['opción 3', '#6d28d9', 'pixabay', 'pixabay.com', LICENCIA_DE_PIXABAY],
+        ['opción 4', '#be123c', 'openverse', 'www.flickr.com', 'CC BY 2.0'],
+      ];
       return {
         consulta,
         restantes,
-        fotos: vistas.map(([vista, color]) => ({
-          imagen_url: fotoDeEjemplo(busqueda.nombre, vista, color), pagina_url: 'https://www.ejemplo.com/fotos',
-          pagina_titulo: consulta, dominio: 'www.ejemplo.com', de_la_marca: false,
+        fotos: vistas.map(([vista, color, fuente, dominio, licencia]) => ({
+          imagen_url: fotoDeEjemplo(busqueda.nombre, vista, color), pagina_url: `https://${dominio}/fotos`,
+          pagina_titulo: consulta, dominio, de_la_marca: false, fuente, licencia, autor: '',
         })),
       };
     },

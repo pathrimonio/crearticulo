@@ -403,6 +403,7 @@ function EditorDePieza({ pieza, producto, moneda, marca, metodo, rehaciendo, dec
         <div className={`${lienzo} ${pieza.aprobada === null && decidible ? 'ring-2 ring-amber-300' : ''}`} style={puntos}>
           {/* La imagen tal como se ve en el mosaico del catálogo: lo que se edita aquí es lo que ven sus clientes. */}
           <figure aria-label={`Imagen de ${producto.nombre}`}
+            data-escena={!vista && fotoUrl && composicion.escena && pieza.escena_url ? composicion.escena.id : undefined}
             className={`relative aspect-square w-full max-w-[34rem] overflow-hidden shadow-lg shadow-black/10 ring-1 ring-black/5 lg:max-w-[min(34rem,calc(100dvh-17rem))] ${ESQUINAS_DEL_MOSAICO[esquinas]}`}
             style={{ background: 'var(--color-secundario)' }}>
             <ContenidoDelMosaico

@@ -6,16 +6,26 @@
 //    los colores y el diseño de su marca.
 //  - buscar_para_nuevo / adoptar_encontrada / adoptar_escena: la foto que se
 //    pide al agregar un producto. Se busca con el nombre y lo que contó el
-//    dueño antes de guardarlo, y la elegida queda como su foto antes de que el
+//    dueño antes de guardarlo (Google con Serper, Tavily, Pixabay y
+//    Openverse), y la elegida queda como su foto antes de que el
 //    Coordinador lo reciba, así el Diseñador la usa desde el principio.
 // Tope de búsquedas por producto; cada una queda anotada en costos_api, con
 // cuántas fotos trajo (las que no trajeron ninguna no se descuentan).
 import {
+  buscarEnOpenverse,
+  buscarEnPixabay,
+  buscarEnSerper,
   buscarEnTavily,
+  CACHE_DE_PIXABAY_HORAS,
+  combinarImagenes,
+  consultaParaCache,
+  type ImagenLibre,
+  intercalar,
+  LICENCIA_DEL_SITIO,
+  ordenarFotosParaNuevo,
   busquedasDisponibles,
   busquedasParaNuevosDeHoy,
   consultaParaProductoNuevo,
-  FOTOS_PARA_NUEVO,
   type FotoParaNuevo,
   composicionOriginal,
   consultaDeFotos,
@@ -120,46 +130,134 @@ function inicioDelDia(): string {
 
 /**
  * Fotos para un producto que el dueño todavía está escribiendo. No guarda nada:
- * devuelve las opciones para que elija una en el mismo formulario. Se anota el
- * costo sin producto y hay un tope por día para el negocio.
+ * devuelve las opciones para que elija una en el mismo formulario. Busca a la
+ * vez en Google (Serper), en el buscador web (Tavily) y en dos bancos de fotos
+ * libres (Pixabay y Openverse); la que no tiene su clave o no responde se
+ * salta. Primero van las que coinciden con el producto y después las libres.
+ * Cada fuente se anota en costos_api sin producto (las gratis con costo 0) y
+ * hay un tope de búsquedas por día para el negocio.
  */
 async function buscarParaNuevo(
   db: Db,
   negocioId: string,
   pedido: { nombre: string; notas?: string; consulta?: string },
 ): Promise<Response> {
-  const clave = Deno.env.get('TAVILY_API_KEY')?.trim();
-  if (!clave) return error('La búsqueda en internet no está configurada. Sube una foto tuya.', 503);
+  const claves = {
+    tavily: Deno.env.get('TAVILY_API_KEY')?.trim() || null,
+    serper: Deno.env.get('SERPER_API_KEY')?.trim() || null,
+    pixabay: Deno.env.get('PIXABAY_API_KEY')?.trim() || null,
+  };
 
-  const [{ data: negocio, error: e1 }, { count: hechas, error: e2 }] = await Promise.all([
+  const [{ data: negocio, error: e1 }, { data: anotadas, error: e2 }] = await Promise.all([
     db.from('negocios').select('rubro').eq('id', negocioId).single(),
-    db.from('costos_api').select('id', { count: 'exact', head: true })
-      .eq('negocio_id', negocioId).eq('agente', AGENTE).eq('servicio', 'tavily').is('producto_id', null)
-      .gte('created_at', inicioDelDia()),
+    db.from('costos_api').select('servicio')
+      .eq('negocio_id', negocioId).eq('agente', AGENTE).eq('tipo', 'busqueda').is('producto_id', null)
+      .gte('created_at', inicioDelDia()).limit(500),
   ]);
   if (e1 || e2) throw e1 ?? e2;
-  if (busquedasParaNuevosDeHoy(hechas ?? 0) === 0) {
+  // Cada búsqueda deja una fila por fuente: las hechas hoy son las de la fuente que más tiene.
+  const porFuente = new Map<string, number>();
+  for (const fila of anotadas ?? []) porFuente.set(fila.servicio, (porFuente.get(fila.servicio) ?? 0) + 1);
+  const hechas = Math.max(0, ...porFuente.values());
+  if (busquedasParaNuevosDeHoy(hechas) === 0) {
     return error('Hoy ya buscaste muchas fotos. Sube una foto tuya o créala con IA.', 429);
   }
 
   const consulta = consultaParaProductoNuevo(pedido.nombre, pedido.notas, negocio.rubro, pedido.consulta);
-  let encontrado: Awaited<ReturnType<typeof buscarEnTavily>>;
-  try {
-    encontrado = await buscarEnTavily(consulta, { clave });
-  } catch (e) {
-    return error(`El buscador web no respondió (${(e as Error).message}). Intenta de nuevo o sube tu foto.`, 502);
+  const [tavily, serper, pixabay, openverse] = await Promise.allSettled([
+    claves.tavily ? buscarEnTavily(consulta, { clave: claves.tavily }) : Promise.resolve(null),
+    claves.serper ? buscarEnSerper(consulta, { clave: claves.serper }) : Promise.resolve(null),
+    claves.pixabay ? pixabayConCache(db, consulta, claves.pixabay) : Promise.resolve(null),
+    buscarEnOpenverse(consulta),
+  ]);
+  const lista = <T>(r: PromiseSettledResult<T | null>): T | null => (r.status === 'fulfilled' ? r.value : null);
+  const fallas = [tavily, serper, pixabay, openverse]
+    .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    .map((r) => (r.reason as Error)?.message ?? String(r.reason));
+  if (fallas.length > 0) console.warn('crearticulo-fotos buscar_para_nuevo fuentes que fallaron', JSON.stringify(fallas));
+  const deTavily = lista(tavily);
+  const deSerper = lista(serper);
+  const dePixabay = lista(pixabay);
+  const deOpenverse = lista(openverse);
+  if (!deTavily && !deSerper && !dePixabay && !deOpenverse) {
+    return error(`El buscador de fotos no respondió (${fallas[0] ?? 'sin fuentes'}). Intenta de nuevo o sube tu foto.`, 502);
   }
-  const fotos: FotoParaNuevo[] = fotosParaProponer(encontrado, null)
+
+  // Las que coinciden con el producto: Google primero, después el buscador web.
+  const deGoogle = new Set((deSerper?.imagenes ?? []).map((i) => i.imagen_url));
+  const coincidentes: FotoParaNuevo[] = fotosParaProponer({
+    imagenes: combinarImagenes(deSerper?.imagenes ?? [], deTavily?.imagenes ?? []),
+    sueltas: deTavily?.sueltas ?? [],
+  }, null)
     .filter((c) => c.imagen_url.startsWith('https://'))
-    .slice(0, FOTOS_PARA_NUEVO)
-    .map((c) => ({ imagen_url: c.imagen_url, pagina_url: c.pagina_url, pagina_titulo: c.pagina_titulo, dominio: c.dominio, de_la_marca: c.de_la_marca }));
-  await registrarCosto(db, {
-    negocio_id: negocioId, producto_id: null, agente: AGENTE,
-    servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic', imagenes: fotos.length,
-    creditos: encontrado.creditos, costo_usd: costoDeTavily(encontrado.creditos),
+    .map((c): FotoParaNuevo => ({
+      imagen_url: c.imagen_url, pagina_url: c.pagina_url, pagina_titulo: c.pagina_titulo, dominio: c.dominio,
+      de_la_marca: c.de_la_marca, fuente: deGoogle.has(c.imagen_url) ? 'serper' : 'tavily',
+      licencia: LICENCIA_DEL_SITIO, autor: '',
+    }));
+  const libre = (fuente: 'pixabay' | 'openverse') => (i: ImagenLibre): FotoParaNuevo => ({
+    imagen_url: i.imagen_url, pagina_url: i.pagina_url, pagina_titulo: i.pagina_titulo, dominio: i.dominio,
+    de_la_marca: false, fuente, licencia: i.licencia, autor: i.autor,
+    ...(i.descarga_url ? { descarga_url: i.descarga_url } : {}),
   });
-  console.log('crearticulo-fotos buscar_para_nuevo', JSON.stringify({ negocio_id: negocioId, propuestas: fotos.length }));
-  return json({ fotos, consulta, restantes: busquedasParaNuevosDeHoy((hechas ?? 0) + 1) });
+  const libres = intercalar((dePixabay?.imagenes ?? []).map(libre('pixabay')), (deOpenverse ?? []).map(libre('openverse')));
+  const fotos = ordenarFotosParaNuevo(coincidentes, libres);
+
+  const cuantas = (fuente: FotoParaNuevo['fuente']) => fotos.filter((f) => f.fuente === fuente).length;
+  const anotar: Promise<void>[] = [];
+  if (deTavily) {
+    anotar.push(registrarCosto(db, {
+      negocio_id: negocioId, producto_id: null, agente: AGENTE,
+      servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic', imagenes: cuantas('tavily'),
+      creditos: deTavily.creditos, costo_usd: costoDeTavily(deTavily.creditos),
+    }));
+  }
+  if (deSerper) {
+    anotar.push(registrarCosto(db, {
+      negocio_id: negocioId, producto_id: null, agente: AGENTE,
+      servicio: 'serper', tipo: 'busqueda', modelo: 'serper-images', imagenes: cuantas('serper'),
+      creditos: deSerper.creditos, costo_usd: 0, gratuita: true,
+    }));
+  }
+  if (dePixabay) {
+    anotar.push(registrarCosto(db, {
+      negocio_id: negocioId, producto_id: null, agente: AGENTE,
+      servicio: 'pixabay', tipo: 'busqueda', modelo: dePixabay.de_cache ? 'pixabay-cache' : 'pixabay',
+      imagenes: cuantas('pixabay'), creditos: 0, costo_usd: 0, gratuita: true,
+    }));
+  }
+  if (deOpenverse) {
+    anotar.push(registrarCosto(db, {
+      negocio_id: negocioId, producto_id: null, agente: AGENTE,
+      servicio: 'openverse', tipo: 'busqueda', modelo: 'openverse', imagenes: cuantas('openverse'),
+      creditos: 0, costo_usd: 0, gratuita: true,
+    }));
+  }
+  await Promise.all(anotar);
+  console.log('crearticulo-fotos buscar_para_nuevo', JSON.stringify({
+    negocio_id: negocioId, propuestas: fotos.length,
+    fuentes: { tavily: cuantas('tavily'), serper: cuantas('serper'), pixabay: cuantas('pixabay'), openverse: cuantas('openverse') },
+  }));
+  return json({ fotos, consulta, restantes: busquedasParaNuevosDeHoy(hechas + 1) });
+}
+
+/**
+ * Pixabay pide guardar cada respuesta 24 horas: si la misma consulta ya se
+ * hizo en ese tiempo, se usa la guardada y no se le vuelve a pedir.
+ */
+async function pixabayConCache(db: Db, consulta: string, clave: string): Promise<{ imagenes: ImagenLibre[]; de_cache: boolean }> {
+  const llave = consultaParaCache(consulta);
+  const desde = new Date(Date.now() - CACHE_DE_PIXABAY_HORAS * 60 * 60 * 1000).toISOString();
+  const { data: guardada } = await db.from('cache_de_busquedas').select('respuesta')
+    .eq('servicio', 'pixabay').eq('consulta', llave).gte('created_at', desde).maybeSingle();
+  if (guardada && Array.isArray(guardada.respuesta)) return { imagenes: guardada.respuesta as ImagenLibre[], de_cache: true };
+  const imagenes = await buscarEnPixabay(consulta, { clave });
+  const { error: e } = await db.from('cache_de_busquedas').upsert(
+    { servicio: 'pixabay', consulta: llave, respuesta: imagenes, created_at: new Date().toISOString() },
+    { onConflict: 'servicio,consulta' },
+  );
+  if (e) console.warn('crearticulo-fotos no se pudo guardar la caché de Pixabay', e.message);
+  return { imagenes, de_cache: false };
 }
 
 /** El producto recién agregado, todavía sin ficha: solo a ese se le pone la foto del formulario. */
@@ -186,7 +284,7 @@ async function adoptarEncontrada(
   if (!(await productoRecienAgregado(db, negocioId, productoId))) return error('Esa foto solo se puede poner al agregar el producto', 409);
   let descarga: Awaited<ReturnType<typeof descargarImagen>>;
   try {
-    descarga = await descargarImagen(elegida.imagen_url);
+    descarga = await descargarImagen(elegida.descarga_url ?? elegida.imagen_url);
   } catch (e) {
     return error(`No pudimos traer esa foto (${(e as Error).message}). Elige otra desde Imágenes.`, 422);
   }
@@ -201,6 +299,7 @@ async function adoptarEncontrada(
     negocio_id: negocioId, producto_id: productoId, paso_id: null, imagen_url: elegida.imagen_url,
     pagina_url: elegida.pagina_url, pagina_titulo: elegida.pagina_titulo, dominio: elegida.dominio,
     origen: 'buscador_web', de_la_marca: elegida.de_la_marca, estado: 'aprobada', foto_id: foto.id,
+    fuente: elegida.fuente, licencia: elegida.licencia || null, autor: elegida.autor || null,
   }, { onConflict: 'producto_id,imagen_url' }).select('id').single();
   if (e2) throw e2;
   const { error: e3 } = await usuario.from('aprobaciones').insert({
