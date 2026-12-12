@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-import { abrirHerramienta } from './ayudas.ts';
+import { expect, test, type Page, abrirHerramienta } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');

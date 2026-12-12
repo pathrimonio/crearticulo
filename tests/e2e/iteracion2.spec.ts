@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-import { abrirFicha, cerrarFicha } from './ayudas.ts';
+import { expect, test, type Page, abrirFicha, cerrarFicha } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -42,7 +41,7 @@ test('HU06 y N1: tras aprobar la marca, el catálogo queda en secciones con tags
   await expect(torta.getByLabel('Tags')).toContainText('#repostería');
   await expect(await ficha(page, 'Pie de manzana')).toContainText('Precio a consultar');
   await cerrarFicha(page);
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Redactor de fichas: listo (3 de 3)');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tus fichas están listas para que las leas.');
 });
 
 test('N1: lo no confirmado se resalta y el dueño lo confirma o corrige la ficha', async ({ page }) => {
@@ -79,9 +78,9 @@ test('HU06: el dueño mueve un producto de sección y sigue con las imágenes', 
 
 test('US-CRE-12: si una ficha falla, el dueño lo ve y reintenta sin volver a empezar', async ({ page }) => {
   await hastaLasFichas(page, 'velocidad=rapida&simular_fallo=ficha');
-  const avance = page.getByRole('region', { name: 'Avance' });
-  await expect(avance).toContainText('Redactor de fichas: no pudo terminar 1 de 3');
+  const avance = page.getByRole('region', { name: 'Tu equipo' });
+  await expect(avance).toContainText('No pudo terminar 1 de 3. Puedes pedirle que lo intente de nuevo.');
   await avance.getByRole('button', { name: 'Intentar de nuevo' }).click();
   await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('3 de 3 fichas escritas');
-  await expect(avance).toContainText('Taxónomo: listo');
+  await expect(avance).toContainText('Listo. Le pasó tus productos ordenados a «Escribe tus fichas».');
 });

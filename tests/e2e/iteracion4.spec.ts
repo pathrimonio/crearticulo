@@ -1,8 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Download, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Download, type Locator, type Page, abrirFicha, abrirPestana, esperarPestana } from './ayudas.ts';
 import { strFromU8, unzipSync } from 'fflate';
 import { PDFDocument } from 'pdf-lib';
-import { abrirFicha, abrirPestana, esperarPestana } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
 const PNG = Buffer.from(
@@ -34,7 +33,7 @@ async function hastaLasDescargas(page: Page, parametros = 'velocidad=rapida') {
   await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
   await page.getByRole('button', { name: 'Aprobar las 3 que faltan' }).click();
   await page.getByRole('button', { name: 'Armar el catálogo' }).click();
-  await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Tu catálogo está listo');
+  await expect(page.getByRole('region', { name: 'Descargas' })).toContainText('Todas tus descargas');
   return page.getByRole('region', { name: 'Descargas' });
 }
 
@@ -47,7 +46,7 @@ async function bajar(page: Page, boton: string | Locator): Promise<{ descarga: D
 
 test('HU10 c1 y c4: el catálogo en PDF se descarga y queda registrado con la versión de la marca', async ({ page }) => {
   const descargas = await hastaLasDescargas(page);
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu catálogo está listo');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu catálogo está listo');
   const { descarga, bytes } = await bajar(page, 'Descargar catálogo en PDF');
   expect(descarga.suggestedFilename()).toBe('catalogo-dulce-pacha.pdf');
   expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');

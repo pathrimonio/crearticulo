@@ -269,3 +269,95 @@ export function calendarioDelPlan(plan: PublicacionPlaneada[], negocio: string, 
     '',
   ].join('\r\n');
 }
+
+/** Lo que dice cada día de la semana. Cambia de semana en semana para no repetir el mismo mensaje. */
+const TEMAS_DE_LA_SEMANA = [
+  'Lo más pedido',
+  'Pídelo hoy',
+  'Hecho para ti',
+  'Para el fin de semana',
+  'Recomendado de la casa',
+  'No te lo pierdas',
+  'Haz tu pedido',
+];
+
+export interface OfertaDeLaSemana {
+  producto_id: string;
+  /** El precio de oferta, ya escrito: "S/ 39.00". */
+  precio_texto: string;
+  /** El precio de antes, ya escrito, si había uno. */
+  antes_texto?: string | null;
+}
+
+export interface OpcionesDeLaSemana {
+  /** El primer día de la semana del plan (normalmente un lunes). */
+  inicio: Date;
+  /** 0 la primera semana, 1 la siguiente… Mueve qué producto sale cada día y qué dice. */
+  semana: number;
+  oferta?: OfertaDeLaSemana | null;
+}
+
+/** El texto de la oferta de la semana, listo para Instagram, Facebook o WhatsApp. */
+export function textoDeOferta(producto: Pick<ProductoExportable, 'nombre' | 'pie'>, oferta: OfertaDeLaSemana): string {
+  const precio = oferta.antes_texto ? `${oferta.precio_texto} (antes ${oferta.antes_texto})` : oferta.precio_texto;
+  return `Oferta de la semana: ${producto.nombre} a ${precio}, solo hasta el domingo.\n\n${producto.pie}`;
+}
+
+/**
+ * El plan de una semana: siete publicaciones, una por día. Para que el dueño
+ * vuelva cada semana y no publique lo mismo, cada semana empieza en otro
+ * producto de la ronda y cambia lo que dice cada día. Si hay oferta, sale el
+ * lunes y el viernes.
+ */
+export function planDeLaSemana(catalogo: CatalogoExportable, opciones: OpcionesDeLaSemana): PublicacionPlaneada[] {
+  const productos = alternarSecciones(catalogo);
+  if (productos.length === 0) return [];
+  const semana = Math.max(0, Math.floor(opciones.semana));
+  const oferta = opciones.oferta ? productos.find((p) => p.id === opciones.oferta!.producto_id) ?? null : null;
+  const delDia = productos.filter((p) => p.id !== oferta?.id);
+  const ronda = delDia.length > 0 ? delDia : productos;
+  let siguiente = (semana * 5) % ronda.length;
+
+  return Array.from({ length: 7 }, (_, i) => {
+    const fecha = new Date(opciones.inicio.getFullYear(), opciones.inicio.getMonth(), opciones.inicio.getDate() + i);
+    const base = {
+      numero: i + 1,
+      fecha: fechaLocal(fecha),
+      dia_semana: DIAS[fecha.getDay()]!,
+      hora: i % 2 === 0 ? '19:30' : '12:30',
+    };
+    if (oferta && opciones.oferta && (i === 0 || i === 4)) {
+      return {
+        ...base,
+        tipo: 'producto' as const,
+        formato: i === 0 ? 'post' as const : 'historia' as const,
+        producto_id: oferta.id,
+        titulo: `Oferta de la semana: ${oferta.nombre}`,
+        texto: textoDeOferta(oferta, opciones.oferta),
+        hashtags: hashtagsDe(catalogo, ['oferta', oferta.nombre, ...oferta.tags]),
+      };
+    }
+    if (i === 6) {
+      return {
+        ...base,
+        tipo: 'catalogo' as const,
+        formato: 'post' as const,
+        producto_id: ronda[(semana + 1) % ronda.length]!.id,
+        titulo: semana % 2 === 0 ? 'Pide tu catálogo' : 'Mira todo lo que tenemos',
+        texto: catalogo.portada.pie,
+        hashtags: hashtagsDe(catalogo, ['catálogo', ...catalogo.secciones.map((s) => s.nombre)]),
+      };
+    }
+    const producto = ronda[siguiente % ronda.length]!;
+    siguiente += 1;
+    return {
+      ...base,
+      tipo: 'producto' as const,
+      formato: (i + semana) % 2 === 0 ? 'post' as const : 'historia' as const,
+      producto_id: producto.id,
+      titulo: `${TEMAS_DE_LA_SEMANA[(i + semana) % TEMAS_DE_LA_SEMANA.length]}: ${producto.nombre}`,
+      texto: producto.pie,
+      hashtags: hashtagsDe(catalogo, [producto.nombre, ...producto.tags, producto.seccion]),
+    };
+  });
+}

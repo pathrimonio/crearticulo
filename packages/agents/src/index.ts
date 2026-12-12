@@ -24,3 +24,4 @@ export * from './escenas.ts';
 export * from './referencia.ts';
 export * from './inspiracion.ts';
 export * from './fotografia.ts';
+export * from './equipo.ts';

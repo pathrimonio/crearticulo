@@ -1,8 +1,25 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
+
+export { expect };
+export type { Download, Locator, Page } from '@playwright/test';
+
+/**
+ * Por omisión el equipo sigue solo. Las pruebas de cada paso (aprobar la marca,
+ * revisar fichas e imágenes) eligen revisar cada paso, como lo haría el dueño
+ * desde "Ver o cambiar el detalle". El flujo automático se prueba con `testAutomatico`.
+ */
+export const test = base.extend({
+  page: async ({ page }, usar) => {
+    await page.addInitScript(() => localStorage.setItem('crearticulo:revisar-cada-paso', '1'));
+    await usar(page);
+  },
+});
+
+export const testAutomatico = base;
 
 /** Abre una parte del panel con su pestaña ("Marca", "Catálogo", "Imágenes", "Descargas" o "Costos"). */
 export async function abrirPestana(page: Page, nombre: string) {
-  const pestana = page.getByRole('tablist', { name: 'Ajusta tu perfil' }).getByRole('tab', { name: new RegExp(`^${nombre}`) });
+  const pestana = page.getByRole('tablist', { name: 'Cambiar algo' }).getByRole('tab', { name: new RegExp(`^${nombre}`) });
   await pestana.click();
   await expect(pestana).toHaveAttribute('aria-selected', 'true');
 }
@@ -33,7 +50,7 @@ export async function cerrarFicha(page: Page) {
 
 /** Espera a que el panel abra solo la parte de la fase en curso. */
 export async function esperarPestana(page: Page, nombre: string) {
-  await expect(page.getByRole('tablist', { name: 'Ajusta tu perfil' }).getByRole('tab', { name: new RegExp(`^${nombre}`) })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('tablist', { name: 'Cambiar algo' }).getByRole('tab', { name: new RegExp(`^${nombre}`) })).toHaveAttribute('aria-selected', 'true');
 }
 
 const escapar = (texto: string) => texto.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

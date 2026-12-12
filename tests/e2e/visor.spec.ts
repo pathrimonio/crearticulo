@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-import { abrirHerramienta } from './ayudas.ts';
+import { expect, test, type Page, abrirHerramienta } from './ayudas.ts';
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
