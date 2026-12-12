@@ -1186,6 +1186,19 @@ export function crearServicioDemo(
       fotosConIa.delete(productoId);
       return armarConFotoNueva(productoId);
     },
+    async elegirFotoDeInternet(_negocioId, productoId, foto) {
+      if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');
+      await esperar(pausa / 2);
+      for (const otra of estado.imagenes_encontradas) {
+        if (otra.producto_id === productoId && otra.estado === 'aprobada') otra.estado = 'propuesta';
+      }
+      estado.imagenes_encontradas.push({
+        id: nuevoId(), producto_id: productoId, imagen_url: foto.imagen_url, pagina_url: foto.pagina_url, pagina_titulo: foto.pagina_titulo,
+        dominio: foto.dominio, origen: 'buscador_web', de_la_marca: foto.de_la_marca, estado: 'aprobada', created_at: ahora(),
+      });
+      fotosConIa.delete(productoId);
+      emitir();
+    },
     async usarEscenaComoFoto(_negocioId, escenaId) {
       const escena = estado.escenas.find((e) => e.id === escenaId);
       if (!escena || escena.estado !== 'lista' || !escena.ruta) throw new Error('Esa imagen todavía no está lista.');

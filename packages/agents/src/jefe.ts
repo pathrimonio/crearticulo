@@ -73,10 +73,10 @@ Reglas:
 - productos: cada producto o servicio que nombra, con su precio como número (sin moneda) o null si no lo dice. tipo "servicio" si es un servicio (un corte, una clase, una sesión).
 - Si hay fotos, mira cada una: si muestra un producto que la persona nombró, pon en ese producto "foto" con el número de la foto (la primera es 0). Si una foto muestra un producto que no nombró, agrégalo con un nombre corto y claro de lo que se ve, precio null y su número de foto. Usa también el nombre del archivo si dice qué es.
 - notas: lo que la persona dijo de ese producto (sabor, tamaño, material), si lo dijo. No inventes datos.
-- resumen: una o dos frases en español, de tú, cálidas y concretas: qué entendiste (nombre, rubro, cuántos productos) y que ahora tu equipo arma la marca, las fichas, las imágenes y el catálogo.
+- resumen: una o dos frases en español, de tú, cálidas y concretas: qué entendiste (nombre, rubro, cuántos productos). No digas que ya empezaste: antes le preguntarás por su logo.
 
 Responde solo con un objeto JSON con las claves negocio y productos y resumen. Ejemplo:
-{"negocio":{"nombre":"Dulce Nube","frase":"Tortas y postres caseros en Arequipa","rubro":"pastelería","moneda":"PEN","colores":["#F4A7B9"],"notas_marca":"tierno y artesanal"},"productos":[{"nombre":"Torta de chocolate","precio":45,"tipo":"producto","foto":0},{"nombre":"Alfajores","precio":2.5,"tipo":"producto","foto":null}],"resumen":"Entendí que Dulce Nube es una pastelería con 2 productos. Ya le pasé todo a tu equipo: ahora arma tu marca, tus fichas, tus imágenes y tu catálogo."}`;
+{"negocio":{"nombre":"Dulce Nube","frase":"Tortas y postres caseros en Arequipa","rubro":"pastelería","moneda":"PEN","colores":["#F4A7B9"],"notas_marca":"tierno y artesanal"},"productos":[{"nombre":"Torta de chocolate","precio":45,"tipo":"producto","foto":0},{"nombre":"Alfajores","precio":2.5,"tipo":"producto","foto":null}],"resumen":"Entendí que Dulce Nube es una pastelería con 2 productos: torta de chocolate y alfajores."}`;
 
 export function mensajeDelEncargo(pedido: Pick<PedidoDeEncargo, 'texto' | 'fotos'>): string {
   const fotos = pedido.fotos.length > 0
@@ -396,7 +396,7 @@ export function entenderEncargoConReglas(texto: string, fotos: string[] = []): E
   const completo = completarConFotos({ ...base, productos: productos.length > 0 || fotos.length > 0 ? productos : [] } as EncargoEntendido, fotos);
   if (completo.productos.length === 0) completo.productos.push({ nombre: `Producto destacado de ${nombre}`.slice(0, 80), precio: null, tipo: 'producto', foto: null });
   const cuantos = completo.productos.length;
-  completo.resumen = `Entendí que ${completo.negocio.nombre} es ${articuloDe(completo.negocio.rubro)} ${completo.negocio.rubro.toLowerCase()} con ${cuantos} ${cuantos === 1 ? 'producto' : 'productos'}. Ya le pasé todo a tu equipo: ahora arma tu marca, tus fichas, tus imágenes y tu catálogo.`;
+  completo.resumen = `Entendí que ${completo.negocio.nombre} es ${articuloDe(completo.negocio.rubro)} ${completo.negocio.rubro.toLowerCase()} con ${cuantos} ${cuantos === 1 ? 'producto' : 'productos'}.`;
   return EncargoEntendido.parse(completo);
 }
 

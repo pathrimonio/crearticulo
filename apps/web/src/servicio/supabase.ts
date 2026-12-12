@@ -701,6 +701,10 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       });
       return { fotos: respuesta.fotos ?? [], consulta: respuesta.consulta ?? busqueda.nombre, restantes: Number(respuesta.restantes ?? 0) };
     },
+    async elegirFotoDeInternet(negocioId, productoId, foto) {
+      await fotosFn({ accion: 'adoptar_encontrada', negocio_id: negocioId, producto_id: productoId, foto });
+      for (const refrescar of refrescos) refrescar();
+    },
     async usarEscenaComoFoto(negocioId, escenaId) {
       const { resultado } = await fotosFn<{ resultado: ResultadoDeFoto }>({ accion: 'usar_escena', negocio_id: negocioId, escena_id: escenaId });
       for (const refrescar of refrescos) refrescar();

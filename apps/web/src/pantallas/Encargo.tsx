@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { encargoAAlta, validarFoto, type EncargoEntendido } from '@crearticulo/agents';
 import { Burbuja, Escribiendo } from '../componentes/Burbujas.tsx';
 import { Aviso, Boton, MarcaCrearticulo } from '../componentes/ui.tsx';
-import { guardarConversacion, mensaje, type MensajeDeConversacion } from '../conversacion.ts';
+import { guardarConversacion, guardarGuia, mensaje, type MensajeDeConversacion } from '../conversacion.ts';
+import { coloresDelLogo } from '../plantillas/coloresDelLogo.ts';
 import { pasarEntregasAlNegocio } from '../preferencias.ts';
+import type { AltaNegocio } from '@crearticulo/agents';
 import type { FotosPorProducto, NegocioGuardado, Servicio } from '../servicio/tipos.ts';
 
 const EJEMPLOS = [
@@ -41,6 +43,8 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
   const vistas = useMemo(() => fotos.map((f) => (typeof URL.createObjectURL === 'function' ? URL.createObjectURL(f) : '')), [fotos]);
   useEffect(() => () => vistas.forEach((v) => v && URL.revokeObjectURL(v)), [vistas]);
   const [fotosEnviadas, setFotosEnviadas] = useState<string[]>([]);
+  // Lo entendido espera la respuesta sobre el logo antes de pasarse al equipo.
+  const [pendiente, setPendiente] = useState<{ alta: AltaNegocio; porProducto: FotosPorProducto; historial: MensajeDeConversacion[]; enviadas: File[]; dicho: string } | null>(null);
   const final = useRef<HTMLDivElement>(null);
   useEffect(() => {
     final.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -58,7 +62,7 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
   async function enviar(e?: FormEvent) {
     e?.preventDefault();
     const dicho = texto.trim();
-    if ((dicho.length < 3 && fotos.length === 0) || pensando) return;
+    if ((dicho.length < 3 && fotos.length === 0) || pensando || pendiente) return;
     const todo = [contado, dicho].filter(Boolean).join('. ');
     const enviadas = fotos;
     agregar(mensaje('persona', dicho || 'Te mando mis fotos.', { fotos: enviadas.length }));
@@ -93,12 +97,48 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
         },
       });
       agregar(entendido);
-      setPensando('Le paso tu negocio al Estratega de marca…');
-      const negocio = await servicio.crearNegocio(alta, porProducto, null);
-      pasarEntregasAlNegocio(negocio.id);
-      const pase = mensaje('jefe', 'Listo, tu equipo ya empezó. Te cuento aquí lo que cada uno decide y le pasa al siguiente. Si quieres cambiar algo, escríbemelo en cualquier momento.');
-      guardarConversacion(negocio.id, [mensaje('persona', todo, { fotos: enviadas.length }), entendido, pase]);
+      const pregunta = mensaje('jefe', 'Antes de empezar: ¿tienes un logo? Si lo subes, saco tus colores de ahí.\n\nDespués vamos por pasos: te muestro fotos para tus productos y te propongo colores para tu marca, y tú eliges.');
+      agregar(pregunta);
+      setPendiente({ alta, porProducto, historial: [mensaje('persona', todo, { fotos: enviadas.length }), entendido, pregunta], enviadas, dicho });
       setPensando(null);
+    } catch (e) {
+      setPensando(null);
+      setError((e as Error).message || 'No pudimos empezar. Intenta de nuevo.');
+      setTexto(dicho);
+      setFotos(enviadas);
+    }
+  }
+
+  /** Con la respuesta sobre el logo, el negocio pasa al equipo. */
+  async function crear(logo: File | null) {
+    if (!pendiente || pensando) return;
+    const { porProducto, historial, enviadas, dicho } = pendiente;
+    let alta = pendiente.alta;
+    const respuesta = mensaje('persona', logo ? 'Te mando mi logo.' : 'No tengo logo.');
+    agregar(respuesta);
+    setError(null);
+    setPensando(logo ? 'Mirando los colores de tu logo…' : 'Le paso tu negocio al Estratega de marca…');
+    try {
+      let conColores = false;
+      if (logo) {
+        const colores = await coloresDelLogo(logo);
+        const previo = alta.negocio.branding_previo;
+        // Los colores que dijo en su mensaje mandan; si no dijo ninguno, salen del logo.
+        if (colores.length > 0 && !(previo?.colores?.length)) {
+          alta = { ...alta, negocio: { ...alta.negocio, branding_previo: { tipografias: [], ...previo, colores } } };
+          conColores = true;
+        }
+        setPensando('Le paso tu negocio al Estratega de marca…');
+      }
+      const negocio = await servicio.crearNegocio(alta, porProducto, logo);
+      pasarEntregasAlNegocio(negocio.id);
+      guardarGuia(negocio.id, { fotos: 'pendiente', paleta: 'pendiente', logo: conColores });
+      const pase = mensaje('jefe', conColores
+        ? 'Listo, tomé los colores de tu logo. Mientras el Estratega arma tu marca, elijamos las fotos de tus productos.'
+        : 'Listo, tu equipo ya empezó. Mientras el Estratega arma tu marca, elijamos las fotos de tus productos.');
+      guardarConversacion(negocio.id, [...historial, respuesta, pase]);
+      setPensando(null);
+      setPendiente(null);
       alCrear(negocio);
     } catch (e) {
       setPensando(null);
@@ -129,6 +169,24 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
           />
         ))}
         {pensando && <Escribiendo texto={pensando} />}
+        {pendiente && !pensando && (
+          <li className="flex flex-wrap gap-2 pl-10">
+            <label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-stone-900 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-stone-800 focus-within:ring-2 focus-within:ring-stone-900 focus-within:ring-offset-2">
+              <span aria-hidden="true">📎</span> Subir mi logo
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                className="sr-only"
+                onChange={(e) => {
+                  const archivo = e.target.files?.[0] ?? null;
+                  e.target.value = '';
+                  if (archivo) void crear(archivo);
+                }}
+              />
+            </label>
+            <Boton variante="secundario" className="h-11" onClick={() => void crear(null)}>No tengo logo</Boton>
+          </li>
+        )}
         {mensajes.length === 1 && !pensando && (
           <li className="space-y-2 pl-10">
             <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">Prueba con un ejemplo</p>
@@ -184,7 +242,7 @@ export function Encargo({ servicio, alCrear, alUsarFormulario }: {
             placeholder={contado ? 'Tus productos y precios…' : 'Ej.: Tengo una pastelería, vendo torta de chocolate a 45…'}
             className="min-h-12 flex-1 resize-none rounded-xl border-0 bg-white px-3.5 py-3 text-base shadow-sm ring-1 ring-black/15 focus:ring-2 focus:ring-stone-900"
           />
-          <Boton type="submit" className="h-12 shrink-0" cargando={pensando !== null} disabled={(texto.trim().length < 3 && fotos.length === 0) || pensando !== null}>
+          <Boton type="submit" className="h-12 shrink-0" cargando={pensando !== null} disabled={(texto.trim().length < 3 && fotos.length === 0) || pensando !== null || pendiente !== null}>
             Enviar
           </Boton>
         </div>

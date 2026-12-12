@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ETAPAS, presentacionDe, resumirAvance, type Marca } from '@crearticulo/agents';
 import { ConversacionDelEquipo } from '../componentes/ConversacionDelEquipo.tsx';
+import { guardarGuia, leerGuia, type GuiaDeCatalia } from '../conversacion.ts';
 import { Equipo } from '../componentes/Equipo.tsx';
 import { guardarRevisarCadaPaso, revisaCadaPaso } from '../preferencias.ts';
 import { accionAutomatica } from '../servicio/avanceAutomatico.ts';
@@ -202,6 +203,15 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     void servicio.reanudar(negocio.id).catch(() => undefined);
   }, [servicio, negocio.id, situacion]);
 
+  // Un negocio que nació de la conversación con Catalia: la persona elige fotos y paleta antes de que el equipo siga solo.
+  const [guia, setGuia] = useState<GuiaDeCatalia | null>(() => leerGuia(guardado.id));
+  const cambiarGuia = (nueva: GuiaDeCatalia) => {
+    guardarGuia(guardado.id, nueva);
+    setGuia(nueva);
+  };
+  // La paleta que la persona está probando en la conversación: se ve en todo el panel antes de confirmarla.
+  const [paletaDePrueba, setPaletaDePrueba] = useState<Marca['paleta'] | null>(null);
+
   // El equipo sigue solo salvo que el dueño pida revisar cada paso.
   const [automatico, setAutomatico] = useState(() => !revisaCadaPaso());
   const [errorAutomatico, setErrorAutomatico] = useState<string | null>(null);
@@ -210,6 +220,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     if (!automatico || errorAutomatico) return;
     const accion = accionAutomatica(situacion);
     if (!accion || hechas.current.has(accion.clave)) return;
+    // Con Catalia, la marca se aprueba cuando la persona eligió su paleta en la conversación.
+    if (accion.tipo === 'aprobar_marca' && guia && guia.paleta !== 'lista') return;
     hechas.current.add(accion.clave);
     const seguir = async () => {
       if (accion.tipo === 'aprobar_marca') await servicio.aprobarMarca(negocio.id, accion.marcaId);
@@ -223,7 +235,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       hechas.current.delete(accion.clave);
       setErrorAutomatico(e.message);
     });
-  }, [automatico, errorAutomatico, servicio, negocio.id, situacion]);
+  }, [automatico, errorAutomatico, servicio, negocio.id, situacion, guia]);
   function cambiarModo(revisar: boolean) {
     guardarRevisarCadaPaso(revisar);
     setAutomatico(!revisar);
@@ -324,7 +336,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   });
 
   // La identidad de la marca viste todo el panel: colores, tipografías y, si es claro, su fondo.
-  const marca = marcaDelPanel(situacion.marcas);
+  const marcaGuardada = marcaDelPanel(situacion.marcas);
+  const marca = marcaGuardada && paletaDePrueba ? { ...marcaGuardada, paleta: paletaDePrueba } : marcaGuardada;
   useTipografias(marca);
   const variables = (marca ? variablesDeMarca(marca) : VARIABLES_NEUTRAS) as CSSProperties;
   const fondo = marca ? fondoDePanel(marca) : null;
@@ -351,7 +364,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
           </Aviso>
         )}
 
-        <ConversacionDelEquipo servicio={servicio} negocio={negocio} situacion={situacion} alAgregarProducto={agregarProducto} alEditarEtiqueta={editarEtiqueta} alCambiarEstado={cambiarEstadoDeProducto} alIr={elegir} />
+        <ConversacionDelEquipo servicio={servicio} negocio={negocio} situacion={situacion} alAgregarProducto={agregarProducto} alEditarEtiqueta={editarEtiqueta} alCambiarEstado={cambiarEstadoDeProducto} alIr={elegir} guia={guia} alCambiarGuia={cambiarGuia} alProbarPaleta={setPaletaDePrueba} alEditarFicha={conImagenes ? editarFichaEnEditor : null} />
 
         <Equipo
           situacion={situacion}

@@ -276,6 +276,8 @@ export interface Servicio extends Acceso {
   subirFotoDeProducto(negocioId: string, productoId: string, archivo: File): Promise<ResultadoDeFoto>;
   /** Al agregar un producto: fotos de internet con su nombre y descripción, para elegir una antes de guardarlo. */
   buscarFotosParaNuevo(negocioId: string, busqueda: BusquedaDeFotoNueva): Promise<ResultadoDeFotosParaNuevo>;
+  /** Catalia: el dueño eligió en la conversación una foto de internet para un producto recién creado (antes de sus fichas). */
+  elegirFotoDeInternet(negocioId: string, productoId: string, foto: FotoParaNuevo): Promise<void>;
   /** Usa como foto del producto una imagen que creó con IA (para un producto sin foto). */
   usarEscenaComoFoto(negocioId: string, escenaId: string): Promise<ResultadoDeFoto>;
   /** US-CRE-22: las notas que el dueño les puso a sus piezas por plataforma. */

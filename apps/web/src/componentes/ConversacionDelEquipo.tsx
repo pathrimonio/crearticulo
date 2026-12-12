@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   buscarProducto,
   fichasVigentes,
@@ -7,8 +7,12 @@ import {
   type AccionDelJefe,
   type Ayudante,
   type ContextoDelCambio,
+  type FotoParaNuevo,
+  type Marca,
+  paletasParaElegir,
 } from '@crearticulo/agents';
-import { guardarConversacion, leerConversacion, mensaje, type MensajeDeConversacion, type Tarjeta } from '../conversacion.ts';
+import { guardarConversacion, leerConversacion, mensaje, type GuiaDeCatalia, type Interactivo, type MensajeDeConversacion, type Tarjeta } from '../conversacion.ts';
+import { RedesEnLaConversacion } from './RedesEnLaConversacion.tsx';
 import type { EtiquetaDeProducto, NegocioGuardado, ProductoGuardado, ProductoNuevo, Servicio, Situacion } from '../servicio/tipos.ts';
 import { Burbuja, Escribiendo } from './Burbujas.tsx';
 import { Boton } from './ui.tsx';
@@ -83,7 +87,12 @@ function irA(destino: NonNullable<Tarjeta['destino']>, alIr: (seccion: 'marca' |
  * tarjetas y recibe pedidos de cambio en palabras, que el Jefe reparte al
  * agente que toca. Las pantallas del panel siguen detrás, para ver y ajustar a mano.
  */
-export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarProducto, alEditarEtiqueta, alCambiarEstado, alIr }: {
+/** "A, B y C". */
+function enumerar(nombres: string[]): string {
+  return nombres.length <= 1 ? (nombres[0] ?? '') : `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}`;
+}
+
+export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarProducto, alEditarEtiqueta, alCambiarEstado, alIr, guia = null, alCambiarGuia, alProbarPaleta, alEditarFicha = null }: {
   servicio: Servicio;
   negocio: NegocioGuardado;
   situacion: Situacion;
@@ -91,6 +100,13 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
   alEditarEtiqueta: (productoId: string, etiqueta: EtiquetaDeProducto) => Promise<void>;
   alCambiarEstado: (productoId: string, estado: 'activo' | 'retirado') => Promise<void>;
   alIr: (seccion: 'marca' | 'catalogo' | 'imagenes' | 'descargas') => void;
+  /** Los pasos con la persona, si el negocio nació de la conversación. */
+  guia?: GuiaDeCatalia | null;
+  alCambiarGuia?: (guia: GuiaDeCatalia) => void;
+  /** Muestra una paleta en todo el panel mientras la persona la prueba (null: vuelve a la de su marca). */
+  alProbarPaleta?: (paleta: Marca['paleta'] | null) => void;
+  /** Abre el editor de Imágenes en "Ficha del catálogo" de un producto (null: todavía no hay imágenes). */
+  alEditarFicha?: ((productoId: string) => void) | null;
 }) {
   const [mensajes, setMensajes] = useState<MensajeDeConversacion[]>(() => {
     const guardados = leerConversacion(negocio.id);
@@ -101,9 +117,10 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
   const [pensando, setPensando] = useState<string | null>(null);
   const ancho = useEsAncho();
   // Si el negocio nació de la frase al Jefe y el equipo aún trabaja, en una pantalla ancha la conversación empieza abierta para ver qué decide cada uno.
-  const [abierta, setAbierta] = useState(() => esAncho()
+  // Si Catalia espera que la persona elija algo, empieza abierta también en el celular.
+  const [abierta, setAbierta] = useState(() => Boolean(guia && (guia.fotos === 'pendiente' || guia.paleta === 'pendiente')) || (esAncho()
     && mensajes.some((m) => m.tarjeta?.tipo === 'entendido')
-    && !resumirEquipo(situacion.ejecucion, situacion.pasos, { automatico: true }).terminado);
+    && !resumirEquipo(situacion.ejecucion, situacion.pasos, { automatico: true }).terminado));
   const [vistos, setVistos] = useState(() => mensajes.length);
   const [asomo, setAsomo] = useState<string | null>(null);
   const [asomoCerrado, setAsomoCerrado] = useState<string | null>(null);
@@ -119,6 +136,152 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     return [...antes, ...nuevos.filter((m) => !ids.has(m.id))];
   });
   useEffect(() => guardarConversacion(negocio.id, mensajes), [negocio.id, mensajes]);
+
+  const actualizar = (id: string, cambio: (i: Interactivo) => Interactivo, texto?: string) => setMensajes((antes) => antes.map((m) => (
+    m.id === id && m.interactivo ? { ...m, interactivo: cambio(m.interactivo), ...(texto ? { texto } : {}) } : m
+  )));
+  const [ocupado, setOcupado] = useState<string | null>(null);
+
+  // --- Paso 1 de Catalia: una foto para cada producto que llegó sin foto. ---
+  const buscandoFotos = useRef(new Set<string>());
+  const eligeCatalia = useRef(false);
+  async function elegirFoto(id: string, productoId: string, foto: FotoParaNuevo, indice: number) {
+    actualizar(id, (i) => ({ ...i, elegida: indice } as Interactivo));
+    try {
+      await servicio.elegirFotoDeInternet(negocio.id, productoId, foto);
+    } catch (e) {
+      actualizar(id, (i) => ({ ...i, elegida: undefined } as Interactivo));
+      agregar(mensaje('jefe', `No pude guardar esa foto: ${(e as Error).message} Prueba con otra o sube la tuya.`));
+    }
+  }
+  async function subirFotoPropia(id: string, productoId: string, archivo: File) {
+    const problema = validarFoto(archivo);
+    if (problema) return agregar(mensaje('jefe', problema));
+    actualizar(id, (i) => ({ ...i, elegida: 'propia' } as Interactivo));
+    try {
+      await servicio.subirFotoDeProducto(negocio.id, productoId, archivo);
+    } catch (e) {
+      actualizar(id, (i) => ({ ...i, elegida: undefined } as Interactivo));
+      agregar(mensaje('jefe', `No pude subir tu foto: ${(e as Error).message}`));
+    }
+  }
+  useEffect(() => {
+    if (!guia || guia.fotos !== 'pendiente' || !alCambiarGuia) return;
+    const tarjetas = new Map(mensajes.flatMap((m) => (m.interactivo?.tipo === 'fotos' ? [[m.interactivo.productoId, m.interactivo] as const] : [])));
+    const propias = negocio.productos.filter((p) => p.foto_url && !tarjetas.has(p.id));
+    if (propias.length > 0 && !mensajes.some((m) => m.id === 'guia:fotos:propias')) {
+      agregar({ ...mensaje('jefe', `Para ${enumerar(propias.map((p) => p.nombre))} uso las fotos que me mandaste.`), id: 'guia:fotos:propias' });
+    }
+    const siguiente = negocio.productos.find((p) => (!p.foto_url || tarjetas.has(p.id)) && tarjetas.get(p.id)?.elegida === undefined);
+    if (!siguiente) {
+      agregar({ ...mensaje('jefe', 'Listo con las fotos. Ahora vamos con los colores de tu marca: en cuanto el Estratega los tenga, te muestro tres paletas para elegir.'), id: 'guia:fotos:listas' });
+      alCambiarGuia({ ...guia, fotos: 'lista' });
+      return;
+    }
+    const id = `guia:foto:${siguiente.id}`;
+    if (tarjetas.has(siguiente.id) || buscandoFotos.current.has(siguiente.id)) return;
+    buscandoFotos.current.add(siguiente.id);
+    agregar({ ...mensaje('jefe', `Estoy buscando fotos para ${siguiente.nombre}…`, { interactivo: { tipo: 'fotos', productoId: siguiente.id, nombre: siguiente.nombre, opciones: [], buscando: true } }), id });
+    servicio.buscarFotosParaNuevo(negocio.id, { nombre: siguiente.nombre })
+      .then(({ fotos }) => {
+        const opciones = fotos.slice(0, 4);
+        actualizar(id, (i) => ({ ...i, opciones, buscando: false } as Interactivo), opciones.length > 0
+          ? `¿Cuál foto se parece más a tu ${siguiente.nombre}? Tócala para usarla.`
+          : `No encontré fotos de ${siguiente.nombre}. Puedes subir la tuya o seguir sin foto.`);
+        if (eligeCatalia.current && opciones[0]) void elegirFoto(id, siguiente.id, opciones[0], 0);
+        else if (eligeCatalia.current) actualizar(id, (i) => ({ ...i, elegida: 'ninguna' } as Interactivo));
+      })
+      .catch((e: Error) => {
+        actualizar(id, (i) => ({ ...i, buscando: false } as Interactivo), `No pude buscar fotos de ${siguiente.nombre} (${e.message}). Puedes subir la tuya o seguir sin foto.`);
+        if (eligeCatalia.current) actualizar(id, (i) => ({ ...i, elegida: 'ninguna' } as Interactivo));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guia, mensajes, negocio.productos]);
+
+  // Si la marca se aprobó desde la página, los pasos de Catalia ya no esperan nada.
+  useEffect(() => {
+    const etapa = situacion.ejecucion?.etapa;
+    if (!guia || !alCambiarGuia || guia.paleta === 'lista' || !etapa || etapa === 'marca' || etapa === 'aprobacion_marca') return;
+    alProbarPaleta?.(null);
+    alCambiarGuia({ ...guia, fotos: 'lista', paleta: 'lista' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guia, situacion.ejecucion?.etapa]);
+
+  // --- Paso 2 de Catalia: tres paletas para elegir, que se ven en la página al tocarlas. ---
+  const propuesta = useMemo(() => [...situacion.marcas].filter((m) => m.estado === 'propuesta').sort((a, b) => b.version - a.version)[0] ?? null, [situacion.marcas]);
+  useEffect(() => {
+    if (!guia || guia.fotos !== 'lista' || guia.paleta !== 'pendiente' || esperandoManual.current) return;
+    if (situacion.ejecucion?.etapa !== 'aprobacion_marca' || !propuesta) return;
+    const id = `guia:paletas:${propuesta.id}`;
+    if (mensajes.some((m) => m.id === id)) return;
+    const opciones = paletasParaElegir(propuesta, { delLogo: guia.logo && propuesta.version === 1 });
+    agregar({
+      ...mensaje('jefe', `El Estratega propone un estilo ${propuesta.estilo.toLowerCase()}. Elige los colores de tu marca: toca una paleta para verla en tu página y confírmala cuando te guste.`, {
+        interactivo: { tipo: 'paletas', marcaId: propuesta.id, opciones },
+      }),
+      id,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guia, propuesta, situacion.ejecucion?.etapa]);
+  function probarPaleta(id: string, indice: number, paleta: Marca['paleta']) {
+    actualizar(id, (i) => ({ ...i, elegida: indice } as Interactivo));
+    alProbarPaleta?.(paleta);
+  }
+  async function confirmarPaleta(id: string, marcaId: string, indice: number, nombre: string, paleta: Marca['paleta']) {
+    if (!guia || !alCambiarGuia) return;
+    const base = situacion.marcas.find((m) => m.id === marcaId);
+    if (!base) return;
+    setOcupado(id);
+    try {
+      if (indice === 0) {
+        await servicio.aprobarMarca(negocio.id, marcaId);
+      } else {
+        // La paleta elegida queda como una versión hecha a mano de la misma propuesta, y esa es la que se aprueba.
+        await servicio.guardarMarcaManual(negocio.id, {
+          paleta, tipografias: base.tipografias, tono_voz: base.tono_voz, estilo: base.estilo, justificacion: base.justificacion, presentacion: base.presentacion ?? null,
+        });
+        esperandoManual.current = { desde: base.version, nombre };
+        return;
+      }
+      cerrarPaleta(id, nombre);
+    } catch (e) {
+      agregar(mensaje('jefe', `No pude guardar tu paleta: ${(e as Error).message}`));
+    } finally {
+      if (!esperandoManual.current) setOcupado(null);
+    }
+  }
+  const esperandoManual = useRef<{ desde: number; nombre: string } | null>(null);
+  useEffect(() => {
+    const espera = esperandoManual.current;
+    if (!espera || !propuesta || propuesta.version <= espera.desde) return;
+    esperandoManual.current = null;
+    servicio.aprobarMarca(negocio.id, propuesta.id)
+      .then(() => cerrarPaleta('', espera.nombre))
+      .catch((e: Error) => agregar(mensaje('jefe', `No pude aprobar tu marca: ${e.message}`)))
+      .finally(() => setOcupado(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [propuesta]);
+  function cerrarPaleta(_id: string, nombre: string) {
+    if (!guia || !alCambiarGuia) return;
+    setMensajes((antes) => antes.map((m) => (m.interactivo?.tipo === 'paletas' && !m.interactivo.confirmada && m.interactivo.elegida !== undefined
+      ? { ...m, interactivo: { ...m.interactivo, confirmada: true } } : m)));
+    alProbarPaleta?.(null);
+    alCambiarGuia({ ...guia, paleta: 'lista' });
+    agregar(mensaje('jefe', `Listo, tu marca va con la paleta ${nombre}. Desde aquí tu equipo sigue solo: ordena tus productos, escribe las fichas, prepara las imágenes y arma tu catálogo. Te aviso aquí cuando termine.`));
+  }
+  async function otraPropuesta() {
+    setOcupado('otra');
+    alProbarPaleta?.(null);
+    try {
+      await servicio.pedirOtraPropuesta(negocio.id);
+      agregar(mensaje('jefe', 'Le pedí otra propuesta al Estratega. Te muestro sus colores en cuanto la tenga.'));
+    } catch (e) {
+      agregar(mensaje('jefe', `No pude pedir otra propuesta: ${(e as Error).message}`));
+    } finally {
+      setOcupado(null);
+    }
+  }
+
   useEffect(() => {
     const ul = lista.current;
     if (ul) ul.scrollTop = ul.scrollHeight;
@@ -163,6 +326,12 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
           },
         }),
         id: 'resultado:descargas',
+      }, {
+        ...mensaje('jefe', 'Así se verá cuando lo compartas en tus redes y en WhatsApp:', { interactivo: { tipo: 'redes' } }),
+        id: 'resultado:redes',
+      }, {
+        ...mensaje('jefe', '¿Quieres ajustar algún producto? Toca uno y lo abro en el editor de su ficha: foto, nombre, precio, aviso y texto.', { interactivo: { tipo: 'editar' } }),
+        id: 'resultado:editar',
       });
     }
     if (nuevos.length > 0) agregar(...nuevos);
@@ -316,6 +485,11 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     setAsomo(null);
   }
   function cerrar() {
+    // Una paleta que solo se estaba probando no queda puesta.
+    if (mensajes.some((m) => m.interactivo?.tipo === 'paletas' && m.interactivo.elegida !== undefined && !m.interactivo.confirmada) && ocupado === null) {
+      alProbarPaleta?.(null);
+      setMensajes((antes) => antes.map((m) => (m.interactivo?.tipo === 'paletas' && !m.interactivo.confirmada ? { ...m, interactivo: { ...m.interactivo, elegida: undefined } } : m)));
+    }
     setAbierta(false);
     window.requestAnimationFrame(() => botonFlotante.current?.focus());
   }
@@ -367,6 +541,124 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
     irA(destino, alIr);
   }
 
+
+  /** La foto que quedó para cada producto: la suya o la que eligió aquí. */
+  const imagenesElegidas = useMemo(() => Object.fromEntries(mensajes.flatMap((m) => (
+    m.interactivo?.tipo === 'fotos' && typeof m.interactivo.elegida === 'number' && m.interactivo.opciones[m.interactivo.elegida]
+      ? [[m.interactivo.productoId, m.interactivo.opciones[m.interactivo.elegida]!.imagen_url]] : []
+  ))), [mensajes]);
+  const marcaAprobada = situacion.marcas.find((m) => m.estado === 'aprobada') ?? null;
+
+  /** Lo que se toca dentro de la conversación: fotos, paletas, las vistas en redes y editar un producto. */
+  function bloque(id: string, i: Interactivo) {
+    const chip = 'inline-flex min-h-10 items-center rounded-xl bg-white px-3 text-sm font-medium ring-1 ring-black/15 transition hover:ring-stone-400 disabled:opacity-50';
+    if (i.tipo === 'fotos') {
+      const decidido = i.elegida !== undefined;
+      if (i.buscando) return null;
+      if (decidido) {
+        const texto = i.elegida === 'propia' ? 'Usarás tu foto.' : i.elegida === 'ninguna' ? 'Sin foto por ahora: el equipo prepara una imagen.' : null;
+        const elegida = typeof i.elegida === 'number' ? i.opciones[i.elegida] : null;
+        return elegida
+          ? <img src={elegida.imagen_url} alt={`Foto elegida para ${i.nombre}`} className="h-20 w-20 rounded-xl object-cover ring-2 ring-emerald-500" />
+          : <p className="text-sm text-stone-600">{texto}</p>;
+      }
+      return (
+        <div className="space-y-2">
+          {i.opciones.length > 0 && (
+            <ul aria-label={`Fotos para ${i.nombre}`} className="grid grid-cols-2 gap-2">
+              {i.opciones.map((f, n) => (
+                <li key={f.imagen_url}>
+                  <button type="button" onClick={() => void elegirFoto(id, i.productoId, f as FotoParaNuevo, n)} className="group block w-full overflow-hidden rounded-xl bg-white text-left ring-1 ring-black/10 transition hover:ring-2 hover:ring-stone-900 focus-visible:ring-2 focus-visible:ring-stone-900">
+                    <img src={f.imagen_url} alt={`Opción ${n + 1} para ${i.nombre}`} loading="lazy" className="aspect-square w-full object-cover" />
+                    <span className="block truncate px-2 py-1 text-xs text-stone-500">{f.dominio || 'Foto de ejemplo'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <label className={`${chip} cursor-pointer focus-within:ring-2 focus-within:ring-stone-900`}>
+              📎 Subir mi foto
+              <input type="file" accept="image/jpeg,image/png,image/heic,image/heif" className="sr-only" onChange={(e) => {
+                const archivo = e.target.files?.[0];
+                e.target.value = '';
+                if (archivo) void subirFotoPropia(id, i.productoId, archivo);
+              }} />
+            </label>
+            <button type="button" className={chip} onClick={() => actualizar(id, (x) => ({ ...x, elegida: 'ninguna' } as Interactivo))}>Sin foto</button>
+            {i.opciones.length > 0 && (
+              <button type="button" className={chip} onClick={() => {
+                eligeCatalia.current = true;
+                void elegirFoto(id, i.productoId, i.opciones[0] as FotoParaNuevo, 0);
+              }}>Elige tú las demás</button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    if (i.tipo === 'paletas') {
+      if (i.confirmada) {
+        const elegida = i.opciones[i.elegida ?? 0];
+        return elegida ? <Muestras paleta={elegida.paleta} nombre={`Paleta ${elegida.nombre}, elegida`} /> : null;
+      }
+      const actual = situacion.marcas.find((m) => m.id === i.marcaId);
+      const vigente = actual?.estado === 'propuesta' && situacion.ejecucion?.etapa === 'aprobacion_marca';
+      return (
+        <div className="space-y-2">
+          <div role="radiogroup" aria-label="Paletas para tu marca" className="space-y-2">
+            {i.opciones.map((o, n) => (
+              <button
+                key={o.nombre}
+                type="button"
+                role="radio"
+                aria-checked={i.elegida === n}
+                disabled={!vigente || ocupado !== null}
+                onClick={() => probarPaleta(id, n, o.paleta as Marca['paleta'])}
+                className={`block w-full rounded-2xl bg-white p-3 text-left ring-1 transition disabled:opacity-60 ${i.elegida === n ? 'ring-2 ring-stone-900' : 'ring-black/10 hover:ring-stone-400'}`}
+              >
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-semibold">{o.nombre}</span>
+                  {i.elegida === n && <span className="text-xs font-semibold text-emerald-700">Viéndola en tu página</span>}
+                </span>
+                <span className="mb-2 block text-sm text-stone-600">{o.detalle}</span>
+                <Muestras paleta={o.paleta} nombre={`Colores de la paleta ${o.nombre}`} />
+              </button>
+            ))}
+          </div>
+          {vigente && (
+            <div className="flex flex-wrap gap-2">
+              <Boton
+                type="button"
+                disabled={i.elegida === undefined || ocupado !== null}
+                cargando={ocupado === id}
+                onClick={() => i.elegida !== undefined && void confirmarPaleta(id, i.marcaId, i.elegida, i.opciones[i.elegida]!.nombre, i.opciones[i.elegida]!.paleta as Marca['paleta'])}
+              >
+                {i.elegida === undefined ? 'Toca una paleta para verla' : 'Usar esta paleta'}
+              </Boton>
+              <button type="button" className={chip} disabled={ocupado !== null} onClick={() => void otraPropuesta()}>Otra propuesta</button>
+            </div>
+          )}
+        </div>
+      );
+    }
+    if (i.tipo === 'redes') {
+      return <RedesEnLaConversacion negocio={negocio} situacion={situacion} marca={marcaAprobada} imagenes={imagenesElegidas} alIr={(s) => irDesdeTarjeta(s)} />;
+    }
+    return (
+      <ul aria-label="Productos para editar" className="flex flex-wrap gap-2">
+        {negocio.productos.slice(0, 12).map((p) => (
+          <li key={p.id}>
+            <button type="button" className={chip} onClick={() => {
+              if (!ancho) setAbierta(false);
+              if (alEditarFicha) alEditarFicha(p.id);
+              else alIr('catalogo');
+            }}>✏️ {p.nombre}</button>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   return (
     <>
       {/* Fondo oscuro solo en el celular, donde la conversación ocupa casi toda la pantalla. */}
@@ -393,7 +685,12 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
           <button type="button" onClick={cerrar} aria-label="Cerrar Catalia" className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-2xl leading-none text-stone-600 transition hover:bg-stone-100 hover:text-stone-900">×</button>
         </header>
         <ul ref={lista} aria-live="polite" className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4">
-          {mensajes.map((m) => <Burbuja key={m.id} m={m} alIr={irDesdeTarjeta} />)}
+          {mensajes.map((m) => (
+            <Fragment key={m.id}>
+              <Burbuja m={m} alIr={irDesdeTarjeta} />
+              {m.interactivo && <li className="pl-10">{bloque(m.id, m.interactivo)}</li>}
+            </Fragment>
+          ))}
           {pensando && <Escribiendo texto={pensando} />}
           {!pensando && trabajando && situacion.ejecucion && <Escribiendo texto={equipo.miembros.find((m) => m.estado === 'trabajando')?.texto ?? 'Tu equipo está trabajando…'} />}
         </ul>
@@ -461,5 +758,14 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
         </div>
       )}
     </>
+  );
+}
+
+/** Los colores de una paleta en fila, con su nombre para quien no los ve. */
+function Muestras({ paleta, nombre }: { paleta: { hex: string; nombre: string }[]; nombre: string }) {
+  return (
+    <span role="img" aria-label={`${nombre}: ${paleta.map((c) => c.nombre).join(', ')}`} className="flex h-8 overflow-hidden rounded-lg ring-1 ring-black/10">
+      {paleta.map((c) => <span key={c.hex + c.nombre} className="flex-1" style={{ background: c.hex }} />)}
+    </span>
   );
 }
