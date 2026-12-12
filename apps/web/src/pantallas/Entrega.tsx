@@ -10,6 +10,7 @@ import {
 } from '@crearticulo/templates/descargas';
 import { leerPrecio } from '../borrador.ts';
 import { Boton } from '../componentes/ui.tsx';
+import { IlustracionDeEntrega, type ClaveDeIlustracion } from '../componentes/IlustracionDeEntrega.tsx';
 import type { FormatoDePieza } from '../plantillas/formatos.ts';
 import { type EleccionDeEntregas } from '../preferencias.ts';
 import { DATOS_DE_ENTREGABLE, QueRecibir } from './QueRecibir.tsx';
@@ -95,7 +96,7 @@ export function Entrega({
   const paginas = entregas.paginas === 0 ? delEquipo : entregas.paginas;
   const tarjetas = [
     quiere('pdf') && {
-      clave: 'pdf',
+      clave: 'pdf' as ClaveDeIlustracion,
       titulo: 'Catálogo para WhatsApp',
       detalle: `Un PDF con todos tus productos, ${paginas === 2 ? '2 grandes' : paginas} por página, para mandar a tus clientes o imprimir.`,
       boton: 'Descargar catálogo',
@@ -103,7 +104,7 @@ export function Entrega({
       alTocar: alDescargarPdf,
     },
     imagenesElegidas.length > 0 && {
-      clave: 'zip',
+      clave: 'zip' as ClaveDeIlustracion,
       titulo: 'Imágenes para tus redes',
       detalle: `${unirConY(imagenesElegidas.map((e) => nombresDeImagenes[e])).replace(/^./, (l) => l.toUpperCase())} por producto, con tu logo, tus contactos y sus textos.`,
       boton: 'Descargar imágenes',
@@ -111,7 +112,7 @@ export function Entrega({
       alTocar: alDescargarImagenes,
     },
     quiere('excel') && {
-      clave: 'xlsx',
+      clave: 'xlsx' as ClaveDeIlustracion,
       titulo: 'Lista en Excel',
       detalle: 'Nombre, precio y sección de cada producto, para tu inventario o tienda en línea.',
       boton: 'Descargar Excel',
@@ -119,7 +120,7 @@ export function Entrega({
       alTocar: alDescargarExcel,
     },
     quiere('plan') && {
-      clave: 'plan-imagenes',
+      clave: 'plan-imagenes' as ClaveDeIlustracion,
       titulo: 'Plan de la semana',
       detalle: 'Qué publicar cada día de los próximos 7 días, con su imagen y su texto.',
       boton: 'Descargar plan de la semana',
@@ -142,6 +143,7 @@ export function Entrega({
           {tarjetas.map((t, i) => (
             <TarjetaDeEntrega
               key={t.clave}
+              clave={t.clave}
               titulo={t.titulo}
               detalle={t.detalle}
               boton={t.boton}
@@ -260,7 +262,8 @@ export function Entrega({
   );
 }
 
-function TarjetaDeEntrega({ titulo, detalle, boton, armando, cargando, bloqueado, alTocar, principal = false }: {
+function TarjetaDeEntrega({ clave, titulo, detalle, boton, armando, cargando, bloqueado, alTocar, principal = false }: {
+  clave: ClaveDeIlustracion;
   titulo: string;
   detalle: string;
   boton: string;
@@ -271,7 +274,8 @@ function TarjetaDeEntrega({ titulo, detalle, boton, armando, cargando, bloqueado
   principal?: boolean;
 }) {
   return (
-    <li className={`flex flex-col gap-3 rounded-xl p-4 ${principal ? 'bg-white text-stone-900' : 'bg-white/10 text-white'}`}>
+    <li className={`group flex flex-col gap-3 rounded-xl p-4 ${principal ? 'bg-white text-stone-900' : 'bg-white/10 text-white'}`}>
+      <IlustracionDeEntrega clave={clave} />
       <div className="flex-1 space-y-1">
         <h3 className="text-lg font-semibold">{titulo}</h3>
         <p className={`text-sm ${principal ? 'text-stone-600' : 'text-stone-300'}`}>{detalle}</p>

@@ -346,6 +346,13 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
           alIr={elegir}
         />
 
+        {terminado && conCatalogo && (
+          // Apenas termina el equipo, el dueño ve su catálogo armado justo debajo, antes de llevárselo.
+          <div id="catalogo-terminado" className="animate-revelar scroll-mt-4">
+            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} />
+          </div>
+        )}
+
         {terminado && (
           // El catálogo terminado es el momento que el dueño esperaba: sube y aparece una sola vez.
           <div className="animate-revelar">
@@ -406,7 +413,21 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
                 <span>Ahora ordenamos tus productos en secciones y escribimos sus fichas.</span>
               </p>
             )}
-            <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} />
+            {terminado ? (
+              // El catálogo ya se ve arriba, debajo del equipo: aquí no se repite.
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/10">
+                <p className="text-sm text-stone-700">Tu catálogo está arriba, justo debajo de tu equipo. Ahí puedes ordenarlo, editar etiquetas y agregar productos.</p>
+                <Boton
+                  tamano="sm"
+                  variante="secundario"
+                  onClick={() => document.getElementById('catalogo-terminado')?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })}
+                >
+                  Ver mi catálogo
+                </Boton>
+              </div>
+            ) : (
+              <Catalogo servicio={servicio} negocio={negocio} situacion={situacion} alCambiarEstado={cambiarEstadoDeProducto} alOrdenar={ordenarProductos} alEditarEtiqueta={editarEtiqueta} alAgregarProducto={agregarProducto} />
+            )}
           </div>
         )}
 
