@@ -106,7 +106,7 @@ export function ConversacionDelEquipo({ servicio, negocio, situacion, alAgregarP
         const decision = decisionDe(m.id, situacion);
         if (!decision && m.id !== 'catalogo') continue;
         const pase = m.texto.replace(/^Listo\.\s*/, '').replace(/^Le pasó/, 'Se lo paso:').replace('Tu catálogo quedó armado.', '');
-        nuevos.push({ ...mensaje('equipo', `${decision} ${pase}`.trim(), { quien: m.nombre }), id: `equipo:${m.id}:listo` });
+        nuevos.push({ ...mensaje('equipo', `${decision} ${pase}`.trim() || 'Armé tu catálogo.', { quien: m.nombre }), id: `equipo:${m.id}:listo` });
       } else if (m.estado === 'fallo') {
         nuevos.push({ ...mensaje('equipo', `${m.texto} Toca "Intentar de nuevo" en tu equipo, abajo.`, { quien: m.nombre }), id: `equipo:${m.id}:fallo:${situacion.pasos.length}` });
       }
