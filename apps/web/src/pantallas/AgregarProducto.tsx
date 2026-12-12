@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
-  CONSULTA_MAXIMA, DESCRIPCION_MAXIMA, etiquetaDeFuente, LICENCIA_DEL_SITIO, NOMBRES_DE_FUENTE, problemaDeFotoSubida,
+  alternarFotoElegida, CONSULTA_MAXIMA, DESCRIPCION_MAXIMA, etiquetaDeFuente, FOTOS_DE_GALERIA, LICENCIA_DEL_SITIO, NOMBRES_DE_FUENTE, problemaDeFotoSubida,
   type FotoParaNuevo, type ResultadoDeFotosParaNuevo,
 } from '@crearticulo/agents';
 import { leerPrecio } from '../borrador.ts';
@@ -13,7 +13,8 @@ const OTRA_SECCION = '__otra__';
 /** De dónde sale la foto del producto nuevo: la que sube, una encontrada o una creada con IA. */
 type FotoElegida =
   | { de: 'archivo'; archivo: File }
-  | { de: 'internet'; foto: FotoParaNuevo }
+  /** Una o varias de internet: la primera es la principal y las demás van a la galería de su ficha. */
+  | { de: 'internet'; fotos: FotoParaNuevo[] }
   | { de: 'ia' };
 
 /**
@@ -135,7 +136,8 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
       await alGuardar({
         tipo, nombre: nombre.trim(), precio: numero, notas_dueno: notas.trim() || undefined, categoria_id: categoriaId,
         foto,
-        foto_encontrada: elegida.de === 'internet' ? elegida.foto : null,
+        foto_encontrada: elegida.de === 'internet' ? elegida.fotos[0] : null,
+        fotos_extra: elegida.de === 'internet' ? elegida.fotos.slice(1) : [],
         foto_con_ia: elegida.de === 'ia',
       });
     } catch (e) {
@@ -206,26 +208,25 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
 
       <div ref={fotoRef} tabIndex={-1} role="group" aria-labelledby={`${id}-foto`} className="space-y-2 text-sm outline-none">
         <p id={`${id}-foto`} className="font-medium">Foto</p>
-        {elegida ? (
+        {elegida && elegida.de !== 'internet' ? (
           <div className="flex flex-wrap items-center gap-3">
             {elegida.de === 'ia' ? (
               <span aria-hidden="true" className="flex h-16 w-16 items-center justify-center rounded-lg bg-violet-50 text-2xl text-violet-700 ring-1 ring-violet-200">✦</span>
             ) : (
-              (elegida.de === 'archivo' ? vista : elegida.foto.imagen_url) && (
-                <img src={elegida.de === 'archivo' ? vista! : elegida.foto.imagen_url} referrerPolicy="no-referrer"
-                  alt={`Foto de ${nombre.trim() || `tu ${tipo}`}`} className="h-16 w-16 rounded-lg object-cover ring-1 ring-black/10" />
-              )
+              vista && <img src={vista} alt={`Foto de ${nombre.trim() || `tu ${tipo}`}`} className="h-16 w-16 rounded-lg object-cover ring-1 ring-black/10" />
             )}
             <p className="min-w-0 flex-1 text-stone-700">
               {elegida.de === 'archivo' && 'Tu foto.'}
-              {elegida.de === 'internet' && <>Foto de internet, de {elegida.foto.dominio} ({etiquetaDeFuente(elegida.foto)}). La usamos como imagen ilustrativa.</>}
               {elegida.de === 'ia' && 'La creamos con IA al agregarlo, con su nombre y su descripción.'}
             </p>
             <Boton tamano="sm" variante="fantasma" onClick={quitarFoto} disabled={guardando}>Cambiar foto</Boton>
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center gap-2">
+            {elegida?.de === 'internet' && (
+              <ElegidasDeInternet fotos={elegida.fotos} nombre={nombre.trim() || `tu ${tipo}`} alQuitarTodas={quitarFoto} deshabilitado={guardando} />
+            )}
+            <div hidden={elegida?.de === 'internet'} className="flex flex-wrap items-center gap-2">
               <label className="inline-flex min-h-11 cursor-pointer items-center rounded-full bg-stone-900 px-4 text-sm font-medium text-white hover:bg-stone-800 focus-within:ring-2 focus-within:ring-stone-900 focus-within:ring-offset-2 sm:min-h-9">
                 Subir foto
                 <input type="file" accept="image/jpeg,image/png,image/heic,image/heif,.heic,.heif" className="sr-only"
@@ -237,7 +238,7 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
                 </Boton>
               )}
             </div>
-            {buscarFotos && !encontradas && !buscando && (
+            {buscarFotos && !encontradas && !buscando && !elegida && (
               <p className="text-xs text-stone-500">Si no tienes una, la buscamos en internet con el nombre y la descripción.</p>
             )}
             {!buscarFotos && (
@@ -248,7 +249,11 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
                 resultado={encontradas}
                 rotas={rotas}
                 alRomperse={(url) => setRotas((antes) => new Set(antes).add(url))}
-                alElegir={(f) => setElegida({ de: 'internet', foto: f })}
+                elegidas={elegida?.de === 'internet' ? elegida.fotos : []}
+                alElegir={(f) => setElegida((antes) => {
+                  const fotos = alternarFotoElegida(antes?.de === 'internet' ? antes.fotos : [], f);
+                  return fotos.length > 0 ? { de: 'internet', fotos } : null;
+                })}
                 alCrearConIa={() => setElegida({ de: 'ia' })}
                 buscando={buscando}
                 otraConsulta={otraConsulta}
@@ -270,9 +275,38 @@ export function AgregarProducto({ secciones, nombreDeSeccion, vuelveARevision, a
   );
 }
 
-/** Las fotos que encontró la búsqueda, para elegir una con un toque; si no hay, ofrece crearla con IA. */
-function FotosEncontradas({ resultado, rotas, alRomperse, alElegir, alCrearConIa, buscando, otraConsulta, alCambiarConsulta, alBuscarOtra }: {
+/** Las fotos de internet que eligió: la principal y las que irán a la galería de su ficha. */
+function ElegidasDeInternet({ fotos, nombre, alQuitarTodas, deshabilitado }: {
+  fotos: FotoParaNuevo[];
+  nombre: string;
+  alQuitarTodas: () => void;
+  deshabilitado: boolean;
+}) {
+  const [principal, ...otras] = fotos;
+  if (!principal) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <div className="flex items-center gap-1.5">
+        <img src={principal.imagen_url} referrerPolicy="no-referrer" alt={`Foto de ${nombre}`} className="h-16 w-16 rounded-lg object-cover ring-2 ring-stone-900" />
+        {otras.map((f, i) => (
+          <img key={f.imagen_url} src={f.imagen_url} referrerPolicy="no-referrer" alt={`Foto ${i + 2} de ${nombre}`} className="h-11 w-11 rounded-md object-cover ring-1 ring-black/10" />
+        ))}
+      </div>
+      <p className="min-w-0 flex-1 text-stone-700">
+        Foto de internet, de {principal.dominio} ({etiquetaDeFuente(principal)}). La usamos como imagen ilustrativa.
+        {otras.length === 1 && ' La otra se ve en su ficha.'}
+        {otras.length > 1 && ` Las otras ${otras.length} se ven en su ficha.`}
+      </p>
+      <Boton tamano="sm" variante="fantasma" onClick={alQuitarTodas} disabled={deshabilitado}>Cambiar foto</Boton>
+    </div>
+  );
+}
+
+/** Las fotos que encontró la búsqueda, para elegir una o varias con un toque; si no hay, ofrece crearla con IA. */
+function FotosEncontradas({ resultado, rotas, alRomperse, elegidas, alElegir, alCrearConIa, buscando, otraConsulta, alCambiarConsulta, alBuscarOtra }: {
   resultado: ResultadoDeFotosParaNuevo;
+  /** Las que ya eligió, en orden: la primera es la principal. */
+  elegidas: FotoParaNuevo[];
   rotas: Set<string>;
   alRomperse: (url: string) => void;
   alElegir: (foto: FotoParaNuevo) => void;
@@ -293,20 +327,31 @@ function FotosEncontradas({ resultado, rotas, alRomperse, alElegir, alCrearConIa
         </div>
       ) : (
         <>
-          <p className="text-stone-700">Toca la que se parece a tu producto.</p>
+          <p className="text-stone-700">Toca las que se parecen a tu producto, hasta {FOTOS_DE_GALERIA}. La primera que elijas es la principal.</p>
           <ul aria-label="Fotos encontradas" className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {fotos.map((f, i) => (
+            {fotos.map((f, i) => {
+              const puesto = elegidas.findIndex((e) => e.imagen_url === f.imagen_url);
+              const elegida = puesto >= 0;
+              const lleno = !elegida && elegidas.length >= FOTOS_DE_GALERIA;
+              return (
               <li key={f.imagen_url} className="min-w-0">
-                <button type="button" onClick={() => alElegir(f)} aria-label={`Usar la foto ${i + 1}, de ${f.dominio} (${etiquetaDeFuente(f)})`}
-                  className="block aspect-square w-full overflow-hidden rounded-lg bg-white ring-1 ring-black/10 hover:ring-2 hover:ring-stone-900 focus-visible:ring-2 focus-visible:ring-stone-900">
+                <button type="button" onClick={() => alElegir(f)} aria-pressed={elegida} disabled={lleno}
+                  aria-label={`Usar la foto ${i + 1}, de ${f.dominio} (${etiquetaDeFuente(f)})`}
+                  className={`relative block aspect-square w-full overflow-hidden rounded-lg bg-white ring-1 hover:ring-2 hover:ring-stone-900 focus-visible:ring-2 focus-visible:ring-stone-900 disabled:cursor-not-allowed disabled:opacity-40 ${elegida ? 'ring-[3px] ring-stone-900' : 'ring-black/10'}`}>
                   <img src={f.imagen_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => alRomperse(f.imagen_url)}
                     className="h-full w-full object-cover" />
+                  {elegida && (
+                    <span aria-hidden="true" className="absolute left-1 top-1 rounded-full bg-stone-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">
+                      {puesto === 0 ? 'Principal' : puesto + 1}
+                    </span>
+                  )}
                 </button>
                 <p className="mt-1 truncate text-[11px] leading-tight text-stone-500" title={etiquetaDeFuente(f)}>
                   <span className="font-medium text-stone-700">{NOMBRES_DE_FUENTE[f.fuente]}</span> · {f.licencia || LICENCIA_DEL_SITIO}
                 </p>
               </li>
-            ))}
+              );
+            })}
           </ul>
           <p className="text-xs text-stone-500">
             Primero van las que se parecen a tu producto. Las de Google y la web son de otros sitios y las de Pixabay y Openverse son libres; en tu catálogo todas dirán que la imagen es ilustrativa.{' '}

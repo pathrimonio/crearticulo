@@ -1,4 +1,4 @@
-import { expect, test, type Page } from './ayudas.ts';
+import { abrirFicha, expect, test, type Page } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
@@ -64,6 +64,41 @@ test('el dueño registra un producto nuevo en una sección y recibe su ficha com
   // Queda guardado.
   await page.reload();
   await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('4 de 4 fichas escritas');
+});
+
+test('el dueño elige varias fotos de internet: la primera es la principal y las otras se ven en su ficha', async ({ page }) => {
+  const catalogo = await hastaElCatalogo(page);
+  await catalogo.getByRole('button', { name: 'Agregar producto' }).click();
+  const formulario = catalogo.getByRole('form', { name: 'Agregar un producto o servicio' });
+  await formulario.getByLabel('Nombre').fill('Cheesecake de maracuyá');
+  await formulario.getByLabel('Qué es, cómo es, qué incluye').fill('Cheesecake frío con coulis de maracuyá');
+  const foto = formulario.getByRole('group', { name: 'Foto' });
+  await foto.getByRole('button', { name: 'No tengo foto: búscala' }).click();
+  const encontradas = foto.getByRole('list', { name: 'Fotos encontradas' });
+  const segunda = encontradas.getByRole('button', { name: /^Usar la foto 2,/ });
+  const tercera = encontradas.getByRole('button', { name: /^Usar la foto 3,/ });
+  await segunda.click();
+  await tercera.click();
+  await expect(segunda).toHaveAttribute('aria-pressed', 'true');
+  await expect(tercera).toHaveAttribute('aria-pressed', 'true');
+  await expect(foto).toContainText('La otra se ve en su ficha.');
+  await expect(foto.getByRole('img', { name: 'Foto de Cheesecake de maracuyá' })).toBeVisible();
+  await expect(foto.getByRole('img', { name: 'Foto 2 de Cheesecake de maracuyá' })).toBeVisible();
+  // Tocar una elegida la suelta; volver a tocarla la suma al final.
+  await tercera.click();
+  await expect(tercera).toHaveAttribute('aria-pressed', 'false');
+  await tercera.click();
+  await formulario.getByRole('button', { name: 'Agregar al catálogo' }).click();
+  await expect(formulario).toBeHidden();
+  await expect(catalogo).toContainText('4 de 4 fichas escritas');
+
+  // En su ficha, la principal y una tira para ver la otra.
+  const ficha = await abrirFicha(page, 'Cheesecake de maracuyá');
+  const fotos = ficha.getByRole('group', { name: 'Fotos de Cheesecake de maracuyá' });
+  await expect(fotos.getByRole('button')).toHaveCount(2);
+  await expect(fotos.getByRole('button', { name: 'Ver la foto principal de Cheesecake de maracuyá' })).toHaveAttribute('aria-pressed', 'true');
+  await fotos.getByRole('button', { name: 'Ver la foto 2 de Cheesecake de maracuyá' }).click();
+  await expect(ficha.getByRole('img', { name: 'Foto 2 de Cheesecake de maracuyá' })).toBeVisible();
 });
 
 test('en el celular el formulario entra en la pantalla y sus botones se tocan bien', async ({ page }) => {
