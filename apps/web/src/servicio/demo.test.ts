@@ -485,18 +485,18 @@ describe('US-CRE-21: descripción, productos de marca y fotos encontradas (demo)
 });
 
 describe('Nivel de detalle y escenas con IA en modo demo', () => {
-  it('el dueño cambia el nivel, crea hasta 3 escenas de un producto y usa una en el catálogo', async () => {
+  it('el dueño elige el nivel al generar, crea hasta 3 escenas de un producto y usa una en el catálogo', async () => {
     const { servicio, negocio, esperarA } = await hastaLasImagenes();
     let s = await esperarA(imagenesListas);
     const producto = negocio.productos[0]!;
     const piezaDe = (x: Situacion) => x.piezas.find((p) => p.producto_id === producto.id)!;
 
     expect(negocio.nivel_detalle).toBe('detallado');
-    await servicio.cambiarNivel(negocio.id, 'maximo');
-    expect((await servicio.negocioActual())?.nivel_detalle).toBe('maximo');
-    expect((await servicio.modelosDisponibles())?.maximo).toEqual({ fichas: true, escenas: true });
+    expect((await servicio.modelosDisponibles())?.maximo).toEqual({ escenas: true });
 
-    await servicio.generarEscena(negocio.id, producto.id, 'sobre una mesa de madera');
+    await servicio.generarEscena(negocio.id, producto.id, 'sobre una mesa de madera', 'maximo');
+    // El nivel elegido al generar queda como el último usado.
+    expect((await servicio.negocioActual())?.nivel_detalle).toBe('maximo');
     s = await esperarA((x) => (x.escenas?.[producto.id]?.length ?? 0) === 1);
     const primera = s.escenas![producto.id]![0]!;
     expect(primera).toMatchObject({ estado: 'lista', nivel: 'maximo', modelo: 'gemini-3-pro-image', idea: 'sobre una mesa de madera', costo_usd: 0 });

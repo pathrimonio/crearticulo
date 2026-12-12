@@ -2,9 +2,9 @@
 // un producto: un modelo de imagen de Gemini pone su producto en un ambiente
 // de su marca y su rubro, con la foto como referencia. Tope de 3 escenas por
 // producto (lo cuida también la base). El modelo depende del nivel de detalle
-// del negocio. Las escenas usan la clave de pago (GEMINI_API_KEY). También
-// responde qué modelos de los niveles tiene cada clave: las fichas con la
-// gratuita y las escenas con la de pago.
+// que el dueño elige al generar (sin dato, el último que usó el negocio). Las
+// escenas usan la clave de pago (GEMINI_API_KEY). También responde qué
+// modelos de imagen tiene esa clave y si la gratuita tiene el de las fichas.
 import {
   aBase64,
   disponibilidadDeNiveles,
@@ -33,7 +33,6 @@ const FORMATOS_DE_REFERENCIA = new Set(['image/jpeg', 'image/png', 'image/webp']
 function nivelesEnUso(): Record<NivelDeDetalle, NivelDeModelos> {
   return Object.fromEntries(NIVELES_DE_DETALLE.map((n) => [n, {
     ...NIVELES[n],
-    fichas: { ...NIVELES[n].fichas, modelo: modeloDeFichas(n) },
     escenas: { ...NIVELES[n].escenas, modelo: modeloDeEscenas(n) },
   }])) as Record<NivelDeDetalle, NivelDeModelos>;
 }
@@ -56,10 +55,12 @@ Deno.serve(async (req) => {
         texto.gratuita ? listarModelosGemini({ clave: texto.clave }) : null,
         listarModelosGemini({ clave }),
       ]);
+      const fichas = modeloDeFichas();
       return json({
-        disponibles: disponibilidadDeNiveles(deTexto ?? deImagen, enUso, deImagen),
+        disponibles: disponibilidadDeNiveles(deImagen, enUso),
         textos_gratis: texto.gratuita,
-        modelos: Object.fromEntries(NIVELES_DE_DETALLE.map((n) => [n, { fichas: enUso[n].fichas.modelo, escenas: enUso[n].escenas.modelo }])),
+        fichas: { modelo: fichas, disponible: (deTexto ?? deImagen).some((m) => m.replace(/^models\//, '') === fichas) },
+        modelos: Object.fromEntries(NIVELES_DE_DETALLE.map((n) => [n, { escenas: enUso[n].escenas.modelo }])),
       });
     } catch {
       return error('No pudimos preguntar a Gemini qué modelos tiene tu clave', 502);
@@ -69,7 +70,7 @@ Deno.serve(async (req) => {
   if (cuerpo.accion !== 'generar') return error('Acción desconocida');
   const pedido = PedidoDeEscena.safeParse(cuerpo);
   if (!pedido.success) return error(pedido.error.issues[0]?.message ?? 'Pedido no válido');
-  const { negocio_id: negocioId, producto_id: productoId, idea } = pedido.data;
+  const { negocio_id: negocioId, producto_id: productoId, idea, nivel: nivelPedido } = pedido.data;
 
   // RLS: solo el dueño ve su negocio.
   const { data: negocio } = await usuario.from('negocios').select('id, nombre, rubro, frase, nivel_detalle').eq('id', negocioId).maybeSingle();
@@ -112,7 +113,7 @@ Deno.serve(async (req) => {
     referencia = { mime, base64: aBase64(new Uint8Array(await archivo.arrayBuffer())) };
   }
 
-  const nivel = nivelDe(negocio.nivel_detalle);
+  const nivel = nivelPedido ?? nivelDe(negocio.nivel_detalle);
   const modelo = modeloDeEscenas(nivel);
   // La base vuelve a revisar el tope: dos pedidos a la vez no lo pasan.
   const { data: fila, error: e7 } = await db.from('escenas').insert({

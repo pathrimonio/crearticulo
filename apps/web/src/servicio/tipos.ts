@@ -49,7 +49,7 @@ export interface NegocioGuardado {
   moneda: string;
   /** El logo que el dueño subió al iniciar, con una dirección para verlo. Sin logo, la marca usa sus iniciales. */
   logo_url?: string | null;
-  /** Qué modelos de Gemini usan sus fichas y escenas. Sin dato: el nivel de siempre. */
+  /** El último nivel de detalle que usó para generar imágenes. Sin dato: el de siempre. */
   nivel_detalle?: NivelDeDetalle;
   /** US-CRE-15: WhatsApp, Instagram, TikTok, Facebook y web, como los dejó el dueño. Van en las piezas y en el PDF. */
   redes?: RedesSociales | null;
@@ -213,12 +213,11 @@ export interface Servicio extends Acceso {
   registrarExportacion(negocioId: string, tipo: TipoDeExportacion, archivo: string): Promise<ExportacionRegistrada>;
   /** Vuelve a lanzar los pasos que quedaron en cola (por ejemplo, tras un corte). */
   reanudar(negocioId: string): Promise<void>;
-  /** Cambia el nivel de detalle: vale para las fichas y escenas que se generen desde ahora. */
-  cambiarNivel(negocioId: string, nivel: NivelDeDetalle): Promise<void>;
-  /** Qué niveles se pueden usar con los modelos de la clave de Gemini. null: no se pudo saber. */
+  /** Qué niveles de imagen se pueden usar con los modelos de la clave de pago. null: no se pudo saber. */
   modelosDisponibles(): Promise<DisponibilidadDeNiveles | null>;
   /** Genera una escena con IA del producto (se cobra; tope de 3 por producto). */
-  generarEscena(negocioId: string, productoId: string, idea?: string): Promise<void>;
+  /** Genera una imagen con el nivel elegido en ese momento; ese nivel queda como el último usado. */
+  generarEscena(negocioId: string, productoId: string, idea?: string, nivel?: NivelDeDetalle): Promise<void>;
   /**
    * Lee el estilo de un flyer de referencia (Gemini con la clave gratuita) y
    * devuelve su receta: plantilla, fondo, posiciones, adornos y letras. La

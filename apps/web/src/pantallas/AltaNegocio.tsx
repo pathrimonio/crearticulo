@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { AltaNegocio as EsquemaAlta, DESCRIPCION_MAXIMA, describirErroresDelAlta, NIVEL_POR_DEFECTO, validarFoto, type NivelDeDetalle } from '@crearticulo/agents';
+import { AltaNegocio as EsquemaAlta, DESCRIPCION_MAXIMA, describirErroresDelAlta, validarFoto } from '@crearticulo/agents';
 import {
   borradorAAlta,
   borrarBorrador,
@@ -10,7 +10,6 @@ import {
   type BorradorAlta,
   type TipoDeFila,
 } from '../borrador.ts';
-import { ElegirNivel } from '../componentes/NivelDeDetalle.tsx';
 import { Aviso, Boton } from '../componentes/ui.tsx';
 import type { FotosPorProducto, NegocioGuardado, Servicio } from '../servicio/tipos.ts';
 import { coloresDelLogo } from '../plantillas/coloresDelLogo.ts';
@@ -35,7 +34,6 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
   }
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
-  const [nivel, setNivel] = useState<NivelDeDetalle>(NIVEL_POR_DEFECTO);
   const [conBranding, setConBranding] = useState(borrador.colores.length > 0 || borrador.notas_branding !== '');
   const refErrores = useRef<HTMLDivElement>(null);
 
@@ -89,7 +87,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     setEnviando(true);
     setErrores([]);
     try {
-      const negocio = await servicio.crearNegocio({ ...lectura.data, nivel_detalle: nivel }, fotosOrdenadas, logo);
+      const negocio = await servicio.crearNegocio(lectura.data, fotosOrdenadas, logo);
       borrarBorrador(localStorage);
       alCrear(negocio);
     } catch (e) {
@@ -312,9 +310,6 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
         )}
       </Seccion>
 
-      <Seccion numero={4} titulo="Nivel de detalle" detalle="Elige qué tan avanzado es el modelo de IA que escribe tus fichas y crea tus escenas. Lo puedes cambiar después.">
-        <ElegirNivel valor={nivel} alCambiar={setNivel} />
-      </Seccion>
 
       {errores.length > 0 && (
         <div ref={refErrores} tabIndex={-1} className="outline-none">

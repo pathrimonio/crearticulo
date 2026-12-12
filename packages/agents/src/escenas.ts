@@ -13,6 +13,8 @@ export const PedidoDeEscena = z.object({
   producto_id: z.string().uuid(),
   /** Lo que el dueño quiere ver, si lo escribe. */
   idea: z.string().trim().max(IDEA_MAXIMA, `La idea admite hasta ${IDEA_MAXIMA} caracteres`).optional(),
+  /** El nivel que eligió al generar; sin dato, el último que usó el negocio. */
+  nivel: NivelDeDetalle.optional(),
 });
 export type PedidoDeEscena = z.infer<typeof PedidoDeEscena>;
 

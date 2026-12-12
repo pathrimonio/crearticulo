@@ -24,7 +24,7 @@ async function fotoDeProducto(page: Page): Promise<Buffer> {
   return Buffer.from(base64, 'base64');
 }
 
-test('el dueño elige el nivel de detalle con su costo, crea una escena con IA y la usa en el catálogo', async ({ page }) => {
+test('el dueño elige el nivel de detalle al crear una escena con IA y la usa en el catálogo', async ({ page }) => {
   await page.goto('/?velocidad=rapida');
   const foto = await fotoDeProducto(page);
   await page.getByLabel('Nombre del negocio').fill('Dulce Pacha');
@@ -35,21 +35,15 @@ test('el dueño elige el nivel de detalle con su costo, crea una escena con IA y
   await page.getByLabel('Fotos del producto 1').setInputFiles({ name: 'torta.png', mimeType: 'image/png', buffer: foto });
   await expect(page.getByRole('button', { name: 'Quitar la foto torta.png' })).toBeVisible();
 
-  // Cada nivel muestra su modelo y lo que cuesta por producto antes de elegir.
-  const niveles = page.getByRole('radiogroup', { name: 'Nivel de detalle' });
-  await expect(niveles.getByRole('radio', { name: 'Detallado' })).toHaveAttribute('aria-checked', 'true');
-  await expect(niveles).toContainText('Con 3 escenas, unos');
-  await expect(niveles).toContainText('gemini-4-hydrogen');
-  await expect(niveles).toContainText('Ficha: gratis');
-  await niveles.getByRole('radio', { name: 'Máximo' }).click();
-  await expect(niveles.getByRole('radio', { name: 'Máximo' })).toHaveAttribute('aria-checked', 'true');
+  // El nivel de IA ya no se elige al crear el negocio: solo al generar una imagen.
+  await expect(page.getByRole('radiogroup', { name: 'Nivel de detalle' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
   await page.getByRole('button', { name: 'Seguir con las imágenes' }).click();
 
   const imagenes = page.getByRole('region', { name: 'Imágenes' });
-  await expect(imagenes).toContainText('Nivel de detalle: Máximo.');
+  await expect(imagenes.getByRole('button', { name: 'Cambiar nivel' })).toHaveCount(0);
 
   const torta = imagenes.getByRole('article', { name: 'Torta de chocolate con fudge' });
   await abrirHerramienta(torta, 'Escenas con IA');
@@ -57,7 +51,13 @@ test('el dueño elige el nivel de detalle con su costo, crea una escena con IA y
   await expect(escenas).toContainText('Quedan 3 de 3');
   await escenas.getByRole('button', { name: 'Crear escena' }).click();
   await escenas.getByLabel(/Qué ambiente imaginas/).fill('Sobre una mesa de madera, luz de tarde');
-  await escenas.getByRole('button', { name: /^Crear escena por US\$/ }).click();
+  // Cada nivel muestra lo que cuesta la imagen antes de generarla.
+  const niveles = escenas.getByRole('radiogroup', { name: 'Nivel de detalle' });
+  await expect(niveles.getByRole('radio', { name: 'Detallado' })).toHaveAttribute('aria-checked', 'true');
+  await expect(niveles).toContainText('US$ 0.07');
+  await niveles.getByRole('radio', { name: 'Máximo' }).click();
+  await expect(niveles.getByRole('radio', { name: 'Máximo' })).toHaveAttribute('aria-checked', 'true');
+  await escenas.getByRole('button', { name: 'Crear escena por US$ 0.13' }).click();
 
   await expect(escenas.getByRole('img', { name: 'Escena 1 de Torta de chocolate con fudge' })).toBeVisible();
   await expect(escenas).toContainText('Quedan 2 de 3');
@@ -69,9 +69,7 @@ test('el dueño elige el nivel de detalle con su costo, crea una escena con IA y
   await escenas.getByRole('button', { name: 'Dejar de usar la escena 1' }).click();
   await expect(torta.locator('figure[data-escena]')).toHaveCount(0);
 
-  // El nivel se puede cambiar después, desde la misma pantalla.
-  await imagenes.getByRole('button', { name: 'Cambiar nivel' }).click();
-  await imagenes.getByRole('radiogroup', { name: 'Nivel de detalle' }).getByRole('radio', { name: 'Rápido' }).click();
-  await imagenes.getByRole('button', { name: 'Listo' }).click();
-  await expect(imagenes).toContainText('Nivel de detalle: Rápido.');
+  // La próxima escena abre con el último nivel que usó.
+  await escenas.getByRole('button', { name: 'Crear escena', exact: true }).click();
+  await expect(escenas.getByRole('radiogroup', { name: 'Nivel de detalle' }).getByRole('radio', { name: 'Máximo' })).toHaveAttribute('aria-checked', 'true');
 });

@@ -548,10 +548,6 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     async reanudar(negocioId) {
       await coordinador({ accion: 'reanudar', negocio_id: negocioId });
     },
-    async cambiarNivel(negocioId, nivel) {
-      const { error } = await db.from('negocios').update({ nivel_detalle: nivel }).eq('id', negocioId);
-      if (error) throw new Error('No pudimos guardar el nivel de detalle. Intenta de nuevo.');
-    },
     async modelosDisponibles() {
       try {
         const { disponibles } = await escenasFn<{ disponibles: DisponibilidadDeNiveles }>({ accion: 'modelos' });
@@ -591,9 +587,14 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const r = data as Partial<RespuestaDeInspiracion>;
       return { inspiraciones: leerInspiraciones(r.inspiraciones), guardadas: Boolean(r.guardadas), costo_usd: Number(r.costo_usd ?? 0), restantes: Number(r.restantes ?? 0) };
     },
-    async generarEscena(negocioId, productoId, idea) {
+    async generarEscena(negocioId, productoId, idea, nivel) {
       try {
-        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}) });
+        if (nivel) {
+          // Queda como el último usado; la función también lo recibe en el pedido.
+          const { error } = await db.from('negocios').update({ nivel_detalle: nivel }).eq('id', negocioId);
+          if (error) throw new Error('No pudimos guardar el nivel de detalle. Intenta de nuevo.');
+        }
+        await escenasFn({ accion: 'generar', negocio_id: negocioId, producto_id: productoId, ...(idea?.trim() ? { idea: idea.trim() } : {}), ...(nivel ? { nivel } : {}) });
       } finally {
         // La escena lista o fallida se ve al volver a leer.
         for (const refrescar of refrescos) refrescar();

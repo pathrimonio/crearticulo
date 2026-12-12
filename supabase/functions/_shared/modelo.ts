@@ -1,4 +1,4 @@
-import { clienteGemini, NIVEL_POR_DEFECTO, NivelDeDetalle, NIVELES, type ClienteModelo, type UsoDeModelo } from '@crearticulo/agents';
+import { clienteGemini, FICHAS, NIVEL_POR_DEFECTO, NivelDeDetalle, NIVELES, type ClienteModelo, type UsoDeModelo } from '@crearticulo/agents';
 import { variable } from './http.ts';
 
 /**
@@ -52,17 +52,14 @@ export function clienteDelModelo(modelo: string, alUsar?: AlUsar): ClienteModelo
 }
 
 /**
- * El modelo que escribe las fichas según el nivel de detalle del negocio. El
- * nivel "detallado" respeta el secreto MODELO_MARCA, como hasta ahora. Un
- * secreto MODELO_FICHAS_<NIVEL> lo reemplaza.
+ * El modelo que escribe las fichas: siempre el mejor del nivel gratuito, sin
+ * nivel que elegir. Un secreto MODELO_FICHAS lo reemplaza.
  */
-export function modeloDeFichas(nivel: NivelDeDetalle): string {
-  const propio = Deno.env.get(`MODELO_FICHAS_${nivel.toUpperCase()}`)?.trim();
-  if (propio) return propio;
-  return nivel === 'detallado' ? modeloElegido('MODELO_MARCA') : NIVELES[nivel].fichas.modelo;
+export function modeloDeFichas(): string {
+  return Deno.env.get('MODELO_FICHAS')?.trim() || FICHAS.modelo;
 }
 
-/** El modelo de imagen que genera las escenas según el nivel. Un secreto MODELO_ESCENAS_<NIVEL> lo reemplaza. */
+/** El modelo de imagen que genera las escenas según el nivel que eligió al generar. Un secreto MODELO_ESCENAS_<NIVEL> lo reemplaza. */
 export function modeloDeEscenas(nivel: NivelDeDetalle): string {
   return Deno.env.get(`MODELO_ESCENAS_${nivel.toUpperCase()}`)?.trim() || NIVELES[nivel].escenas.modelo;
 }

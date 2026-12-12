@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   AltaNegocio,
+  costoDeEscena,
   costoDeFicha,
-  costoPorProducto,
   disponibilidadDeNiveles,
   escenasQueCuentan,
+  FICHAS,
   generarImagenGemini,
   instruccionesDeEscena,
   listarModelosGemini,
@@ -22,31 +23,18 @@ function respuestaJson(cuerpo: unknown, status = 200): Response {
 }
 
 describe('Niveles de detalle', () => {
-  it('hay tres niveles y cada uno sube de modelo y de precio', () => {
+  it('hay tres niveles de imagen y cada uno sube de modelo y de precio', () => {
     expect(NIVELES_DE_DETALLE).toEqual(['rapido', 'detallado', 'maximo']);
-    const totales = NIVELES_DE_DETALLE.map((n) => costoPorProducto(n).total);
-    expect(totales[0]).toBeLessThan(totales[1]!);
-    expect(totales[1]).toBeLessThan(totales[2]!);
-    // El nivel de siempre sigue con el modelo que ya escribía las fichas.
-    expect(NIVELES.detallado.fichas.modelo).toBe('gemini-3-flash-preview');
+    const precios = NIVELES_DE_DETALLE.map((n) => costoDeEscena(n));
+    expect(precios[0]).toBeLessThan(precios[1]!);
+    expect(precios[1]).toBeLessThan(precios[2]!);
   });
 
-  it('las fichas usan modelos del nivel gratuito: con la clave gratuita no cuestan', () => {
-    expect(NIVELES_DE_DETALLE.every((n) => NIVELES[n].fichas.gratis)).toBe(true);
-    expect(NIVELES.maximo.fichas.modelo).toBe('gemini-4-hydrogen');
-    expect(NIVELES_DE_DETALLE.map((n) => costoDeFicha(n))).toEqual([0, 0, 0]);
-    // Por producto solo cuentan las escenas, que van con la clave de pago.
-    expect(costoPorProducto('maximo').total).toBeCloseTo(3 * 0.134, 8);
-  });
-
-  it('sin clave gratuita estima la ficha por tokens y suma hasta 3 escenas', () => {
-    expect(costoDeFicha('detallado', false)).toBeCloseTo((2000 * 0.5 + 2500 * 3) / 1e6, 8);
-    expect(costoDeFicha('maximo', false)).toBeCloseTo((2000 * 1.5 + 2500 * 7.5) / 1e6, 8);
-    const { ficha, escena, total } = costoPorProducto('maximo', TOPE_DE_ESCENAS, false);
-    expect(escena).toBe(0.134);
-    expect(total).toBeCloseTo(ficha + 3 * 0.134, 8);
-    expect(costoPorProducto('rapido', 10).total).toBeCloseTo(costoPorProducto('rapido', TOPE_DE_ESCENAS).total, 8);
-    expect(costoPorProducto('rapido', 0).total).toBeCloseTo(costoDeFicha('rapido'), 8);
+  it('las fichas no tienen nivel: siempre van con el mejor modelo gratuito', () => {
+    expect(FICHAS).toMatchObject({ modelo: 'gemini-4-hydrogen', gratis: true });
+    expect(costoDeFicha()).toBe(0);
+    // Sin clave gratuita se estima por tokens con el precio del nivel pagado.
+    expect(costoDeFicha(false)).toBeCloseTo((2000 * 1.5 + 2500 * 7.5) / 1e6, 8);
   });
 
   it('muestra los montos en dólares sin falsa precisión', () => {
@@ -55,21 +43,12 @@ describe('Niveles de detalle', () => {
     expect(montoEnDolares(0.4355)).toBe('US$ 0.44');
   });
 
-  it('marca qué niveles tiene la clave de Gemini', () => {
-    const disponibles = disponibilidadDeNiveles(['models/gemini-3-flash-preview', 'gemini-3.1-flash-image', 'gemini-3.1-flash-lite']);
-    expect(disponibles.detallado).toEqual({ fichas: true, escenas: true });
-    expect(disponibles.rapido).toEqual({ fichas: true, escenas: false });
-    expect(disponibles.maximo).toEqual({ fichas: false, escenas: false });
-    expect(modelosDeLosNiveles()).toHaveLength(6);
-  });
-
-  it('mira las fichas en la clave gratuita y las escenas en la de pago', () => {
-    const gratuita = ['gemini-3.1-flash-lite', 'gemini-3-flash-preview', 'gemini-4-hydrogen'];
-    const dePago = ['gemini-3.1-flash-image', 'gemini-3-pro-image'];
-    const disponibles = disponibilidadDeNiveles(gratuita, undefined, dePago);
-    expect(disponibles.rapido).toEqual({ fichas: true, escenas: false });
-    expect(disponibles.detallado).toEqual({ fichas: true, escenas: true });
-    expect(disponibles.maximo).toEqual({ fichas: true, escenas: true });
+  it('marca qué niveles de imagen tiene la clave de pago', () => {
+    const disponibles = disponibilidadDeNiveles(['models/gemini-3.1-flash-image', 'gemini-3-flash-preview']);
+    expect(disponibles.detallado).toEqual({ escenas: true });
+    expect(disponibles.rapido).toEqual({ escenas: false });
+    expect(disponibles.maximo).toEqual({ escenas: false });
+    expect(modelosDeLosNiveles()).toHaveLength(4);
   });
 
   it('el alta guarda el nivel elegido, y sin elegir queda el de siempre', () => {
@@ -111,6 +90,8 @@ describe('Escenas con IA', () => {
     expect(PedidoDeEscena.safeParse({ negocio_id: id, producto_id: id }).success).toBe(true);
     expect(PedidoDeEscena.safeParse({ negocio_id: id, producto_id: id, idea: 'x'.repeat(301) }).success).toBe(false);
     expect(PedidoDeEscena.safeParse({ negocio_id: 'otro', producto_id: id }).success).toBe(false);
+    expect(PedidoDeEscena.parse({ negocio_id: id, producto_id: id, nivel: 'maximo' }).nivel).toBe('maximo');
+    expect(PedidoDeEscena.safeParse({ negocio_id: id, producto_id: id, nivel: 'turbo' }).success).toBe(false);
   });
 
   it('pide a Gemini solo la imagen, cuadrada, con la foto antes de las instrucciones', async () => {

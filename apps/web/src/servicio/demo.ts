@@ -1009,15 +1009,9 @@ export function crearServicioDemo(
     async reanudar() {
       for (const paso of estado.pasos) if (paso.estado === 'en_cola') void correr(paso.id);
     },
-    async cambiarNivel(_negocioId, nivel) {
-      if (!estado.negocio) throw new Error('Todavía no hay negocio');
-      estado.negocio.nivel_detalle = nivel;
-      if (estado.alta) estado.alta.nivel_detalle = nivel;
-      emitir();
-    },
     async modelosDisponibles() {
       // En la demo no hay clave de Gemini: se muestran los niveles como disponibles.
-      return { rapido: { fichas: true, escenas: true }, detallado: { fichas: true, escenas: true }, maximo: { fichas: true, escenas: true } };
+      return { rapido: { escenas: true }, detallado: { escenas: true }, maximo: { escenas: true } };
     },
     async leerReferencia(_negocioId, imagen) {
       // Sin modelo en la demo: una de dos recetas grabadas, siempre la misma para la misma imagen.
@@ -1048,14 +1042,16 @@ export function crearServicioDemo(
         restantes: 3,
       };
     },
-    async generarEscena(_negocioId, productoId, idea) {
+    async generarEscena(_negocioId, productoId, idea, nivelElegido) {
       if (!estado.negocio?.productos.some((p) => p.id === productoId)) throw new Error('Ese producto no es de tu negocio');
       if (!estado.marcas.some((m) => m.estado === 'aprobada')) throw new Error('Primero aprueba tu marca: la escena usa sus colores y su estilo.');
       if (quedanEscenas(estado.escenas.filter((e) => e.producto_id === productoId)) === 0) {
         throw new Error('Este producto ya tiene 3 escenas, el máximo.');
       }
       await new Promise((r) => setTimeout(r, pausa));
-      const nivel = estado.negocio.nivel_detalle ?? NIVEL_POR_DEFECTO;
+      const nivel = nivelElegido ?? estado.negocio.nivel_detalle ?? NIVEL_POR_DEFECTO;
+      estado.negocio.nivel_detalle = nivel;
+      if (estado.alta) estado.alta.nivel_detalle = nivel;
       const id = nuevoId();
       estado.escenas.push({
         id, producto_id: productoId, estado: 'lista', ruta: `demo/${productoId}/escena-${id}.png`, idea: idea?.trim() || null,
