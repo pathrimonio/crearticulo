@@ -13,6 +13,7 @@ import {
 import { Aviso, Boton } from '../componentes/ui.tsx';
 import type { FotosPorProducto, NegocioGuardado, Servicio } from '../servicio/tipos.ts';
 import { coloresDelLogo } from '../plantillas/coloresDelLogo.ts';
+import { revisaCadaPaso } from '../preferencias.ts';
 
 const coloresIguales = (a: string[], b: string[]) => a.length === b.length && a.every((c, i) => c.toUpperCase() === b[i]!.toUpperCase());
 
@@ -35,6 +36,8 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
   const [errores, setErrores] = useState<string[]>([]);
   const [enviando, setEnviando] = useState(false);
   const [conBranding, setConBranding] = useState(borrador.colores.length > 0 || borrador.notas_branding !== '');
+  // Lo opcional queda plegado; se abre solo si el borrador ya trae algo de ahí.
+  const [masDetalles, setMasDetalles] = useState(() => conBranding || [borrador.publico, borrador.instagram, borrador.tiktok, borrador.facebook, borrador.web].some((t) => t.trim() !== '') || borrador.moneda !== 'PEN');
   const refErrores = useRef<HTMLDivElement>(null);
 
   // Al aparecer errores, se llevan a la vista para que el dueño sepa qué corregir.
@@ -97,68 +100,35 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
     }
   }
 
-  const conDatos = borrador.productos.filter(filaConDatos).length;
-  const negocioListo = [borrador.nombre, borrador.frase, borrador.rubro].every((t) => t.trim() !== '');
+  const automatico = !revisaCadaPaso();
 
   return (
     <form onSubmit={enviar} className="w-full space-y-6 pt-8 sm:pt-12 px-4 sm:px-6 lg:px-10 2xl:px-14" noValidate>
       <header className="space-y-3">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-orange-700">Empecemos</p>
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">Cuéntanos de tu negocio</h1>
-        <p className="max-w-2xl text-stone-600">Con esto armamos tu marca y tu catálogo. Lo que escribes se guarda solo en este navegador mientras tanto.</p>
-        <ol aria-label="Partes del formulario" className="flex flex-wrap gap-2 pt-1 text-xs font-medium">
-          <li className={`rounded-full px-3 py-1 ${negocioListo ? 'bg-emerald-100 text-emerald-800' : 'bg-white text-stone-600 ring-1 ring-stone-200'}`}>
-            1 · Tu negocio{negocioListo ? ' ✓' : ''}
-          </li>
-          <li className={`rounded-full px-3 py-1 ${conDatos > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-white text-stone-600 ring-1 ring-stone-200'}`}>
-            2 · Lo que vendes{conDatos > 0 ? ` (${conDatos})` : ''}
-          </li>
-          <li className="rounded-full bg-white px-3 py-1 text-stone-600 ring-1 ring-stone-200">3 · Tu identidad (opcional)</li>
-        </ol>
+        <p className="max-w-2xl text-stone-600">Con esto tu equipo arma tu marca, tu catálogo y las imágenes para tus redes. Solo lo de arriba es necesario; lo demás puedes agregarlo cuando quieras.</p>
       </header>
 
-      <Seccion numero={1} titulo="Tu negocio" detalle="Lo esencial para que la marca hable como tú.">
+      <Seccion numero={1} titulo="Tu negocio" detalle="Lo esencial para que tu marca hable como tú.">
         <label className="etiqueta">Nombre del negocio
           <input className="campo" autoComplete="organization" value={borrador.nombre} onChange={(e) => cambiar({ nombre: e.target.value })} />
         </label>
-        <label className="etiqueta">Frase que lo describe
-          <input className="campo" value={borrador.frase} placeholder="Postres caseros hechos con fruta de temporada" onChange={(e) => cambiar({ frase: e.target.value })} />
-        </label>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="etiqueta">Rubro
-            <input className="campo" value={borrador.rubro} placeholder="Repostería" onChange={(e) => cambiar({ rubro: e.target.value })} />
-          </label>
-          <label className="etiqueta">Moneda
-            <select className="campo" value={borrador.moneda} onChange={(e) => cambiar({ moneda: e.target.value })}>
-              <option value="PEN">Soles (S/)</option>
-              <option value="USD">Dólares (US$)</option>
-            </select>
-          </label>
-        </div>
-        <label className="etiqueta">¿A quién le vendes? <span className="font-normal text-stone-500">(opcional)</span>
-          <input className="campo" value={borrador.publico} placeholder="Familias de Arequipa que celebran en casa" onChange={(e) => cambiar({ publico: e.target.value })} />
-        </label>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <label className="etiqueta">Instagram <span className="font-normal text-stone-500">(opcional)</span>
-            <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.instagram} placeholder="@tunegocio" onChange={(e) => cambiar({ instagram: e.target.value })} />
+          <label className="etiqueta">Rubro: ¿qué vendes?
+            <input className="campo" value={borrador.rubro} placeholder="Repostería, ropa, celulares…" onChange={(e) => cambiar({ rubro: e.target.value })} />
           </label>
           <label className="etiqueta">WhatsApp <span className="font-normal text-stone-500">(opcional)</span>
             <input className="campo" type="tel" inputMode="tel" autoComplete="tel" value={borrador.whatsapp} placeholder="999 999 999" onChange={(e) => cambiar({ whatsapp: e.target.value })} />
           </label>
-          <label className="etiqueta">TikTok <span className="font-normal text-stone-500">(opcional)</span>
-            <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.tiktok} placeholder="@tunegocio" onChange={(e) => cambiar({ tiktok: e.target.value })} />
-          </label>
-          <label className="etiqueta">Facebook <span className="font-normal text-stone-500">(opcional)</span>
-            <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.facebook} placeholder="facebook.com/tunegocio" onChange={(e) => cambiar({ facebook: e.target.value })} />
-          </label>
-          <label className="etiqueta sm:col-span-2">Página web <span className="font-normal text-stone-500">(opcional)</span>
-            <input className="campo" inputMode="url" autoCapitalize="none" autoComplete="url" spellCheck={false} value={borrador.web} placeholder="tunegocio.pe" onChange={(e) => cambiar({ web: e.target.value })} />
-          </label>
         </div>
-        <p className="-mt-2 text-sm text-stone-500">Tu WhatsApp y tus redes salen en las imágenes para redes y en el catálogo, para que te escriban.</p>
+        <label className="etiqueta">Frase que lo describe
+          <input className="campo" value={borrador.frase} placeholder="Postres caseros hechos con fruta de temporada" onChange={(e) => cambiar({ frase: e.target.value })} />
+          <span className="mt-1 block text-xs font-normal text-stone-500">Una línea, como se lo dirías a un cliente.</span>
+        </label>
       </Seccion>
 
-      <Seccion numero={2} titulo="Lo que vendes" detalle="Pueden ser productos, servicios o ambos. El precio es opcional y las fotos ayudan mucho.">
+      <Seccion numero={2} titulo="Lo que vendes" detalle="Productos, servicios o ambos. El precio es opcional y las fotos ayudan mucho.">
         <ul className="space-y-4">
           {borrador.productos.map((producto, i) => {
             const clase = producto.tipo === 'servicio' ? 'servicio' : 'producto';
@@ -262,7 +232,41 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
         <p className="ayuda">Fotos JPG, PNG o HEIC de hasta 10 MB. Si recargas la página, el texto se conserva pero las fotos hay que volver a elegirlas.</p>
       </Seccion>
 
-      <Seccion numero={3} titulo="¿Ya tienes logo o colores?" detalle="Si ya tienes una identidad, la respetamos. Si no, la creamos contigo.">
+      <details className="group rounded-2xl bg-white shadow-sm ring-1 ring-stone-900/10" open={masDetalles} onToggle={(e) => setMasDetalles((e.target as HTMLDetailsElement).open)}>
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 sm:p-6">
+          <span>
+            <span className="block text-lg font-semibold leading-tight">Más detalles <span className="font-normal text-stone-500">(opcional)</span></span>
+            <span className="block text-sm text-stone-600">Tus redes, tu logo y tus colores si ya los tienes, y la moneda.</span>
+          </span>
+          <span aria-hidden="true" className="text-xl text-stone-500 transition group-open:rotate-180">⌄</span>
+        </summary>
+        <div className="space-y-4 border-t border-stone-100 p-4 sm:p-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="etiqueta">Moneda
+              <select className="campo" value={borrador.moneda} onChange={(e) => cambiar({ moneda: e.target.value })}>
+                <option value="PEN">Soles (S/)</option>
+                <option value="USD">Dólares (US$)</option>
+              </select>
+            </label>
+            <label className="etiqueta">¿A quién le vendes? <span className="font-normal text-stone-500">(opcional)</span>
+              <input className="campo" value={borrador.publico} placeholder="Familias de Arequipa que celebran en casa" onChange={(e) => cambiar({ publico: e.target.value })} />
+            </label>
+            <label className="etiqueta">Instagram <span className="font-normal text-stone-500">(opcional)</span>
+              <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.instagram} placeholder="@tunegocio" onChange={(e) => cambiar({ instagram: e.target.value })} />
+            </label>
+            <label className="etiqueta">TikTok <span className="font-normal text-stone-500">(opcional)</span>
+              <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.tiktok} placeholder="@tunegocio" onChange={(e) => cambiar({ tiktok: e.target.value })} />
+            </label>
+            <label className="etiqueta">Facebook <span className="font-normal text-stone-500">(opcional)</span>
+              <input className="campo" autoCapitalize="none" autoComplete="off" spellCheck={false} value={borrador.facebook} placeholder="facebook.com/tunegocio" onChange={(e) => cambiar({ facebook: e.target.value })} />
+            </label>
+            <label className="etiqueta">Página web <span className="font-normal text-stone-500">(opcional)</span>
+              <input className="campo" inputMode="url" autoCapitalize="none" autoComplete="url" spellCheck={false} value={borrador.web} placeholder="tunegocio.pe" onChange={(e) => cambiar({ web: e.target.value })} />
+            </label>
+          </div>
+          <p className="text-sm text-stone-500">Tu WhatsApp y tus redes salen en las imágenes y en el catálogo, para que te escriban.</p>
+          <div className="space-y-4 border-t border-stone-100 pt-4">
+            <p className="font-semibold">¿Ya tienes logo o colores?</p>
         <label className="flex items-center gap-3 font-medium">
           <input type="checkbox" className="h-5 w-5" checked={conBranding} onChange={(e) => setConBranding(e.target.checked)} />
           Sí, quiero que la marca los respete
@@ -308,7 +312,9 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
             </label>
           </div>
         )}
-      </Seccion>
+          </div>
+        </div>
+      </details>
 
 
       {errores.length > 0 && (
@@ -323,7 +329,7 @@ export function AltaNegocio({ servicio, alCrear }: { servicio: Servicio; alCrear
 
       <div className="sticky bottom-0 z-10 -mx-4 border-t border-stone-200 bg-stone-100/90 px-4 py-3 backdrop-blur sm:-mx-6 sm:px-6">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs text-stone-500">Al seguir, el Estratega arma tu marca. Luego la revisas y la apruebas.</p>
+          <p className="text-xs text-stone-500">{automatico ? 'Al seguir, tu equipo arma todo solo. Te avisamos cuando esté listo.' : 'Al seguir, tu equipo arma tu marca. Luego la revisas y la apruebas.'}</p>
           <Boton type="submit" tamano="lg" cargando={enviando} className="w-full sm:w-auto">
             {enviando ? 'Guardando…' : 'Crear mi marca'}
           </Boton>

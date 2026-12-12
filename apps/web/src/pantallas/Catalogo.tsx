@@ -47,7 +47,7 @@ export function nombreCompleto(categoria: CategoriaGuardada, categorias: Categor
 }
 
 /** Secciones en orden y, dentro de cada una, sus subcategorías en orden. */
-function opcionesDeSeccion(categorias: CategoriaGuardada[]): CategoriaGuardada[] {
+export function opcionesDeSeccion(categorias: CategoriaGuardada[]): CategoriaGuardada[] {
   const porOrden = (a: CategoriaGuardada, b: CategoriaGuardada) => a.orden - b.orden;
   const secciones = categorias.filter((c) => !c.padre_id).sort(porOrden);
   return secciones.flatMap((s) => [s, ...categorias.filter((c) => c.padre_id === s.id).sort(porOrden)]);
@@ -649,7 +649,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
             </div>
           ))}
         </div>
-        <p className="text-stone-600">El Taxónomo está ordenando tus productos en secciones. Las fichas aparecen aquí a medida que se escriben.</p>
+        <p className="text-stone-600">Tu equipo está ordenando tus productos en secciones. Las fichas aparecen aquí a medida que se escriben.</p>
       </section>
     );
   }
@@ -657,7 +657,6 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
   return (
     <section aria-label="Catálogo" className="space-y-8">
       <header className="space-y-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] opacity-60">Taxónomo y Redactor</p>
         <h2 className="text-3xl font-bold">Tu catálogo</h2>
         <p className="text-stone-600">
           {secciones.length} {secciones.length === 1 ? 'sección' : 'secciones'} · {catalogo.fichas.length} de {negocio.productos.length} fichas escritas
@@ -706,7 +705,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
           <p className="font-semibold">Las fichas están listas para que las revises.</p>
           <p className="text-sm text-stone-200">
             {porConfirmar > 0
-              ? `Quedan ${porConfirmar} ${porConfirmar === 1 ? 'dato' : 'datos'} por confirmar, resaltados en amarillo. Puedes seguir y revisarlos después: ninguno se publica sin avisarte.`
+              ? `${porConfirmar === 1 ? 'Queda 1 dato por confirmar, resaltado' : `Quedan ${porConfirmar} datos por confirmar, resaltados`} en amarillo. Puedes seguir y revisarlos después: ninguno se publica sin avisarte.`
               : 'Ya confirmaste todo lo que escribimos por nuestra cuenta.'}
           </p>
           <Boton variante="claro" cargando={ocupado} onClick={() => void seguir()}>

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar la subida sin archivos en el repo.
 const PNG = Buffer.from(
@@ -59,8 +59,8 @@ test('HU01 a HU04 y US-CRE-12: del alta a la marca aprobada, viendo el avance', 
   await crearNegocio(page);
 
   // US-CRE-12: el avance dice qué hace cada agente.
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Estratega de marca');
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByRole('region', { name: 'Tu equipo' }).getByRole('listitem', { name: 'Diseña tu marca' })).toContainText('Tu marca está lista para que la veas y la apruebes.');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
 
   // HU03: página de catálogo y ficha de ejemplo con la marca, con los productos y precios cargados.
   const pagina = page.getByRole('region', { name: 'Página de catálogo de muestra' });
@@ -74,7 +74,7 @@ test('HU01 a HU04 y US-CRE-12: del alta a la marca aprobada, viendo el avance', 
   // HU04: aprobar pasa a la siguiente etapa.
   await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
   await expect(page.getByRole('status')).toContainText('Tu marca quedó aprobada');
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Taxónomo');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Listo. Le pasó tu marca a «Ordena tus productos».');
 });
 
 test('HU05: pedir cambios da otra versión, se conservan las anteriores y tras 3 rechazos se edita a mano', async ({ page }) => {
@@ -136,9 +136,9 @@ test('La primera propuesta se ajusta a mano antes de aprobarla, sin pedir cambio
 
 test('US-CRE-12: si el agente falla, el dueño lo ve y puede intentar de nuevo', async ({ page }) => {
   await crearNegocio(page, 'velocidad=rapida&simular_fallo=siempre');
-  const avance = page.getByRole('region', { name: 'Avance' });
+  const avance = page.getByRole('region', { name: 'Tu equipo' });
   await expect(avance).toContainText('Algo no salió bien');
-  await expect(avance).toContainText('Estratega de marca: no pudo terminar (el servicio no respondió a tiempo)');
+  await expect(avance.getByRole('listitem', { name: 'Diseña tu marca' })).toContainText('No pudo terminar. Puedes pedirle que lo intente de nuevo.');
   await expect(avance.getByRole('button', { name: 'Intentar de nuevo' })).toBeVisible();
 });
 
@@ -151,6 +151,7 @@ const LOGO = Buffer.from(
 test('Lienzo FIA-2026-6808: la primera marca sale con los colores del logo, y el dueño quita los que no quiere', async ({ page }) => {
   await page.goto('/?velocidad=rapida');
   await llenarNegocio(page);
+  await page.getByText('Más detalles').click();
   await page.getByLabel('Sí, quiero que la marca los respete').check();
   await page.getByLabel('Logo (opcional)').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: LOGO });
 
@@ -164,6 +165,6 @@ test('Lienzo FIA-2026-6808: la primera marca sale con los colores del logo, y el
   await expect(page.getByRole('button', { name: 'Usar los colores de mi logo' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
-  await expect(page.getByText('primario · #C0392B').first()).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByLabel('Paleta').getByTitle('#C0392B').first()).toBeVisible();
 });

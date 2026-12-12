@@ -30,7 +30,7 @@ function bajar(blob: Blob, archivo: string) {
 }
 
 const ORIGEN: Record<string, string> = {
-  agente: 'Propuesta del Diseñador',
+  agente: 'Imagen de tu equipo',
   original: 'Tu foto original',
   respaldo: 'Tu foto original',
   sin_foto: 'Sin foto',
@@ -526,7 +526,6 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
     <section aria-label="Imágenes" className="space-y-4">
       <header className="space-y-3">
         <div className="space-y-1">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Diseñador</p>
           <h2 className="text-2xl font-semibold sm:text-3xl">Tus imágenes</h2>
           <p className="max-w-3xl text-stone-600">
             Elige un producto, revisa su imagen y ajústala con las herramientas. Usamos siempre tu foto original: solo cambiamos el encuadre, la luz y el fondo de tu marca.
@@ -613,7 +612,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
           <div className="grid shrink-0 auto-cols-fr grid-flow-col gap-2 sm:flex">
             {sinDecidir > 0 && (
               <Boton variante="contorno" disabled={ocupado} onClick={() => void hacer(() => servicio.aprobarTodasLasPiezas(negocio.id))}>
-                Aprobar las {sinDecidir} que faltan
+                {sinDecidir === 1 ? 'Aprobar la que falta' : `Aprobar las ${sinDecidir} que faltan`}
               </Boton>
             )}
             <Boton variante="claro" cargando={ocupado} disabled={porDecidir > 0 || enCamino > 0} onClick={() => void hacer(() => servicio.imagenesRevisadas(negocio.id))}>
@@ -624,7 +623,16 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
       )}
 
       {paraEditar.length > 0 && (
-        <div id="edicion-por-capas" tabIndex={-1} className="scroll-mt-4 outline-none">
+        // Un segundo editor, más completo: queda plegado para no mostrar dos vistas de lo mismo.
+        <details id="edicion-por-capas" tabIndex={-1} className="group scroll-mt-4 outline-none">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/10 sm:px-5">
+          <span>
+            <span className="block font-semibold">Diseña flyers, perfiles y fichas a tu gusto</span>
+            <span className="block text-sm text-stone-600">Mueve el texto, el logo y la foto como quieras, y descárgalos.</span>
+          </span>
+          <span aria-hidden="true" className="text-xl text-stone-500 transition group-open:rotate-180">⌄</span>
+        </summary>
+        <div className="mt-3">
         <EditorDeFlyer
           titulo="Edición por capas"
           etiqueta="Edición por capas"
@@ -650,6 +658,7 @@ export function Imagenes({ servicio, negocio, situacion }: { servicio: Servicio;
           }}
         />
         </div>
+        </details>
       )}
       {errorDeDescarga && <Aviso tono="error" role="alert">{errorDeDescarga}</Aviso>}
     </section>

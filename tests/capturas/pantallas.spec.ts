@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-import { abrirFicha, abrirPestana, cerrarFicha, esperarPestana } from '../e2e/ayudas.ts';
+import { expect, test, type Page, abrirFicha, abrirPestana, cerrarFicha, esperarPestana } from '../e2e/ayudas.ts';
 
 /**
  * Capturas de las pantallas para registrarlas en las fichas de interfaz del portal.
@@ -41,7 +40,7 @@ test('FIA-1 y FIA-7 en escritorio', async ({ page }) => {
   await capturar(page, 'FIA-1-01-alta-de-negocio');
 
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
   await capturar(page, 'FIA-1-02-propuesta-de-marca');
 
   await page.getByRole('button', { name: 'Pedir cambios' }).click();
@@ -72,7 +71,7 @@ test('FIA-7: avance mientras trabaja el Estratega', async ({ page }) => {
   await page.goto('/');
   await llenarNegocio(page);
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toBeVisible();
   await capturar(page, 'FIA-7-01-avance-trabajando');
 });
 
@@ -81,7 +80,7 @@ test('FIA-7: avance cuando un agente falla', async ({ page }) => {
   await page.goto('/?velocidad=rapida&simular_fallo=siempre');
   await llenarNegocio(page);
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Algo no salió bien');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Algo no salió bien');
   await capturar(page, 'FIA-7-02-avance-con-fallo');
 });
 
@@ -91,7 +90,7 @@ test('FIA-1 en el celular', async ({ page }) => {
   await llenarNegocio(page);
   await capturar(page, 'FIA-1-07-alta-en-celular');
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
   await capturar(page, 'FIA-1-08-propuesta-en-celular');
 });
 
@@ -185,7 +184,7 @@ test('FIA-8: las fichas con la presentación de cada rubro y la marca en el pane
   await page.getByRole('button', { name: 'Agregar un servicio' }).click();
   await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
   await capturar(page, 'FIA-8-03-propuesta-editorial');
 
   for (const [comentario, nombre] of [['Algo más fresco', 'FIA-8-04-propuesta-vitrina'], ['Más alegre', 'FIA-8-05-propuesta-cercana']] as const) {
@@ -307,7 +306,7 @@ test('FIA-8: la cabecera de la marca con el logo que el dueño subió al iniciar
   await page.getByLabel('Sí, quiero que la marca los respete').check();
   await page.getByLabel('Logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: logo });
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
   const cabecera = page.getByLabel('Cabecera de tu marca');
   await expect(cabecera.getByRole('img', { name: 'Logo de Dulce Pacha' })).toBeVisible();
   await page.waitForTimeout(300);
@@ -337,7 +336,7 @@ test('FIA-8: sin logo, el dueño lo sube desde el ícono sobre las siglas', asyn
   }), 'base64');
   await llenarNegocio(page);
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
   const cabecera = page.getByLabel('Cabecera de tu marca');
   await expect(cabecera.getByRole('button', { name: 'Subir el logo de tu marca' })).toBeVisible();
   await capturar(page, 'FIA-8-08-cabecera-sin-logo-a-lo-ancho');
@@ -354,9 +353,9 @@ test('El sitio ocupa la pantalla de lado a lado', async ({ page }) => {
   await page.goto('/?velocidad=rapida');
   await llenarNegocio(page);
   await page.getByRole('button', { name: 'Crear mi marca' }).click();
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
   // El avance va a lo ancho: deja solo el margen de los costados.
-  const caja = await page.getByRole('region', { name: 'Avance' }).boundingBox();
+  const caja = await page.getByRole('region', { name: 'Tu equipo' }).boundingBox();
   expect(caja!.width).toBeGreaterThan(1700);
   await capturar(page, 'FIA-8-10-panel-a-lo-ancho');
 });
@@ -436,7 +435,7 @@ for (const ancho of [360, 430]) {
     await page.getByRole('button', { name: 'Agregar un servicio' }).click();
     await page.getByLabel('Servicio 3', { exact: true }).fill('Mesa de postres para eventos');
     await page.getByRole('button', { name: 'Crear mi marca' }).click();
-    await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Tu marca espera tu visto bueno');
+    await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Tu marca espera tu visto bueno');
     await capturar(page, `CEL-${ancho}-01-marca`);
     await page.getByRole('button', { name: 'Aprobar esta marca' }).click();
     await expect(page.getByRole('region', { name: 'Catálogo' })).toContainText('Las fichas están listas para que las revises');

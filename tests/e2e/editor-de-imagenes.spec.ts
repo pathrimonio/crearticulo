@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-import { abrirEnEditor, abrirHerramienta } from './ayudas.ts';
+import { expect, test, type Page, abrirEnEditor, abrirHerramienta } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
 const PNG = Buffer.from(

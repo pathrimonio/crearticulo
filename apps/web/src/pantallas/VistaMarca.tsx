@@ -39,6 +39,16 @@ function PresentacionElegida({ negocio, marca }: { negocio: NegocioGuardado; mar
   );
 }
 
+/** Para qué sirve cada color, en palabras simples. */
+const USO_DEL_COLOR: Record<PropuestaMarca['paleta'][number]['rol'], string> = {
+  primario: 'Color principal',
+  secundario: 'Color de apoyo',
+  acento: 'Para destacar',
+  fondo: 'Para el fondo',
+  texto: 'Para las letras',
+  apoyo: 'Color de apoyo',
+};
+
 /** Muestra de la marca: paleta, tipografías, tono, y la marca aplicada a una página y una ficha (HU03). */
 function Muestra({ negocio, marca }: { negocio: NegocioGuardado; marca: PropuestaMarca }) {
   return (
@@ -46,9 +56,9 @@ function Muestra({ negocio, marca }: { negocio: NegocioGuardado; marca: Propuest
       <div className="flex flex-wrap gap-3" aria-label="Paleta">
         {marca.paleta.map((color) => (
           <div key={`${color.rol}-${color.hex}`} className="w-24 text-xs">
-            <div className="h-16 rounded-xl shadow-sm ring-1 ring-black/10" style={{ background: color.hex }} />
+            <div title={color.hex} className="h-16 rounded-xl shadow-sm ring-1 ring-black/10" style={{ background: color.hex }} />
             <p className="mt-1 font-semibold">{color.nombre}</p>
-            <p className="opacity-70">{color.rol} · {color.hex}</p>
+            <p className="opacity-70">{USO_DEL_COLOR[color.rol]}</p>
           </div>
         ))}
       </div>
@@ -230,7 +240,7 @@ export function VistaMarca({ servicio, negocio, situacion }: { servicio: Servici
   return (
     <div className="space-y-6">
       <div className="space-y-1">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Propuesta del Estratega</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-stone-500">Lo que propone tu equipo</p>
         <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Versiones de tu marca">
         {[...versiones].reverse().map((m) => (
           <button

@@ -54,7 +54,7 @@ export function Pestanas({ pestanas, visible, alElegir }: {
       className="sticky top-0 z-20 -mx-3 space-y-1.5 px-3 pb-2 pt-2 backdrop-blur sm:-mx-6 sm:px-6"
       style={{ background: 'color-mix(in srgb, var(--color-fondo, #fafaf9) 94%, transparent)' }}
     >
-      <p id="titulo-pestanas" className="px-1 text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">Ajusta tu perfil</p>
+      <p id="titulo-pestanas" className="px-1 text-xs font-semibold uppercase tracking-[0.2em] text-stone-600">Cambiar algo</p>
       <div
         role="tablist"
         aria-labelledby="titulo-pestanas"

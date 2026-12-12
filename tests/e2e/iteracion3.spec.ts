@@ -1,5 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
-import { abrirEnEditor, abrirPestana, esperarPestana } from './ayudas.ts';
+import { expect, test, type Page, abrirEnEditor, abrirPestana, esperarPestana } from './ayudas.ts';
 
 // Una foto PNG de 1x1 píxel, para probar sin archivos en el repo.
 const PNG = Buffer.from(
@@ -40,10 +39,10 @@ test('HU07: cada producto tiene su imagen con nombre y precio como texto, sobre 
   const torta = await tarjeta(page, 'Torta de chocolate con fudge');
   await expect(torta.getByRole('figure', { name: 'Imagen de Torta de chocolate con fudge' })).toContainText(/S\/\s?75\.00/);
   await expect(torta.getByRole('img', { name: 'Torta de chocolate con fudge' })).toBeVisible();
-  await expect(torta).toContainText('Propuesta del Diseñador');
+  await expect(torta).toContainText('Imagen de tu equipo');
   await expect(torta).toContainText('Por revisar');
   await expect(await tarjeta(page, 'Mesa de postres para eventos')).toContainText('Este producto no tiene foto.');
-  await expect(page.getByRole('region', { name: 'Avance' })).toContainText('Las imágenes esperan tu revisión');
+  await expect(page.getByRole('region', { name: 'Tu equipo' })).toContainText('Las imágenes esperan tu revisión');
 });
 
 test('HU09: pedir otra con un comentario, aprobar y volver a la foto original', async ({ page }) => {

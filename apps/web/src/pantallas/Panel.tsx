@@ -1,10 +1,13 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ETAPAS, presentacionDe, resumirAvance, type Marca } from '@crearticulo/agents';
+import { Equipo } from '../componentes/Equipo.tsx';
+import { guardarRevisarCadaPaso, revisaCadaPaso } from '../preferencias.ts';
+import { accionAutomatica } from '../servicio/avanceAutomatico.ts';
 import { fondoDePanel, variablesDeMarca } from '@crearticulo/templates';
-import { Avance, estadoDeFase, FASES, seccionActual, type Seccion } from '../componentes/Avance.tsx';
+import { estadoDeFase, FASES, seccionActual, type Seccion } from '../componentes/Avance.tsx';
 import { Costos } from '../componentes/Costos.tsx';
 import { idDePanel, idDePestana, Pestanas, type Pestana } from '../componentes/Pestanas.tsx';
-import { Girando } from '../componentes/ui.tsx';
+import { Aviso, Boton, Girando } from '../componentes/ui.tsx';
 import { useTipografias } from '../plantillas/Marca.tsx';
 import { CabeceraDeMarca, FranjaDePaleta } from '../plantillas/Fichas.tsx';
 import { conFotosDeLaMarca, SITUACION_VACIA, type EtiquetaDeProducto, type NegocioGuardado, type ProductoGuardado, type ProductoNuevo, type Servicio, type Situacion } from '../servicio/tipos.ts';
@@ -47,26 +50,22 @@ function HojaDeMarca({ marca }: { marca: Marca }) {
         <div className="space-y-3">
           <p className="text-[0.7rem] font-semibold uppercase tracking-[0.3em] text-stone-500">Tu identidad de marca</p>
           <h2 className="text-3xl font-bold leading-tight sm:text-4xl">Tu marca quedó aprobada</h2>
-          <p className="text-stone-700">Versión {marca.version}: {marca.estilo}.</p>
+          <p className="text-stone-700">{marca.estilo.charAt(0).toUpperCase() + marca.estilo.slice(1)}.</p>
           <blockquote className="border-l-4 pl-4 text-stone-700 italic" style={{ borderColor: 'var(--color-acento)' }}>
             {marca.tono_voz}
           </blockquote>
         </div>
         <div className="flex items-end gap-4 md:flex-col md:items-end">
           <span aria-hidden="true" className="text-7xl font-bold leading-none sm:text-8xl" style={{ fontFamily: 'var(--fuente-titulos)', color: 'var(--color-primario-legible)' }}>Aa</span>
-          <p className="text-xs text-stone-600 md:text-right">
-            <span className="block font-semibold text-stone-800">{marca.tipografias.titulos}</span> títulos
-            <span className="mt-1 block font-semibold text-stone-800">{marca.tipografias.cuerpo}</span> texto
-          </p>
+          <p className="text-xs text-stone-600 md:text-right">Así se ven las letras de tu marca</p>
         </div>
       </div>
       <ul aria-label="Paleta de tu marca" className="grid grid-cols-3 border-t border-black/5 sm:grid-cols-6">
         {marca.paleta.map((color) => (
           <li key={`${color.rol}-${color.hex}`} className="text-xs">
-            <div className="h-14" style={{ background: color.hex }} />
+            <div title={color.hex} className="h-14" style={{ background: color.hex }} />
             <div className="px-3 py-2">
               <p className="truncate font-semibold text-stone-800">{color.nombre}</p>
-              <p className="text-stone-500">{color.hex}</p>
             </div>
           </li>
         ))}
@@ -137,6 +136,35 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
     void servicio.reanudar(negocio.id).catch(() => undefined);
   }, [servicio, negocio.id, situacion]);
 
+  // El equipo sigue solo salvo que el dueño pida revisar cada paso.
+  const [automatico, setAutomatico] = useState(() => !revisaCadaPaso());
+  const [errorAutomatico, setErrorAutomatico] = useState<string | null>(null);
+  const hechas = useRef(new Set<string>());
+  useEffect(() => {
+    if (!automatico || errorAutomatico) return;
+    const accion = accionAutomatica(situacion);
+    if (!accion || hechas.current.has(accion.clave)) return;
+    hechas.current.add(accion.clave);
+    const seguir = async () => {
+      if (accion.tipo === 'aprobar_marca') await servicio.aprobarMarca(negocio.id, accion.marcaId);
+      else if (accion.tipo === 'fichas_revisadas') await servicio.fichasRevisadas(negocio.id);
+      else {
+        await servicio.aprobarTodasLasPiezas(negocio.id);
+        await servicio.imagenesRevisadas(negocio.id);
+      }
+    };
+    seguir().catch((e: Error) => {
+      hechas.current.delete(accion.clave);
+      setErrorAutomatico(e.message);
+    });
+  }, [automatico, errorAutomatico, servicio, negocio.id, situacion]);
+  function cambiarModo(revisar: boolean) {
+    guardarRevisarCadaPaso(revisar);
+    setAutomatico(!revisar);
+    setErrorAutomatico(null);
+    if (revisar) setCambiarAbierto(true);
+  }
+
   const aprobada = situacion.marcas.find((m) => m.estado === 'aprobada');
   const etapa = situacion.ejecucion?.etapa;
   const conCatalogo = etapa !== undefined && ETAPAS.indexOf(etapa) >= ETAPAS.indexOf('estructura');
@@ -147,6 +175,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   // Pestañas: se abre sola la fase en curso; si el dueño elige otra, la ve hasta que la fase cambie.
   const enCurso = seccionActual(situacion);
   const [elegida, setElegida] = useState<Seccion | null>(null);
+  // "Cambiar algo" queda plegado mientras el equipo sigue solo; quien revisa cada paso lo ve abierto.
+  const [cambiarAbierto, setCambiarAbierto] = useState(() => revisaCadaPaso());
   const faseAnterior = useRef(enCurso);
   useEffect(() => {
     if (faseAnterior.current === enCurso) return;
@@ -157,6 +187,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
   useEffect(() => {
     const alCambiarDireccion = () => {
       const destino = window.location.hash;
+      if (destino === '#catalogo' || destino.startsWith('#ficha-') || destino === '#edicion-por-capas') setCambiarAbierto(true);
       if (destino === '#catalogo' || destino.startsWith('#ficha-')) setElegida('catalogo');
       if (destino === '#catalogo') history.replaceState(null, '', window.location.pathname + window.location.search);
       // Descargas lleva a la edición por capas, que está en Imágenes.
@@ -165,6 +196,7 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         history.replaceState(null, '', window.location.pathname + window.location.search);
         requestAnimationFrame(() => requestAnimationFrame(() => {
           const editor = document.getElementById('edicion-por-capas');
+          if (editor instanceof HTMLDetailsElement) editor.open = true;
           editor?.scrollIntoView({ block: 'start' });
           editor?.focus({ preventScroll: true });
         }));
@@ -190,16 +222,21 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
         numero: i + 1,
         estado,
         disponible: disponible[fase.seccion],
-        teToca: estado === 'actual' && resumen.esperaAlDueno,
+        teToca: estado === 'actual' && resumen.esperaAlDueno && !automatico,
         fallo: estado === 'actual' && situacion.ejecucion?.estado === 'fallida',
       };
     }),
     { seccion: 'costos' as const, nombre: 'Costos', disponible: conCostos },
   ];
   const pedida = elegida ?? enCurso;
-  const visible: Seccion = disponible[pedida] ? pedida : (pestanas.find((p) => p.disponible)?.seccion ?? 'marca');
+  // Los costos se ven solo si el dueño los pide: mientras se crea la marca, no se abren solos.
+  const visible: Seccion = disponible[pedida] ? pedida : (pestanas.find((p) => p.disponible && p.seccion !== 'costos')?.seccion ?? 'marca');
   const hayPestanas = pestanas.some((p) => p.disponible);
-  const elegir = (seccion: Seccion) => setElegida(seccion);
+  const elegir = (seccion: Seccion) => {
+    setElegida(seccion);
+    setCambiarAbierto(true);
+  };
+  const terminado = situacion.ejecucion?.etapa === 'terminada' && situacion.ejecucion.estado === 'completada';
   const panel = (seccion: Seccion) => ({
     role: 'tabpanel',
     id: idDePanel(seccion),
@@ -228,7 +265,56 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
       />
 
       <div className="w-full space-y-5 pt-5 px-3 sm:space-y-8 sm:px-6 sm:pt-6 lg:px-10 2xl:px-14">
-        <Avance situacion={situacion} seccionVisible={visible} alReintentar={() => void servicio.reintentar(negocio.id)} alIr={elegir} />
+        {errorAutomatico && (
+          <Aviso tono="error" titulo="Tu equipo se detuvo">
+            <p>{errorAutomatico}</p>
+            <Boton tamano="sm" className="mt-2" onClick={() => setErrorAutomatico(null)}>Seguir</Boton>
+          </Aviso>
+        )}
+
+        <Equipo
+          situacion={situacion}
+          automatico={automatico}
+          seccionVisible={cambiarAbierto ? visible : null}
+          alReintentar={() => void servicio.reintentar(negocio.id)}
+          alIr={elegir}
+        />
+
+        {terminado && (
+          <Suspense fallback={<p className="flex items-center gap-2 rounded-2xl bg-white p-4 text-stone-600 ring-1 ring-black/10"><Girando /> Preparando tu catálogo…</p>}>
+            <Descargas
+              vista="entrega"
+              servicio={servicio}
+              negocio={negocio}
+              situacion={situacion}
+              alGuardarRedes={async (r) => setRedes(await servicio.guardarRedes(negocio.id, r))}
+              alAgregarProducto={agregarProducto}
+              alEditarEtiqueta={editarEtiqueta}
+            />
+          </Suspense>
+        )}
+
+        <details
+          className="group space-y-4"
+          open={cambiarAbierto}
+          onToggle={(e) => setCambiarAbierto((e.target as HTMLDetailsElement).open)}
+        >
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-black/10 sm:px-5">
+            <span>
+              <span className="block text-lg font-semibold">Ver o cambiar el detalle</span>
+              <span className="block text-sm text-stone-600">Tu marca, tus fichas, tus imágenes, todas las descargas y lo que costó.</span>
+            </span>
+            <span aria-hidden="true" className="text-xl text-stone-500 transition group-open:rotate-180">⌄</span>
+          </summary>
+
+          <div className="mt-4 space-y-5 sm:space-y-8">
+          <label className="flex items-start gap-3 rounded-2xl bg-white px-4 py-3 text-sm shadow-sm ring-1 ring-black/10">
+            <input type="checkbox" className="mt-0.5 h-5 w-5" checked={!automatico} onChange={(e) => cambiarModo(e.target.checked)} />
+            <span>
+              <span className="block font-semibold">Quiero revisar cada paso antes de que el equipo siga</span>
+              <span className="block text-stone-600">Si no lo marcas, tu equipo termina todo solo y tú cambias lo que quieras después.</span>
+            </span>
+          </label>
 
         {hayPestanas && <Pestanas pestanas={pestanas} visible={visible} alElegir={elegir} />}
 
@@ -279,6 +365,8 @@ export function Panel({ servicio, negocio: guardado }: { servicio: Servicio; neg
             <Costos servicio={servicio} negocioId={negocio.id} pasosListos={situacion.pasos.filter((p) => p.estado === 'listo').length} />
           </div>
         )}
+          </div>
+        </details>
       </div>
     </div>
   );

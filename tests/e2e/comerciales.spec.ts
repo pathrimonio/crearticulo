@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { abrirFicha, abrirPestana, cerrarFicha } from './ayudas.ts';
+import { expect, test, abrirFicha, abrirPestana, cerrarFicha } from './ayudas.ts';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
