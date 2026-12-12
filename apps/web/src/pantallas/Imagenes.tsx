@@ -763,6 +763,10 @@ export function Imagenes({ servicio, negocio, situacion, alEditarEtiqueta, pedid
                   editable={fichaEditable}
                   alEditarFicha={(contenido) => servicio.editarFicha(negocio.id, producto.id, contenido)}
                   alMover={(categoriaId) => servicio.moverProducto(negocio.id, producto.id, categoriaId)}
+                  alCrearSeccion={async (nombre) => {
+                    const seccion = await servicio.crearSeccion(negocio.id, nombre);
+                    await servicio.moverProducto(negocio.id, producto.id, seccion.id);
+                  }}
                   alEditarEtiqueta={alEditarEtiqueta ? (etiqueta) => alEditarEtiqueta(producto.id, etiqueta) : undefined}
                   alIrALaFoto={() => elegirVista('perfil')}
                   abrirEdicion={fichaPorAbrir?.productoId === producto.id ? fichaPorAbrir.vez : undefined}

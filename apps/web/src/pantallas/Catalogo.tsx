@@ -23,6 +23,7 @@ import {
 import { formatearPrecio, numeroDeRevista } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
 import { AgregarProducto } from './AgregarProducto.tsx';
+import { SelectorDeSeccion } from '../componentes/SelectorDeSeccion.tsx';
 import { ContenidoDelMosaico, ESQUINAS_DEL_MOSAICO } from '../plantillas/Mosaico.tsx';
 import { LARGO_DE_INSIGNIA, type CategoriaGuardada, type EtiquetaDeProducto, type NegocioGuardado, type PiezaGuardada, type ProductoGuardado, type ProductoNuevo, type Servicio, type Situacion } from '../servicio/tipos.ts';
 
@@ -320,17 +321,16 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
           {editable && !editando && (
             <div className="flex flex-wrap items-center gap-3">
               <button type="button" onClick={() => (alEditarEnEditor ? alEditarEnEditor() : setEditando(true))} className="rounded-md bg-white px-3 py-1.5 font-semibold ring-1 ring-stone-300">Editar ficha</button>
-              <label className="flex items-center gap-2">
-                Sección
-                <select
-                  value={ficha.categoria_id ?? ''}
-                  onChange={(e) => void hacer(() => servicio.moverProducto(negocioId, ficha.producto_id, e.target.value))}
-                  className="rounded-md border border-stone-300 bg-white px-2 py-1"
-                >
-                  {!ficha.categoria_id && <option value="">Sin sección</option>}
-                  {opciones.map((c) => <option key={c.id} value={c.id}>{nombreCompleto(c, categorias)}</option>)}
-                </select>
-              </label>
+<SelectorDeSeccion
+                valor={ficha.categoria_id ?? null}
+                opciones={opciones}
+                nombreDe={(c) => nombreCompleto(c, categorias)}
+                alMover={(categoriaId) => servicio.moverProducto(negocioId, ficha.producto_id, categoriaId)}
+                alCrear={async (nombre) => {
+                  const seccion = await servicio.crearSeccion(negocioId, nombre);
+                  await servicio.moverProducto(negocioId, ficha.producto_id, seccion.id);
+                }}
+              />
               {ficha.origen === 'manual' && <span className="text-xs text-stone-500">Editada por ti (versión {ficha.version})</span>}
               {alQuitar && (
                 <button type="button" onClick={() => void hacer(alQuitar)} className="ml-auto rounded-md px-3 py-1.5 font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-50">
@@ -692,6 +692,7 @@ export function Catalogo({ servicio, negocio, situacion, alCambiarEstado, alOrde
             alGuardar={agregar}
             alCerrar={() => setAgregando(false)}
             buscarFotos={(busqueda) => servicio.buscarFotosParaNuevo(negocio.id, busqueda)}
+            crearSeccion={(nombre) => servicio.crearSeccion(negocio.id, nombre)}
           />
         </div>
       )}

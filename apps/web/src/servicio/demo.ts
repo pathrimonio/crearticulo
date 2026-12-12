@@ -77,7 +77,7 @@ import taxonomoGrabado from '../../../../fixtures/demo/respuestas/taxonomo.json'
 import redactorGrabado from '../../../../fixtures/demo/respuestas/redactor.json';
 import disenadorGrabado from '../../../../fixtures/demo/respuestas/disenador.json';
 import maquetadorGrabado from '../../../../fixtures/demo/respuestas/maquetador.json';
-import { LARGO_DE_INSIGNIA, type EtiquetaDeProducto } from './tipos.ts';
+import { LARGO_DE_INSIGNIA, nombreDeSeccion, type EtiquetaDeProducto } from './tipos.ts';
 import { leerProductoNuevo } from './productoNuevo.ts';
 import type { CategoriaGuardada, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
@@ -943,6 +943,15 @@ export function crearServicioDemo(
       const categoria = estado.categorias.find((c) => c.id === categoriaId);
       if (!categoria) throw new Error('No encontré esa sección');
       nuevaVersionDeFicha(productoId, { categoria_id: categoriaId }, `Movido a la sección ${categoria.nombre}`);
+    },
+    async crearSeccion(_negocioId, nombre) {
+      const limpio = nombreDeSeccion(nombre);
+      const igual = estado.categorias.find((c) => !c.padre_id && c.nombre.trim().toLowerCase() === limpio.toLowerCase());
+      if (igual) return { ...igual };
+      const orden = Math.max(-1, ...estado.categorias.filter((c) => !c.padre_id).map((c) => c.orden)) + 1;
+      const nueva: CategoriaGuardada = { id: nuevoId(), nombre: limpio, orden, padre_id: null };
+      estado.categorias.push(nueva);
+      return { ...nueva };
     },
     async decidirImagenEncontrada(_negocioId, imagenId, decision: DecisionDeImagenEncontrada) {
       if (!imagenesEncontradasEditables(estado.ejecucion)) {

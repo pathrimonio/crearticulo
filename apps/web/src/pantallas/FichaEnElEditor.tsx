@@ -4,6 +4,7 @@ import { formatearPrecio } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
 import { CampoDeCapa, CapasDeLaPresentacion } from '../componentes/Capas.tsx';
 import { leerPrecio } from '../borrador.ts';
+import { SelectorDeSeccion } from '../componentes/SelectorDeSeccion.tsx';
 import { EditorDeFicha, nombreCompleto, opcionesDeSeccion } from './Catalogo.tsx';
 import type { CategoriaGuardada, EtiquetaDeProducto, PiezaGuardada, ProductoGuardado } from '../servicio/tipos.ts';
 
@@ -14,7 +15,7 @@ type CampoDeFicha = 'nombre' | 'descripcion' | 'caracteristicas';
  * tocar el producto en el catálogo, con su presentación (vitrina, editorial…),
  * y sus capas al lado para cambiar cada parte ahí mismo.
  */
-export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, presentacion, antetitulo, numero, categorias, editable, alEditarFicha, alMover, alEditarEtiqueta, alIrALaFoto, abrirEdicion, alAbrirEdicion }: {
+export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, presentacion, antetitulo, numero, categorias, editable, alEditarFicha, alMover, alCrearSeccion, alEditarEtiqueta, alIrALaFoto, abrirEdicion, alAbrirEdicion }: {
   ficha: Ficha | null;
   /** Cambia cada vez que el dueño toca "Editar ficha" en el catálogo: abre el formulario debajo de la ficha. */
   abrirEdicion?: number;
@@ -33,13 +34,14 @@ export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, present
   editable: boolean;
   alEditarFicha: (contenido: FichaContenido) => Promise<void>;
   alMover: (categoriaId: string) => Promise<void>;
+  /** Crea una sección nueva y mueve ahí el producto. */
+  alCrearSeccion: (nombre: string) => Promise<void>;
   alEditarEtiqueta?: (etiqueta: EtiquetaDeProducto) => Promise<void>;
   /** La foto se cambia en Perfil, con sus herramientas. */
   alIrALaFoto: () => void;
 }) {
   // 'todo' abre el formulario sin saltar a un campo (al llegar desde el catálogo, la ficha queda a la vista).
   const [editando, setEditando] = useState<CampoDeFicha | 'todo' | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const formulario = useRef<HTMLDivElement>(null);
   const pedidoAtendido = useRef<number | undefined>(undefined);
   useEffect(() => {
@@ -108,7 +110,6 @@ export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, present
             {ficha.origen === 'manual' && <span className="text-xs text-stone-500">Editada por ti (versión {ficha.version})</span>}
           </div>
         )}
-        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
       </div>
 
       <div className="space-y-3 rounded-2xl bg-white p-3 ring-1 ring-black/10 lg:sticky lg:top-32 lg:self-start">
@@ -117,19 +118,16 @@ export function FichaEnElEditor({ ficha, producto, pieza, marca, moneda, present
           { clave: 'foto', nombre: 'Foto', valor: 'Se cambia en Perfil', alTocar: alIrALaFoto },
           {
             clave: 'seccion', nombre: 'Sección', valor: antetitulo,
-            detalle: editable && opciones.length > 0 && (
-              <label className="block space-y-1 text-xs font-semibold text-stone-700">
-                Sección del catálogo
-                <select value={ficha.categoria_id ?? ''}
-                  onChange={(e) => {
-                    setError(null);
-                    void alMover(e.target.value).catch((err: Error) => setError(err.message));
-                  }}
-                  className="w-full rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-base font-normal text-stone-900 sm:text-sm">
-                  {!ficha.categoria_id && <option value="">Sin sección</option>}
-                  {opciones.map((c) => <option key={c.id} value={c.id}>{nombreCompleto(c, categorias)}</option>)}
-                </select>
-              </label>
+            detalle: editable && (
+              <SelectorDeSeccion
+                compacto
+                etiqueta="Sección del catálogo"
+                valor={ficha.categoria_id ?? null}
+                opciones={opciones}
+                nombreDe={(c) => nombreCompleto(c, categorias)}
+                alMover={alMover}
+                alCrear={alCrearSeccion}
+              />
             ),
           },
           { clave: 'nombre', nombre: 'Nombre', valor: ficha.nombre, alTocar: editable ? () => abrir('nombre') : undefined },
