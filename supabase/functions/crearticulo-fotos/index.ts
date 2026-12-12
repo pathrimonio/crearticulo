@@ -309,6 +309,36 @@ async function adoptarEncontrada(
   return json({ foto_id: foto.id });
 }
 
+/**
+ * Las otras fotos de internet que eligió al agregar el producto: se guardan
+ * como su galería (tipo 'galeria'), con el crédito de cada una. La principal
+ * no cambia. Si alguna no se puede traer, se guardan las demás y se avisa.
+ */
+async function adoptarGaleria(db: Db, negocioId: string, productoId: string, fotos: FotoParaNuevo[]): Promise<Response> {
+  if (!(await productoRecienAgregado(db, negocioId, productoId))) return error('Esas fotos solo se pueden poner al agregar el producto', 409);
+  let guardadas = 0;
+  const fallidas: string[] = [];
+  for (const elegida of fotos) {
+    try {
+      const descarga = await descargarImagen(elegida.descarga_url ?? elegida.imagen_url);
+      const ruta = `${negocioId}/${productoId}/galeria-${crypto.randomUUID()}.${descarga.extension}`;
+      const subida = await db.storage.from(BUCKET).upload(ruta, descarga.bytes, { contentType: descarga.mime });
+      if (subida.error) throw subida.error;
+      const { error: e1 } = await db.from('fotos').insert({
+        producto_id: productoId, tipo: 'galeria', ruta, procedencia: 'internet', aprobada: true,
+        pagina_url: elegida.pagina_url, dominio: elegida.dominio, fuente: elegida.fuente,
+        licencia: elegida.licencia || null, autor: elegida.autor || null,
+      });
+      if (e1) throw e1;
+      guardadas += 1;
+    } catch (e) {
+      console.warn('crearticulo-fotos galería: no se pudo guardar una foto', elegida.dominio, (e as Error).message);
+      fallidas.push(elegida.dominio);
+    }
+  }
+  return json({ guardadas, fallidas });
+}
+
 /** La imagen creada con IA en el formulario queda como foto del producto recién agregado. */
 async function adoptarEscena(db: Db, negocioId: string, escenaId: string): Promise<Response> {
   const { data: escena, error: e0 } = await db.from('escenas').select('id, producto_id, estado, ruta')
@@ -482,6 +512,8 @@ Deno.serve(async (req) => {
         return await buscarParaNuevo(db, negocio.id, pedido);
       case 'adoptar_encontrada':
         return await adoptarEncontrada(db, usuario, negocio.id, pedido.producto_id, pedido.foto);
+      case 'adoptar_galeria':
+        return await adoptarGaleria(db, negocio.id, pedido.producto_id, pedido.fotos);
       case 'adoptar_escena':
         return await adoptarEscena(db, negocio.id, pedido.escena_id);
     }

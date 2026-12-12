@@ -18,6 +18,18 @@ export interface ProductoGuardado {
   foto_ilustrativa?: boolean;
   /** Un aviso corto que el dueño pone en la tarjeta del catálogo, como "Nuevo" u "Oferta". */
   insignia?: string | null;
+  /** Las otras fotos de internet que eligió al agregarlo: se ven en su ficha. La principal es foto_url. */
+  galeria?: FotoDeGaleria[];
+}
+
+/** Una foto de la galería de un producto, con el crédito de dónde salió. */
+export interface FotoDeGaleria {
+  url: string;
+  dominio: string | null;
+  pagina_url: string | null;
+  fuente: 'tavily' | 'serper' | 'pixabay' | 'openverse' | null;
+  licencia: string | null;
+  autor: string | null;
 }
 
 /** Un producto o servicio que el dueño registra desde el catálogo. */
@@ -32,6 +44,8 @@ export interface ProductoNuevo {
   foto?: File | null;
   /** La foto de internet que eligió en el formulario (si no subió la suya). */
   foto_encontrada?: FotoParaNuevo | null;
+  /** Las otras fotos de internet que eligió: van a la galería de su ficha. */
+  fotos_extra?: FotoParaNuevo[];
   /** No subió ni eligió una: la foto se crea con IA con el nombre y la descripción. */
   foto_con_ia?: boolean;
 }

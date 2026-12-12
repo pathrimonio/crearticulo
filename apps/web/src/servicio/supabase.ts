@@ -1,10 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, busquedasDisponibles, IDEA_MAXIMA, type ResultadoDeFotosParaNuevo, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { FOTOS_DE_GALERIA, AltaNegocio, busquedasDisponibles, IDEA_MAXIMA, type ResultadoDeFotosParaNuevo, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA } from './tipos.ts';
 import { leerProductoNuevo } from './productoNuevo.ts';
-import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
+import type { Catalogo, CategoriaGuardada, EscenaConUrl, FotoDeGaleria, FotosPorProducto, NegocioGuardado, PiezaGuardada, Servicio, Situacion } from './tipos.ts';
 
 /**
  * Servicio real: Supabase (Auth con Google, contraseña o enlace mágico, Postgres con RLS, Storage
@@ -71,6 +71,33 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       escenas: await escenas(negocioId),
       ...(await fotosAgregadas(negocioId)),
     };
+  }
+
+  /**
+   * Las otras fotos de internet de cada producto (su galería), con el crédito de
+   * cada una. Si la base todavía no tiene la galería, no hay ninguna.
+   */
+  async function galeriasDe(productoIds: string[]): Promise<Map<string, FotoDeGaleria[]>> {
+    const galerias = new Map<string, FotoDeGaleria[]>();
+    if (productoIds.length === 0) return galerias;
+    const { data: fotos, error } = await db.from('fotos')
+      .select('producto_id, ruta, pagina_url, dominio, fuente, licencia, autor, created_at')
+      .eq('tipo', 'galeria').in('producto_id', productoIds).order('created_at');
+    if (error || !fotos?.length) return galerias;
+    const { data: firmadas } = await db.storage.from(BUCKET).createSignedUrls(fotos.map((f) => f.ruta as string), 60 * 60);
+    const urlDe = new Map((firmadas ?? []).map((f) => [f.path, f.signedUrl]));
+    for (const foto of fotos) {
+      const url = urlDe.get(foto.ruta as string);
+      if (!url) continue;
+      const lista = galerias.get(foto.producto_id as string) ?? [];
+      if (lista.length >= FOTOS_DE_GALERIA - 1) continue;
+      lista.push({
+        url, dominio: foto.dominio ?? null, pagina_url: foto.pagina_url ?? null,
+        fuente: foto.fuente ?? null, licencia: foto.licencia ?? null, autor: foto.autor ?? null,
+      });
+      galerias.set(foto.producto_id as string, lista);
+    }
+    return galerias;
   }
 
   /**
@@ -302,6 +329,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const { data: productos } = await db.from('productos')
         .select('id, tipo, nombre, precio, estado, es_comercial, marca_modelo, insignia, fotos!fotos_producto_id_fkey(id, ruta, tipo, procedencia, aprobada, created_at)')
         .eq('negocio_id', negocio.id).in('estado', ['activo', 'retirado']).order('orden');
+      const galerias = await galeriasDe((productos ?? []).map((p) => p.id as string));
       const conFotos = await Promise.all((productos ?? []).map(async (p) => {
         // La foto de la marca que aprobó el dueño, o la primera que subió él (US-CRE-21).
         const foto = fotoParaDisenar(p.fotos as FotoDelProducto[]);
@@ -311,6 +339,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
           es_comercial: Boolean(p.es_comercial), marca_modelo: p.marca_modelo ?? null,
           insignia: p.insignia ?? null,
           retirado: p.estado === 'retirado',
+          ...(galerias.has(p.id as string) ? { galeria: galerias.get(p.id as string) } : {}),
         };
       }));
       const sinMarca = ({ retirado: _, ...producto }: (typeof conFotos)[number]) => producto;
@@ -423,6 +452,16 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
           fotoUrl = nuevo.foto_encontrada.imagen_url;
         } catch (e) {
           aviso = `Agregamos ${datos.nombre}, pero no pudimos guardar la foto elegida (${(e as Error).message}) Elige otra desde Imágenes.`;
+        }
+        // Las otras fotos que eligió van a la galería de su ficha; si fallan, el producto sigue igual.
+        const extra = (nuevo.fotos_extra ?? []).slice(0, FOTOS_DE_GALERIA - 1);
+        if (!aviso && extra.length > 0) {
+          try {
+            const { fallidas } = await fotosFn<{ guardadas: number; fallidas: string[] }>({ accion: 'adoptar_galeria', negocio_id: negocioId, producto_id: producto.id, fotos: extra });
+            if (fallidas.length > 0) aviso = `Agregamos ${datos.nombre}. ${fallidas.length === 1 ? 'Una de las fotos que elegiste no se pudo guardar' : `${fallidas.length} de las fotos que elegiste no se pudieron guardar`}; la principal quedó bien.`;
+          } catch (e) {
+            aviso = `Agregamos ${datos.nombre} con su foto principal, pero no pudimos guardar las otras fotos (${(e as Error).message}).`;
+          }
         }
       } else if (!nuevo.foto && nuevo.foto_con_ia) {
         try {

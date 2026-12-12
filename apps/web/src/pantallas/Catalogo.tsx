@@ -23,6 +23,7 @@ import {
 import { formatearPrecio, numeroDeRevista } from '@crearticulo/templates';
 import { FichaDeProducto, FotoDeFicha } from '../plantillas/Fichas.tsx';
 import { AgregarProducto } from './AgregarProducto.tsx';
+import { ImagenConGaleria } from '../componentes/GaleriaDeFicha.tsx';
 import { ContenidoDelMosaico, ESQUINAS_DEL_MOSAICO } from '../plantillas/Mosaico.tsx';
 import { LARGO_DE_INSIGNIA, type CategoriaGuardada, type EtiquetaDeProducto, type NegocioGuardado, type PiezaGuardada, type ProductoGuardado, type ProductoNuevo, type Servicio, type Situacion } from '../servicio/tipos.ts';
 
@@ -277,7 +278,14 @@ function TarjetaDeFicha({ ficha, producto, pieza, moneda, tags, categorias, edit
             antetitulo,
             numero,
           }}
-          imagen={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
+          imagen={
+            <ImagenConGaleria
+              nombre={ficha.nombre}
+              principalUrl={producto?.foto_url ?? null}
+              galeria={producto?.galeria}
+              principal={<FotoDeFicha nombre={ficha.nombre} fotoUrl={producto?.foto_url ?? null} composicion={pieza?.composicion ?? null} recorteUrl={pieza?.recorte_url ?? null} escenaUrl={pieza?.escena_url ?? null} marca={marca} />}
+            />
+          }
         >
           {etiquetas}
         </FichaDeProducto>
