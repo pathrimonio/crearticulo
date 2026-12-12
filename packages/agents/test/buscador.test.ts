@@ -154,6 +154,25 @@ describe('US-CRE-21: búsqueda por marca y modelo con Tavily', () => {
     await expect(buscarEnTavily('x', { clave: 'k', fetch: con(500) })).rejects.toThrow('Tavily respondió 500');
   });
 
+  it('guarda aparte las fotos sueltas de Tavily, con el sitio que las guarda', () => {
+    const leido = leerRespuestaTavily({
+      results: [{ url: 'https://tienda.pe/bici', title: 'Bici', images: [] }],
+      images: ['https://cdn.fotos.com/bici-verde.jpg', 'https://cdn.fotos.com/logo.png', { url: 'https://img.otra.com/b.webp', description: 'Bici verde' }],
+    });
+    expect(leido.imagenes).toEqual([]);
+    expect(leido.sueltas).toEqual([
+      { imagen_url: 'https://cdn.fotos.com/bici-verde.jpg', pagina_url: 'https://cdn.fotos.com/bici-verde.jpg', pagina_titulo: '', dominio: 'cdn.fotos.com' },
+      { imagen_url: 'https://img.otra.com/b.webp', pagina_url: 'https://img.otra.com/b.webp', pagina_titulo: 'Bici verde', dominio: 'img.otra.com' },
+    ]);
+  });
+
+  it('si Tavily no contesta a tiempo, avisa en vez de quedarse esperando', async () => {
+    const colgado: typeof fetch = (_url, init) => new Promise((_ok, falla) => {
+      init?.signal?.addEventListener('abort', () => falla(init.signal!.reason));
+    });
+    await expect(buscarEnTavily('bici', { clave: 'k', fetch: colgado, esperaMs: 20 })).rejects.toThrow('Tavily tardó demasiado en responder');
+  });
+
   it('si Tavily no dice cuántos créditos usó, cuenta uno', () => {
     expect(leerRespuestaTavily({ results: [] }).creditos).toBe(1);
     expect(leerRespuestaTavily('no es json').paginas).toEqual([]);

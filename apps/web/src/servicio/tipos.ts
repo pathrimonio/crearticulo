@@ -1,6 +1,6 @@
 import type { Acceso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
-import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, FormatoDeEscena, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, TipoDeExportacion } from '@crearticulo/agents';
+import type { AltaNegocio, CostoDeLlamada, DisponibilidadDeNiveles, EscenaGuardada, FormatoDeEscena, NivelDeDetalle, FondoDeRecorte, PosicionDeRecorte, Recorte, Composicion, DecisionDeImagenEncontrada, DecisionDePieza, ImagenEncontrada, ResultadoDeBusqueda, EstadoCoordinador, Ficha, FichaContenido, Marca, PasoAgente, PiesDePublicacion, PropuestaMarca, InspiracionWeb, RecetaDeFlyer, RedesSociales, RespuestaDeInspiracion, ResultadoDeFoto, ResultadoDeBusquedaDeFotos, TipoDeExportacion } from '@crearticulo/agents';
 
 /** La estructura de un flyer, sin la descripción del modelo. */
 export type MaquetaDeFlyer = InspiracionWeb['receta'];
@@ -241,8 +241,8 @@ export interface Servicio extends Acceso {
   inspiracionDeInternet(negocioId: string, buscar: boolean): Promise<RespuestaDeInspiracion>;
   /** Usa una escena como imagen del producto en el catálogo, o vuelve a la imagen de antes (null). */
   usarEscena(negocioId: string, piezaId: string, escenaId: string | null): Promise<void>;
-  /** Producto guardado sin imagen: busca fotos en internet (se cobra; tope de 3 por producto). */
-  buscarFotos(negocioId: string, productoId: string, consulta?: string): Promise<{ encontradas: number; restantes: number }>;
+  /** Producto guardado sin imagen: busca fotos en internet (se cobra; tope de 3 por producto con fotos). */
+  buscarFotos(negocioId: string, productoId: string, consulta?: string): Promise<ResultadoDeBusquedaDeFotos>;
   /** Usa una de las fotos encontradas para la imagen de catálogo. */
   usarFotoEncontrada(negocioId: string, imagenId: string): Promise<ResultadoDeFoto>;
   /** Sube una foto del dueño para un producto que no tenía y la usa para la imagen de catálogo. */

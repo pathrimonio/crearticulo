@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { AltaNegocio, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
+import { AltaNegocio, busquedasDisponibles, TOPE_DE_BUSQUEDAS_DE_FOTOS, type ResultadoDeBusquedaDeFotos, InspiracionWeb, leerInspiraciones, type RespuestaDeInspiracion, type CostoDeLlamada, Composicion, DisponibilidadDeNiveles, EscenaGuardada, fichasVigentes, fotoParaDisenar, piesDelPaso, piezasVigentes, posicionAGuardar, problemaDeFotoSubida, RecetaDeFlyer, Recorte, RedesSociales, resultadosDeBusqueda, type ResultadoDeFoto, type EstadoCoordinador, type FotoDelProducto, type ImagenEncontrada, type Ficha, type Marca, type PasoAgente } from '@crearticulo/agents';
 import { leerAjustesDeAuth, leerRetorno, OPCIONES_POR_DEFECTO, traducirErrorDeAcceso, type OpcionesDeIngreso } from './acceso.ts';
 import type { CalificacionDePieza, EstructuraDelRubro } from '@crearticulo/templates/descargas';
 import { LARGO_DE_INSIGNIA } from './tipos.ts';
@@ -81,7 +81,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
     const [{ data: fotos }, { data: busquedas }] = await Promise.all([
       db.from('fotos').select('producto_id, ruta, tipo, procedencia, aprobada, created_at, productos!inner(negocio_id)')
         .eq('productos.negocio_id', negocioId).in('tipo', ['original', 'ilustrativa']).order('created_at'),
-      db.from('costos_api').select('producto_id').eq('negocio_id', negocioId).eq('agente', 'fotos').eq('servicio', 'tavily'),
+      db.from('costos_api').select('producto_id, imagenes').eq('negocio_id', negocioId).eq('agente', 'fotos').eq('servicio', 'tavily'),
     ]);
     const ultima = new Map<string, string>();
     const conIa = new Map<string, string>();
@@ -104,9 +104,17 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       const url = urlDe.get(ruta);
       if (url) fotos_con_ia[productoId] = url;
     }
-    const busquedas_de_fotos: Record<string, number> = {};
+    // Las búsquedas que no trajeron fotos (imagenes = 0) no se descuentan.
+    const anotadas = new Map<string, { imagenes: number | null }[]>();
     for (const fila of busquedas ?? []) {
-      if (fila.producto_id) busquedas_de_fotos[fila.producto_id] = (busquedas_de_fotos[fila.producto_id] ?? 0) + 1;
+      if (!fila.producto_id) continue;
+      const lista = anotadas.get(fila.producto_id as string) ?? [];
+      lista.push({ imagenes: fila.imagenes as number | null });
+      anotadas.set(fila.producto_id as string, lista);
+    }
+    const busquedas_de_fotos: Record<string, number> = {};
+    for (const [productoId, filas] of anotadas) {
+      busquedas_de_fotos[productoId] = TOPE_DE_BUSQUEDAS_DE_FOTOS - busquedasDisponibles(filas).restantes;
     }
     return { fotos_subidas, fotos_con_ia, busquedas_de_fotos };
   }
@@ -620,7 +628,7 @@ export function crearServicioSupabase(url: string, claveAnonima: string): Servic
       for (const refrescar of refrescos) refrescar();
     },
     async buscarFotos(negocioId, productoId, consulta) {
-      const respuesta = await fotosFn<{ encontradas: number; restantes: number }>({
+      const respuesta = await fotosFn<ResultadoDeBusquedaDeFotos>({
         accion: 'buscar', negocio_id: negocioId, producto_id: productoId, ...(consulta?.trim() ? { consulta: consulta.trim() } : {}),
       });
       for (const refrescar of refrescos) refrescar();

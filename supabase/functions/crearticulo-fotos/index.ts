@@ -4,20 +4,19 @@
 //  - usar / foto_lista / usar_escena: la foto elegida en internet, la que el
 //    dueño subió o la que creó con IA se usa para la imagen de catálogo con
 //    los colores y el diseño de su marca.
-// Tope de búsquedas por producto; cada una queda anotada en costos_api.
+// Tope de búsquedas por producto; cada una queda anotada en costos_api, con
+// cuántas fotos trajo (las que no trajeron ninguna no se descuentan).
 import {
   buscarEnTavily,
+  busquedasDisponibles,
   composicionOriginal,
   consultaDeFotos,
   COMENTARIO_DE_FOTO_NUEVA,
   costoDeTavily,
   descargarImagen,
   describirErrores,
-  esSitioDeLaMarca,
-  type ImagenCandidata,
-  ordenarImagenes,
+  fotosParaProponer,
   PedidoDeFotos,
-  quedanBusquedas,
   queHacerConFotoNueva,
   type ResultadoDeFoto,
 } from '@crearticulo/agents';
@@ -50,11 +49,11 @@ async function soltarFotosDeInternet(db: Db, productoId: string): Promise<void> 
   if (fotos.length > 0) await db.from('fotos').update({ aprobada: false }).in('id', fotos);
 }
 
-async function busquedasHechas(db: Db, productoId: string): Promise<number> {
-  const { count, error: e } = await db.from('costos_api').select('id', { count: 'exact', head: true })
+async function busquedasAnotadas(db: Db, productoId: string): Promise<{ imagenes: number | null }[]> {
+  const { data, error: e } = await db.from('costos_api').select('imagenes')
     .eq('producto_id', productoId).eq('agente', AGENTE).eq('servicio', 'tavily');
   if (e) throw e;
-  return count ?? 0;
+  return data ?? [];
 }
 
 /** Busca fotos del producto en internet y las deja como propuestas para que el dueño elija. */
@@ -69,8 +68,8 @@ async function buscar(db: Db, negocioId: string, productoId: string, escrita?: s
   if (e1 || e2) throw e1 ?? e2;
   if (!producto) return error('No encontré ese producto', 404);
 
-  const hechas = await busquedasHechas(db, productoId);
-  if (quedanBusquedas(hechas) === 0) {
+  const anotadas = await busquedasAnotadas(db, productoId);
+  if (busquedasDisponibles(anotadas).restantes === 0) {
     return error('Ya buscaste 3 veces fotos de este producto. Elige una de las encontradas o sube la tuya.', 429);
   }
 
@@ -81,15 +80,14 @@ async function buscar(db: Db, negocioId: string, productoId: string, escrita?: s
   } catch (e) {
     return error(`El buscador web no respondió (${(e as Error).message}). Intenta de nuevo o sube tu foto.`, 502);
   }
+
+  const propuestas = fotosParaProponer(encontrado, producto.marca_modelo);
+  // Se anota siempre; con imagenes = 0 no se descuenta de las búsquedas del dueño.
   await registrarCosto(db, {
     negocio_id: negocioId, producto_id: productoId, agente: AGENTE,
-    servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic',
+    servicio: 'tavily', tipo: 'busqueda', modelo: 'tavily-basic', imagenes: propuestas.length,
     creditos: encontrado.creditos, costo_usd: costoDeTavily(encontrado.creditos),
   });
-
-  const propuestas = ordenarImagenes(encontrado.imagenes.map((imagen): ImagenCandidata => ({
-    ...imagen, origen: 'buscador_web', de_la_marca: esSitioDeLaMarca(imagen.dominio, producto.marca_modelo),
-  })));
   if (propuestas.length > 0) {
     const { error: e3 } = await db.from('imagenes_encontradas').upsert(
       propuestas.map((c) => ({ ...c, negocio_id: negocioId, producto_id: productoId, paso_id: null })),
@@ -97,7 +95,12 @@ async function buscar(db: Db, negocioId: string, productoId: string, escrita?: s
     );
     if (e3) throw e3;
   }
-  return json({ encontradas: propuestas.length, consulta, restantes: quedanBusquedas(hechas + 1) });
+  const { restantes } = busquedasDisponibles([...anotadas, { imagenes: propuestas.length }]);
+  console.log('crearticulo-fotos buscar', JSON.stringify({
+    producto_id: productoId, con_pagina: encontrado.imagenes.length, sueltas: encontrado.sueltas.length,
+    paginas: encontrado.paginas.length, propuestas: propuestas.length,
+  }));
+  return json({ encontradas: propuestas.length, consulta, restantes, descontada: propuestas.length > 0 });
 }
 
 /**

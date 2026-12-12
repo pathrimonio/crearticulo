@@ -525,7 +525,7 @@ describe('Productos guardados sin imagen en modo demo: buscar o subir una foto',
     expect(piezaDe(s).composicion.origen).toBe('sin_foto');
 
     const busqueda = await servicio.buscarFotos(negocio.id, producto.id, 'evento con mesas decoradas');
-    expect(busqueda).toEqual({ encontradas: 3, restantes: 2 });
+    expect(busqueda).toMatchObject({ encontradas: 3, restantes: 2, descontada: true });
     s = await esperarA((x) => x.imagenes_encontradas.filter((i) => i.producto_id === producto.id).length === 3);
     expect(s.busquedas_de_fotos?.[producto.id]).toBe(1);
     const costos = await servicio.costos(negocio.id);
